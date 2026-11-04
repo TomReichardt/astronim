@@ -9,70 +9,31 @@ different simulation times).
 
 :class:`OrbitSystem` ties a tree to a :class:`TimeMap` and a speed policy
 and evaluates the whole thing at any animation progress ``s``, returning a
-:class:`Frame` of positions and styled properties.  Orbits are prescribed
-Kepler ellipses (not an N-body integration): each group's mean anomaly
-accumulates its (optionally compressed) mean motion, so orbits widen,
-shrink and speed up or slow down as the masses and separations in your
-simulation output change.
-"""
+:class:`~astronim.systems.base.Frame` of positions and styled properties.
+Orbits are prescribed Kepler ellipses (not an N-body integration): each
+group's mean anomaly accumulates its (optionally compressed) mean motion,
+so orbits widen, shrink and speed up or slow down as the masses and
+separations in your simulation output change.
 
-from dataclasses import dataclass
+The tree, time mapping, scaling and generic evaluation live in the base
+:class:`~astronim.systems.base.System`; this class adds only the
+Kepler-specific machinery.
+"""
 
 import numpy as np
 
-from ..bodies import Body
-from .group import Group, Node, Switch
-from .kepler import TWO_PI, solve_kepler, true_anomaly
-from .scaling import auto_scale
-from .speed import RawScale
-from .timemap import TimeMap
+from ..orbit.group import Group, Switch
+from ..orbit.kepler import TWO_PI, solve_kepler, true_anomaly
+from ..orbit.speed import RawScale
+from .base import System
 
 G_AU_MSUN_YR = 4.0 * np.pi**2  # G in AU^3 / (Msun yr^2)
 
-__all__ = ["OrbitSystem", "Frame", "G_AU_MSUN_YR"]
+__all__ = ["OrbitSystem", "G_AU_MSUN_YR"]
 
 
-# ----------------------------------------------------------------------------
-# Evaluated state
-# ----------------------------------------------------------------------------
-@dataclass
-class Frame:
-    """The system at one progress value (or an array of them).
-
-    Attributes
-    ----------
-    system : OrbitSystem
-        The system that produced this frame.
-    s : ndarray
-        Animation progress value(s).
-    t : ndarray
-        Simulation time(s) corresponding to ``s``.
-    pos : dict
-        Node -> ``(..., 3)`` scene position (bodies, groups' barycentres,
-        switches).
-    active : dict
-        Node -> ``(...)`` bool; False for nodes in an inactive Switch stage.
-    radius : dict
-        Body -> ``(...)`` scene radius (after ``radius_map``).
-    props : dict
-        Body -> ``{name: value}``; ``'color'`` is ``(..., 3)`` RGB, the
-        rest scalar.
-    """
-
-    system: "OrbitSystem"
-    s: np.ndarray
-    t: np.ndarray
-    pos: dict
-    active: dict
-    radius: dict
-    props: dict
-
-
-# ----------------------------------------------------------------------------
-# OrbitSystem
-# ----------------------------------------------------------------------------
-class OrbitSystem:
-    """A hierarchy plus the maps that turn it into an animation.
+class OrbitSystem(System):
+    """A Kepler orbit hierarchy plus the maps that turn it into an animation.
 
     Parameters
     ----------
@@ -116,8 +77,8 @@ class OrbitSystem:
 
     def __init__(
         self,
-        root: Node,
-        time_map: TimeMap,
+        root,
+        time_map,
         speed=None,
         *,
         G: float = G_AU_MSUN_YR,
@@ -129,33 +90,8 @@ class OrbitSystem:
         if clock not in ("screen", "simulation"):
             raise ValueError("clock must be 'screen' or 'simulation'")
         self.clock = clock
-        self.root, self.time_map, self.G = root, time_map, float(G)
-        self.sep_map = sep_map
-        self.radius_map = radius_map
-
-        self.nodes = list(root.walk())
-        names = [n.name for n in self.nodes]
-        if len(set(names)) != len(names):
-            dup = sorted({n for n in names if names.count(n) > 1})
-            raise ValueError(f"node names must be unique; duplicated: {dup}")
-        if len({id(n) for n in self.nodes}) != len(self.nodes):
-            raise ValueError("a node appears twice in the tree")
-        self.bodies = [n for n in self.nodes if isinstance(n, Body)]
-        self.groups = [n for n in self.nodes if isinstance(n, Group)]
-        self.switches = [n for n in self.nodes if isinstance(n, Switch)]
-        self._by_name = {n.name: n for n in self.nodes}
-        self.parent = {}
-        for n in self.nodes:
-            for c in n.children():
-                self.parent[c] = n
-
-        self.s_grid = np.linspace(0.0, 1.0, n_samples)
-        self.t_grid = self.time_map(self.s_grid)
-
-        # If no maps were given, auto-scale from the system's own physical
-        # extent so the whole system fits the frame and bodies stay visible
-        # but small relative to their orbits.
-        self.sep_map, self.radius_map = auto_scale(self, self.sep_map, self.radius_map)
+        self.G = float(G)
+        super().__init__(root, time_map, sep_map=sep_map, radius_map=radius_map, n_samples=n_samples)
 
         self.speed = speed if speed is not None else RawScale(1.0)
         gamma = float(getattr(self.speed, "gamma", 1.0))
@@ -168,55 +104,6 @@ class OrbitSystem:
             n = np.sqrt(self.G * M / a**3) ** gamma
             self._phase[g] = np.concatenate([[0.0], np.cumsum(0.5 * (n[1:] + n[:-1]) * dx)])
         self.k = float(self.speed.factor(self))
-
-    # -- lookup -----------------------------------------------------------
-    def find(self, name: str) -> Node:
-        """Look up a node by name.
-
-        Parameters
-        ----------
-        name : str
-            The node's unique name.
-
-        Returns
-        -------
-        Node
-            The matching node.
-        """
-        return self._by_name[name]
-
-    def resolve(self, ref) -> Node:
-        """Resolve a node reference (name or node) to a node.
-
-        Parameters
-        ----------
-        ref : str or Node
-            A node name or a node object.
-
-        Returns
-        -------
-        Node
-            The resolved node.
-        """
-        return self.find(ref) if isinstance(ref, str) else ref
-
-    def host_group(self, node):
-        """Nearest enclosing Group of ``node`` (skipping Switches).
-
-        Parameters
-        ----------
-        node : Node
-            The node to look up.
-
-        Returns
-        -------
-        Group or None
-            The nearest enclosing group, or None if there is none.
-        """
-        p = self.parent.get(node)
-        while p is not None and not isinstance(p, Group):
-            p = self.parent.get(p)
-        return p
 
     # -- phases -----------------------------------------------------------
     def phase_grid(self, group):
@@ -292,21 +179,6 @@ class OrbitSystem:
         target = self.k * np.interp(s, self.s_grid, self._phase[g]) - TWO_PI * n_orbits
         return np.interp(target, scaled, self.s_grid)
 
-    def s_at(self, t):
-        """Progress at which simulation time ``t`` is shown.
-
-        Parameters
-        ----------
-        t : array_like
-            Simulation time(s).
-
-        Returns
-        -------
-        ndarray
-            The corresponding animation progress.
-        """
-        return self.time_map.inverse(t)
-
     # -- evaluation -------------------------------------------------------
     def _elements(self, g: Group, s, t):
         ma, mb = g.a.mass_at(t), g.b.mass_at(t)
@@ -373,34 +245,6 @@ class OrbitSystem:
             for i, st in enumerate(node.stages):
                 self._place(st, c, active & node.stage_active(i, t), s, t, pos, act)
 
-    def evaluate(self, s, with_props: bool = True) -> Frame:
-        """Evaluate the system at progress ``s``.
-
-        Parameters
-        ----------
-        s : float or array_like
-            Animation progress value(s) (scalar, or array for many samples at
-            once).
-        with_props : bool, optional
-            If False, skip radii and body properties (``frame.radius`` and
-            ``frame.props`` come back empty), which is much cheaper when you
-            only need positions, e.g. to sample a path.
-
-        Returns
-        -------
-        Frame
-            The evaluated frame.
-        """
-        s = np.asarray(s, dtype=float)
-        t = self.time_map(s)
-        pos, act = {}, {}
-        self._place(self.root, np.zeros(s.shape + (3,)), np.ones(s.shape, dtype=bool), s, t, pos, act)
-        if not with_props:
-            return Frame(self, s, t, pos, act, {}, {})
-        radius = {b: np.asarray(self.radius_map(b.props["radius"](t)), dtype=float) for b in self.bodies}
-        props = {b: {k: v(t) for k, v in b.props.items()} for b in self.bodies}
-        return Frame(self, s, t, pos, act, radius, props)
-
     def orbit_curve(self, group, s: float, n: int = 200):
         """Instantaneous orbit of a group's two children about its barycentre.
 
@@ -462,7 +306,7 @@ class OrbitSystem:
         Fix by adjusting ``sep_map`` / ``radius_map`` (e.g. compress radii
         more than separations).
         """
-        from .diagnostics import check_layout
+        from ..orbit.diagnostics import check_layout
 
         return check_layout(self, n=n, tol=tol, verbose=verbose)
 
@@ -495,23 +339,6 @@ class OrbitSystem:
         Reduce ``gamma`` or the orbit count, or pick a faster-moving
         reference.
         """
-        from .diagnostics import check_motion
+        from ..orbit.diagnostics import check_motion
 
         return check_motion(self, run_time, fps=fps, max_rad_per_frame=max_rad_per_frame, verbose=verbose)
-
-    def tree_str(self, s: float = 0.0) -> str:
-        """Indented outline of the hierarchy with masses at progress ``s``.
-
-        Parameters
-        ----------
-        s : float, optional
-            Animation progress at which to evaluate masses.
-
-        Returns
-        -------
-        str
-            The indented tree outline.
-        """
-        from .diagnostics import tree_str
-
-        return tree_str(self, s=s)

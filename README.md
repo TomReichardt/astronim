@@ -48,9 +48,14 @@ The package is built around a small set of composable primitives:
   genuine Kepler motion. Groups nest to any depth, so you can build a
   planet around a star, that star in a binary, and a wide third star
   around the pair.
-- **`OrbitSystem`** - the top-level system: a root node, a `TimeMap`
-  (how screen time maps to simulation time), and a speed policy.
-  Separations and radii are mapped to scene units automatically.
+- **`System`** - the base class for any animated system: a root node,
+  a `TimeMap` (how screen time maps to simulation time), and automatic
+  scaling of separations and radii to scene units. Subclasses provide
+  the evaluation rules via the `_place` hook.
+- **`OrbitSystem`** - a `System` subclass for Keplerian motion: adds a
+  speed policy and evaluates the whole tree with genuine orbital
+  mechanics. This is the concrete system you build for binary stars,
+  planets, and compact objects.
 - **`SystemView`** + artists - the render layer that draws the system.
 
 ```python
@@ -101,14 +106,16 @@ astronim/
 │   ├── __init__.py          # Package exports
 │   ├── bodies/              # Body (leaf node with Quantity properties)
 │   ├── quantities/          # Quantity, ColorQuantity (scipy interpolation)
-│   ├── orbit/               # Group, Switch, TimeMap, speed, OrbitSystem
+│   ├── orbit/               # Building blocks: Group, Switch, TimeMap, speed
 │   │   ├── group.py         #   Group, Switch, Node (the orbital tree)
 │   │   ├── timemap.py       #   TimeMap (screen time -> sim time)
 │   │   ├── speed.py         #   FixedOrbits, FixedPeriod, RawScale
 │   │   ├── kepler.py        #   solve_kepler, true_anomaly
 │   │   ├── scaling.py       #   auto_scale (default sep/radius maps)
-│   │   ├── diagnostics.py   #   check_layout, check_motion, tree_str
-│   │   └── system.py        #   OrbitSystem, Frame (evaluate)
+│   │   └── diagnostics.py   #   check_layout, check_motion, tree_str
+│   ├── systems/             # Concrete systems built on the base class
+│   │   ├── base.py          #   System, Frame (shared foundation)
+│   │   └── orbit.py         #   OrbitSystem (Kepler evaluation)
 │   ├── table.py             # Table (CSV/dict -> Quantity timelines)
 │   ├── scale.py             # Scale, log_scale, linear_scale
 │   ├── render.py            # SystemView, artists, play_progress

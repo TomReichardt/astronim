@@ -10,13 +10,10 @@ __author__ = "Tom Reichardt"
 # Robust function-based model
 from .bodies import Body
 from .orbit import (
-    G_AU_MSUN_YR,
     FixedOrbits,
     FixedPeriod,
-    Frame,
     Group,
     Node,
-    OrbitSystem,
     RawScale,
     Switch,
     TimeMap,
@@ -52,6 +49,12 @@ from .render import (
     to_manim_color,
 )
 from .scale import Scale, linear_scale, log_scale
+from .systems import (
+    G_AU_MSUN_YR,
+    Frame,
+    OrbitSystem,
+    System,
+)
 from .table import Table
 
 # Utilities
@@ -73,6 +76,7 @@ __all__ = [
     "FixedOrbits",
     "FixedPeriod",
     "RawScale",
+    "System",
     "OrbitSystem",
     "Frame",
     "G_AU_MSUN_YR",
