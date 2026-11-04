@@ -1,0 +1,100 @@
+"""Astronim - Animating astrophysical systems with Manim.
+
+This package provides tools to create animations of binary star evolution,
+including orbits, mass transfer, stellar evolution, supernovae, and compact objects.
+"""
+
+__version__ = "0.1.0"
+__author__ = "Tom Reichardt"
+
+# Robust function-based model
+from .bodies import Body
+from .orbit import (
+    G_AU_MSUN_YR,
+    FixedOrbits,
+    FixedPeriod,
+    Frame,
+    Group,
+    Node,
+    OrbitSystem,
+    RawScale,
+    Switch,
+    TimeMap,
+)
+from .orbit import (
+    solve_kepler as orbit_solve_kepler,
+)
+from .orbit import (
+    true_anomaly as orbit_true_anomaly,
+)
+from .quantities import (
+    ColorQuantity,
+    Quantity,
+    as_color_quantity,
+    as_quantity,
+    blackbody_rgb,
+    parse_color,
+)
+
+# Render layer (manim)
+from .render import (
+    Artist,
+    BarycentreArtist,
+    ClockArtist,
+    LabelArtist,
+    OrbitGuideArtist,
+    SphereArtist,
+    SystemView,
+    TrailArtist,
+    default_artists,
+    play_progress,
+    sample_path,
+    to_manim_color,
+)
+from .scale import Scale, linear_scale, log_scale
+from .table import Table
+
+# Utilities
+from .utils import temperature_to_color
+
+__all__ = [
+    # Robust function-based model
+    "Body",
+    "Quantity",
+    "ColorQuantity",
+    "as_quantity",
+    "as_color_quantity",
+    "parse_color",
+    "blackbody_rgb",
+    "Group",
+    "Switch",
+    "Node",
+    "TimeMap",
+    "FixedOrbits",
+    "FixedPeriod",
+    "RawScale",
+    "OrbitSystem",
+    "Frame",
+    "G_AU_MSUN_YR",
+    "orbit_solve_kepler",
+    "orbit_true_anomaly",
+    "Table",
+    "Scale",
+    "log_scale",
+    "linear_scale",
+    # Render layer
+    "Artist",
+    "SphereArtist",
+    "TrailArtist",
+    "sample_path",
+    "OrbitGuideArtist",
+    "BarycentreArtist",
+    "LabelArtist",
+    "ClockArtist",
+    "SystemView",
+    "default_artists",
+    "play_progress",
+    "to_manim_color",
+    # Utilities
+    "temperature_to_color",
+]

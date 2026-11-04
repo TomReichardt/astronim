@@ -1,0 +1,98 @@
+# Example Scripts
+
+This directory contains example scripts demonstrating how to use the Astronim library.
+
+## Basic Binary
+
+```bash
+uv run python examples/basic_binary.py --disable_caching
+```
+
+A basic, stable binary star orbit with mass ratio `q = 0.5`. Two stars
+on a circular orbit around their common centre of mass. This is the
+simplest possible `Group`: two `Body` objects with a fixed separation
+and zero eccentricity.
+
+## Triple Star
+
+```bash
+uv run python examples/triple_star.py --disable_caching
+```
+
+A hierarchical triple: an inner stable binary (two stars on a circular
+orbit) with a third, eccentric star orbiting the pair. Demonstrates
+nesting a `Group` inside another — the inner binary orbits its own
+barycentre, and the whole pair orbits the outer star's barycentre.
+
+## Evolving Planets
+
+```bash
+uv run python examples/evolving_planets.py --disable_caching
+```
+
+An evolving star with three planets of different sizes and colours. The
+star evolves from the main sequence to the red-giant branch, growing
+large enough to envelope the innermost planet. Demonstrates `Quantity`
+timelines for the star's evolving mass, radius and colour, nested
+`Group`s for the planets, and `TimeMap.adaptive` to spend screen time
+where the star changes fastest.
+
+## Inspiralling Binary
+
+```bash
+uv run python examples/inspiralling_binary.py --disable_caching
+```
+
+Two stars on a circular orbit that slowly spirals together as the orbit
+decays. Demonstrates a log-interpolated shrinking separation and
+`TimeMap.log_to_end` to zoom in on the final, fastest part of the
+inspiral.
+
+## Creating Your Own Script
+
+1. Copy one of the example scripts
+2. Modify the `Scene` class to customize your animation
+3. Run with: `uv run python your_script.py`
+
+### Example Template
+
+```python
+from astronim import (
+    Body, ColorQuantity, Group, OrbitSystem, TimeMap, FixedOrbits,
+)
+from astronim.render import (
+    SystemView, default_artists, play_progress,
+)
+from manim import Scene, config
+
+
+def build_system():
+    star = Body("star", 1.0, radius=1.0, color=ColorQuantity.blackbody(5778))
+    planet = Body("planet", 1e-3, radius=0.1, color="#4aa3ff")
+    star_planet = Group(star, planet, sep=5.0, name="star+planet")
+    return OrbitSystem(
+        star_planet, TimeMap.linear(0, 1e9),
+        speed=FixedOrbits("star+planet", 6, gamma=1.0),
+    )
+
+
+class MyCustomScene(Scene):
+    def construct(self):
+        self.camera.background_color = "#0b0d12"
+        system = build_system()
+        view = SystemView(system, default_artists(system, guides=True, labels=True))
+        self.add(view)
+        play_progress(self, view, to=1.0, run_time=20.0)
+
+
+if __name__ == "__main__":
+    config.output_file = "my_scene.mp4"
+    MyCustomScene().render()
+```
+
+## Output Location
+
+Rendered videos are saved to:
+```
+media/videos/<quality>/<scene_name>.mp4
+```

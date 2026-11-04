@@ -1,0 +1,187 @@
+# Astronim
+
+A Python package for creating beautiful animations of astrophysical systems (binary stars, planets, compact objects) with Manim.
+
+## Features
+
+- 🌟 **Binary star orbits** - Visualize two stars orbiting their common center of mass
+- 🔄 **Orbital evolution** - Show changing separation and eccentricity over time
+- 💫 **Mass transfer** - Animate Roche lobe overflow and accretion streams
+- ⭐ **Stellar evolution** - Track changes in radius, temperature, and luminosity
+- 💥 **Supernovae** - Dramatic core-collapse events
+- 🕳️ **Compact objects** - White dwarfs, neutron stars, and black holes
+- 🌊 **Gravitational waves** - Visualize spacetime ripples
+
+## Installation
+
+This project uses [uv](https://github.com/astral-sh/uv) for package management:
+
+```bash
+# Install dependencies
+uv sync
+```
+
+## Quick Start
+
+### 1. Run an example animation
+
+```bash
+# Basic binary orbit
+uv run python examples/basic_binary.py --disable_caching
+
+# Triple star system
+uv run python examples/triple_star.py --disable_caching
+
+# Evolving star with a planetary system
+uv run python examples/evolving_planets.py --disable_caching
+```
+
+Rendered videos are saved to `media/videos/<quality>/<scene_name>.mp4`
+
+### 2. Create your own animation
+
+The package is built around a small set of composable primitives:
+
+- **`Body`** - a star, planet, or compact object with time-dependent
+  properties (mass, radius, colour) as `Quantity` timelines.
+- **`Group`** - two nodes orbiting their common centre of mass with
+  genuine Kepler motion. Groups nest to any depth, so you can build a
+  planet around a star, that star in a binary, and a wide third star
+  around the pair.
+- **`OrbitSystem`** - the top-level system: a root node, a `TimeMap`
+  (how screen time maps to simulation time), and a speed policy.
+  Separations and radii are mapped to scene units automatically.
+- **`SystemView`** + artists - the render layer that draws the system.
+
+```python
+from astronim import (
+    Body, ColorQuantity, Group, OrbitSystem, TimeMap, FixedOrbits,
+)
+from astronim.render import (
+    SystemView, default_artists, play_progress,
+)
+from manim import Scene, config
+
+
+def build_system():
+    star = Body("star", 1.0, radius=1.0, color=ColorQuantity.blackbody(5778))
+    planet = Body("planet", 1e-3, radius=0.1, color="#4aa3ff")
+    star_planet = Group(star, planet, sep=5.0, name="star+planet")
+    return OrbitSystem(
+        star_planet, TimeMap.linear(0, 1e9),
+        speed=FixedOrbits("star+planet", 6, gamma=1.0),
+    )
+
+
+class MyScene(Scene):
+    def construct(self):
+        self.camera.background_color = "#0b0d12"
+        system = build_system()
+        view = SystemView(system, default_artists(system, guides=True, labels=True))
+        self.add(view)
+        play_progress(self, view, to=1.0, run_time=20.0)
+
+
+if __name__ == "__main__":
+    config.output_file = "my_scene.mp4"
+    MyScene().render()
+```
+
+Then run it:
+
+```bash
+uv run python my_script.py --disable_caching
+```
+
+## Project Structure
+
+```
+astronim/
+├── src/astronim/
+│   ├── __init__.py          # Package exports
+│   ├── bodies/              # Body (leaf node with Quantity properties)
+│   ├── quantities/          # Quantity, ColorQuantity (scipy interpolation)
+│   ├── orbit/               # Group, Switch, TimeMap, speed, OrbitSystem
+│   │   ├── group.py         #   Group, Switch, Node (the orbital tree)
+│   │   ├── timemap.py       #   TimeMap (screen time -> sim time)
+│   │   ├── speed.py         #   FixedOrbits, FixedPeriod, RawScale
+│   │   ├── kepler.py        #   solve_kepler, true_anomaly
+│   │   ├── scaling.py       #   auto_scale (default sep/radius maps)
+│   │   ├── diagnostics.py   #   check_layout, check_motion, tree_str
+│   │   └── system.py        #   OrbitSystem, Frame (evaluate)
+│   ├── table.py             # Table (CSV/dict -> Quantity timelines)
+│   ├── scale.py             # Scale, log_scale, linear_scale
+│   ├── render.py            # SystemView, artists, play_progress
+│   └── utils/               # Utility functions
+├── examples/                 # Example animation scripts
+├── tests/                   # Unit tests
+└── pyproject.toml           # Project configuration
+```
+
+## How the pieces fit together
+
+The package is organised as a **data pipeline**: you *build* a system,
+*evaluate* it, and *render* it.  Each stage is a separate layer, so you
+can use the earlier stages without manim.
+
+```
+  build                        evaluate                    render
+  ─────                        ────────                    ──────
+  Quantity / ColorQuantity     OrbitSystem.evaluate(s)      SystemView
+  (time-varying values)        -> Frame (positions,         + artists
+       │                            radii, props)              │
+       ▼                                                      ▼
+  Body (leaf)  ──►  Group / Switch  ──►  OrbitSystem  ──►  play_progress
+  (mass, radius,     (orbital tree)      (ties tree to      (drives the
+   colour, ...)                           TimeMap + speed)   animation)
+```
+
+- **`quantities`** — the foundation.  `Quantity` is a scalar function of
+  time; `ColorQuantity` returns RGB.  Everything that varies (mass,
+  radius, separation, colour) is a `Quantity`.
+- **`bodies`** — `Body` is a leaf: a named bag of `Quantity` properties
+  (mass, radius, colour, ...).
+- **`orbit`** — the orbital tree and its evaluation.  `Group` (two
+  sub-trees orbiting their barycentre) and `Switch` (different sub-trees
+  in different eras) compose to any depth.  `TimeMap` maps animation
+  progress to simulation time; `speed` policies fix the visual orbital
+  rate; `OrbitSystem` ties it all together and evaluates to a `Frame`.
+  `scaling` and `diagnostics` are helpers: auto-scaling chooses default
+  sep/radius maps, and diagnostics check layout/motion before rendering.
+- **`table`** — loads tabular simulation output (dict or CSV) into
+  `Quantity` objects.
+- **`scale`** — reusable physical->scene unit maps (`log_scale`,
+  `linear_scale`).
+- **`render`** — the manim layer.  `SystemView` owns a progress tracker
+  and a list of *artists*; each frame it evaluates the `OrbitSystem`
+  once and hands the `Frame` to every artist to draw.
+
+The key idea: **`OrbitSystem` is the only thing that knows about time
+and space.**  It owns the `TimeMap`, the speed policy, the sep/radius
+maps, and the phase accumulation.  Everything else (bodies, groups,
+quantities) is pure data with no notion of animation progress.
+
+## Example Scripts
+
+| Script | Demonstrates |
+|--------|--------------|
+| `basic_binary.py` | Basic stable binary orbit (q = 0.5) |
+| `triple_star.py` | Hierarchical triple (inner binary + eccentric outer star) |
+| `evolving_planets.py` | Evolving star with a planetary system |
+| `inspiralling_binary.py` | Binary spiralling together as the orbit decays |
+
+## Development
+
+### Running tests
+
+```bash
+uv run pytest
+```
+
+## License
+
+MIT License - see LICENSE file for details.
+
+## Author
+
+Tom Reichardt <treichardt@swin.edu.au>
