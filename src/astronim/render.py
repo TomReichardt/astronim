@@ -15,6 +15,7 @@ import numpy as np
 from manim import (
     UL,
     UP,
+    Annulus,
     Circle,
     ManimColor,
     Text,
@@ -33,6 +34,7 @@ __all__ = [
     "sample_path",
     "OrbitGuideArtist",
     "BarycentreArtist",
+    "RingArtist",
     "LabelArtist",
     "ClockArtist",
     "SystemView",
@@ -409,6 +411,53 @@ class BarycentreArtist(Artist):
         self.dot.set_fill(self.col, opacity=self.opacity if on else 0.0)
 
 
+class RingArtist(Artist):
+    """A continuous ring (annulus) around a parent body.
+
+    Draws the ring bands of a :class:`~astronim.orbit.group.RingGroup`
+    as filled annuli centred on the parent body.  The ring is a visual
+    feature, not a set of discrete bodies, so it rides along with the
+    parent rather than being a set of orbiting dots.
+
+    Parameters
+    ----------
+    group : str or RingGroup
+        The ring group to draw.
+    """
+
+    def __init__(self, group):
+        super().__init__()
+        self.group = group
+        self._built = False
+
+    def _build(self, frame):
+        g = frame.system.resolve(self.group)
+        for band in g.bands:
+            inner = float(frame.system.sep_map(band["inner"]))
+            outer = float(frame.system.sep_map(band["outer"]))
+            ann = Annulus(
+                inner_radius=inner,
+                outer_radius=outer,
+                fill_opacity=1.0,
+                stroke_width=0,
+            )
+            self.mob.add(ann)
+        self._built = True
+
+    def update(self, frame):
+        g = frame.system.resolve(self.group)
+        on = bool(frame.active[g])
+        if not self._built:
+            self._build(frame)
+        centre = _vec3(frame.pos[g])
+        for ann, band in zip(self.mob, g.bands, strict=False):
+            ann.move_to(centre)
+            ann.set_fill(
+                to_manim_color(parse_color(band.get("color", "grey"))),
+                opacity=band.get("opacity", 0.6) if on else 0.0,
+            )
+
+
 class LabelArtist(Artist):
     """Text label that follows a body (hidden while the body is inactive).
 
@@ -554,15 +603,16 @@ def default_artists(
         raise ValueError("trail_frame must be 'lab' or 'parent'")
     out = []
     if guides:
-        out += [OrbitGuideArtist(g) for g in system.groups]
+        out += [OrbitGuideArtist(g) for g in system.orbit_groups]
     if trails:
-        for g in system.groups:
+        for g in system.orbit_groups:
             for child in (g.a, g.b):
                 out.append(
                     TrailArtist(child, relative_to=g if trail_frame == "parent" else None, orbits=(g, trail_orbits))
                 )
     if barycentres:
-        out += [BarycentreArtist(g) for g in system.groups]
+        out += [BarycentreArtist(g) for g in system.orbit_groups]
+    out += [RingArtist(g) for g in system.ring_groups]
     out += [SphereArtist(b, glow=glow) for b in system.bodies]
     if labels:
         out += [LabelArtist(b) for b in system.bodies]

@@ -8,7 +8,7 @@ sensibly before spending time rendering it.
 import numpy as np
 
 from ..bodies import Body
-from .group import Group, Switch
+from .group import OrbitGroup, Switch
 from .kepler import TWO_PI
 
 __all__ = ["check_layout", "check_motion", "tree_str"]
@@ -42,11 +42,15 @@ def _extent(system, node, s, t, act):
             np.where(node.stage_active(i, t), _extent(system, st, s, t, act), 0.0) for i, st in enumerate(node.stages)
         ]
         return np.maximum.reduce(ext)
-    el = system._elements(node, s, t)
-    apo = el["a"] * (1.0 + el["e"])
-    return np.maximum(
-        el["wa"] * apo + _extent(system, node.a, s, t, act), el["wb"] * apo + _extent(system, node.b, s, t, act)
-    )
+    if isinstance(node, OrbitGroup):
+        el = system._elements(node, s, t)
+        apo = el["a"] * (1.0 + el["e"])
+        return np.maximum(
+            el["wa"] * apo + _extent(system, node.a, s, t, act), el["wb"] * apo + _extent(system, node.b, s, t, act)
+        )
+    # Generic group: extent is the max over children of (child extent).
+    ext = [_extent(system, c, s, t, act) for c in node.children()]
+    return np.maximum.reduce(ext) if ext else np.zeros_like(s, dtype=float)
 
 
 def check_layout(system, n: int = 2000, tol: float = 0.0, verbose: bool = True):
@@ -77,7 +81,7 @@ def check_layout(system, n: int = 2000, tol: float = 0.0, verbose: bool = True):
     t = system.time_map(s)
     frame = system.evaluate(s)
     issues = []
-    for g in system.groups:
+    for g in system.orbit_groups:
         el = system._elements(g, s, t)
         clear = el["a"] * (1.0 - el["e"]) - _extent(system, g.a, s, t, None) - _extent(system, g.b, s, t, None)
         m = frame.active[g]
@@ -129,7 +133,7 @@ def check_motion(system, run_time: float, fps: int = 30, max_rad_per_frame: floa
     sub = 8  # sub-samples per frame, so large per-frame steps unwrap correctly
     s = np.linspace(0.0, 1.0, (n - 1) * sub + 1)
     rows = []
-    for g in system.groups:
+    for g in system.orbit_groups:
         phi = system.k * np.interp(s[::sub], system.s_grid, system._phase[g])
         theta = np.unwrap(system.orbit_state(g, s)["theta"])[::sub]
         d = np.abs(np.diff(theta))
@@ -165,7 +169,7 @@ def tree_str(system, s: float = 0.0) -> str:
     def rec(node, depth):
         m = float(node.mass_at(t))
         extra = ""
-        if isinstance(node, Group):
+        if isinstance(node, OrbitGroup):
             extra = f"  a={float(node.sep(t)):.4g} e={float(node.ecc(t)):.2f}"
         lines.append("  " * depth + f"{type(node).__name__} {node.name}  M={m:.4g}{extra}")
         for c in node.children():

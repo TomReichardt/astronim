@@ -23,7 +23,7 @@ from astronim import (
     Body,
     ColorQuantity,
     FixedOrbits,
-    Group,
+    OrbitGroup,
     OrbitSystem,
     Quantity,
     TimeMap,
@@ -66,7 +66,7 @@ def build_system() -> OrbitSystem:
     # Nest the planets around the star, innermost first.
     node = star
     for i, (planet, sep) in enumerate(zip(planets, PLANET_SEPS, strict=False)):
-        node = Group(node, planet, sep=sep, name=f"orbit{i+1}")
+        node = OrbitGroup(node, planet, sep=sep, name=f"orbit{i+1}")
 
     # Custom maps: keep the outer orbits comfortably in frame, and let the
     # star's radius grow to reach (and envelope) the innermost planet.

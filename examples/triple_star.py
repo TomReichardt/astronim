@@ -15,7 +15,7 @@ from astronim import (
     Body,
     ColorQuantity,
     FixedOrbits,
-    Group,
+    OrbitGroup,
     OrbitSystem,
     TimeMap,
 )
@@ -35,11 +35,11 @@ def build_system() -> OrbitSystem:
     # Inner binary: two stars on a circular orbit.
     star_a = Body("A", 1.0, radius=0.6, color=ColorQuantity.blackbody(6000))
     star_b = Body("B", 0.8, radius=0.5, color=ColorQuantity.blackbody(5000))
-    inner = Group(star_a, star_b, sep=20.0, ecc=0.0, name="inner binary")
+    inner = OrbitGroup(star_a, star_b, sep=20.0, ecc=0.0, name="inner binary")
 
     # Outer star on an eccentric orbit around the inner pair.
     star_c = Body("C", 1.2, radius=0.7, color=ColorQuantity.blackbody(7000))
-    outer = Group(inner, star_c, sep=200.0, ecc=0.5, name="outer orbit")
+    outer = OrbitGroup(inner, star_c, sep=200.0, ecc=0.5, name="outer orbit")
 
     return OrbitSystem(
         outer, TimeMap.linear(0, T_END),

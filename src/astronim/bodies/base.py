@@ -117,5 +117,23 @@ class Body:
         """
         return self.props["mass"](t)
 
+    def place_children(self, system, c, active, s, t, pos, act):
+        """Place this body's children (a leaf has none).
+
+        Parameters
+        ----------
+        system : System
+            The system being evaluated.
+        c : ndarray
+            Scene position of this body.
+        active : ndarray
+            Active mask for this body.
+        s, t : ndarray
+            Progress and simulation-time values.
+        pos, act : dict
+            Output dicts, filled in place.
+        """
+        return
+
     def __repr__(self):
         return f"Body({self.name!r})"

@@ -44,10 +44,15 @@ The package is built around a small set of composable primitives:
 
 - **`Body`** - a star, planet, or compact object with time-dependent
   properties (mass, radius, colour) as `Quantity` timelines.
-- **`Group`** - two nodes orbiting their common centre of mass with
-  genuine Kepler motion. Groups nest to any depth, so you can build a
-  planet around a star, that star in a binary, and a wide third star
-  around the pair.
+- **`Group`** - a generic internal tree node: children plus a
+  *placement* strategy that decides how they are positioned and moved
+  relative to the group. Groups nest to any depth.
+- **`OrbitGroup`** - a `Group` whose two children orbit their common
+  centre of mass with genuine Kepler motion. Build a planet around a
+  star, that star in a binary, and a wide third star around the pair.
+- **`RingGroup`** - a `Group` whose children are arranged in a ring
+  around a parent body (e.g. planetary rings; multiple rings show
+  gaps).
 - **`System`** - the base class for any animated system: a root node,
   a `TimeMap` (how screen time maps to simulation time), and automatic
   scaling of separations and radii to scene units. Subclasses provide
@@ -60,7 +65,7 @@ The package is built around a small set of composable primitives:
 
 ```python
 from astronim import (
-    Body, ColorQuantity, Group, OrbitSystem, TimeMap, FixedOrbits,
+    Body, ColorQuantity, OrbitGroup, OrbitSystem, TimeMap, FixedOrbits,
 )
 from astronim.render import (
     SystemView, default_artists, play_progress,
@@ -71,7 +76,7 @@ from manim import Scene, config
 def build_system():
     star = Body("star", 1.0, radius=1.0, color=ColorQuantity.blackbody(5778))
     planet = Body("planet", 1e-3, radius=0.1, color="#4aa3ff")
-    star_planet = Group(star, planet, sep=5.0, name="star+planet")
+    star_planet = OrbitGroup(star, planet, sep=5.0, name="star+planet")
     return OrbitSystem(
         star_planet, TimeMap.linear(0, 1e9),
         speed=FixedOrbits("star+planet", 6, gamma=1.0),
@@ -107,7 +112,7 @@ astronim/
 │   ├── bodies/              # Body (leaf node with Quantity properties)
 │   ├── quantities/          # Quantity, ColorQuantity (scipy interpolation)
 │   ├── orbit/               # Building blocks: Group, Switch, TimeMap, speed
-│   │   ├── group.py         #   Group, Switch, Node (the orbital tree)
+│   │   ├── group.py         #   Node, Group, OrbitGroup, RingGroup, Switch
 │   │   ├── timemap.py       #   TimeMap (screen time -> sim time)
 │   │   ├── speed.py         #   FixedOrbits, FixedPeriod, RawScale
 │   │   ├── kepler.py        #   solve_kepler, true_anomaly
@@ -139,8 +144,8 @@ can use the earlier stages without manim.
        │                            radii, props)              │
        ▼                                                      ▼
   Body (leaf)  ──►  Group / Switch  ──►  OrbitSystem  ──►  play_progress
-  (mass, radius,     (orbital tree)      (ties tree to      (drives the
-   colour, ...)                           TimeMap + speed)   animation)
+  (mass, radius,     (tree: OrbitGroup,  (ties tree to      (drives the
+   colour, ...)       RingGroup, ...)     TimeMap + speed)   animation)
 ```
 
 - **`quantities`** — the foundation.  `Quantity` is a scalar function of
@@ -148,9 +153,11 @@ can use the earlier stages without manim.
   radius, separation, colour) is a `Quantity`.
 - **`bodies`** — `Body` is a leaf: a named bag of `Quantity` properties
   (mass, radius, colour, ...).
-- **`orbit`** — the orbital tree and its evaluation.  `Group` (two
-  sub-trees orbiting their barycentre) and `Switch` (different sub-trees
-  in different eras) compose to any depth.  `TimeMap` maps animation
+- **`orbit`** — the tree and its evaluation.  `Group` is a generic
+  internal node with a *placement* strategy; `OrbitGroup` (two sub-trees
+  orbiting their barycentre) and `RingGroup` (children in a ring around
+  a parent) are concrete placements.  `Switch` (different sub-trees in
+  different eras) composes to any depth.  `TimeMap` maps animation
   progress to simulation time; `speed` policies fix the visual orbital
   rate; `OrbitSystem` ties it all together and evaluates to a `Frame`.
   `scaling` and `diagnostics` are helpers: auto-scaling chooses default

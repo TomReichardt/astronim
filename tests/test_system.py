@@ -3,13 +3,13 @@
 import numpy as np
 import pytest
 
-from astronim import Body, FixedOrbits, Group, OrbitSystem, Switch, System, TimeMap
+from astronim import Body, FixedOrbits, OrbitGroup, OrbitSystem, Switch, System, TimeMap
 
 
 def _binary():
     a = Body("a", mass=2.0)
     b = Body("b", mass=1.0)
-    g = Group(a, b, sep=10.0, name="bin")
+    g = OrbitGroup(a, b, sep=10.0, name="bin")
     return OrbitSystem(g, TimeMap.linear(0.0, 100.0), speed=FixedOrbits("bin", 2))
 
 
@@ -56,16 +56,16 @@ class TestSystemBase:
     def test_duplicate_names_raise(self):
         a = Body("x")
         b = Body("x")
-        g = Group(a, b, sep=10.0)
+        g = OrbitGroup(a, b, sep=10.0)
         with pytest.raises(ValueError):
             OrbitSystem(g, TimeMap.linear(0.0, 1.0))
 
     def test_shared_node_raises(self):
         shared = Body("shared")
-        g = Group(shared, Body("b"), sep=10.0)
-        g2 = Group(shared, Body("c"), sep=10.0)
+        g = OrbitGroup(shared, Body("b"), sep=10.0)
+        g2 = OrbitGroup(shared, Body("c"), sep=10.0)
         with pytest.raises(ValueError):
-            OrbitSystem(Group(g, g2, sep=20.0), TimeMap.linear(0.0, 1.0))
+            OrbitSystem(OrbitGroup(g, g2, sep=20.0), TimeMap.linear(0.0, 1.0))
 
 
 class TestOrbitSystem:
@@ -97,7 +97,7 @@ class TestOrbitSystem:
     def test_bad_clock(self):
         a = Body("a")
         b = Body("b")
-        g = Group(a, b, sep=10.0)
+        g = OrbitGroup(a, b, sep=10.0)
         with pytest.raises(ValueError):
             OrbitSystem(g, TimeMap.linear(0.0, 1.0), clock="bogus")
 
@@ -105,7 +105,7 @@ class TestOrbitSystem:
         a = Body("a", mass=2.0)
         b = Body("b", mass=1.0)
         merged = Body("merged", mass=3.0)
-        sw = Switch([Group(a, b, sep=10.0, name="bin"), merged], times=[50.0])
+        sw = Switch([OrbitGroup(a, b, sep=10.0, name="bin"), merged], times=[50.0])
         sys = OrbitSystem(sw, TimeMap.linear(0.0, 100.0))
         frame = sys.evaluate(0.25)
         # Early: the binary is active, merged is not.

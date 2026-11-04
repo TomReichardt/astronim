@@ -22,7 +22,7 @@ Kepler-specific machinery.
 
 import numpy as np
 
-from ..orbit.group import Group, Switch
+from ..orbit.group import OrbitGroup, Switch
 from ..orbit.kepler import TWO_PI, solve_kepler, true_anomaly
 from ..orbit.speed import RawScale
 from .base import System
@@ -98,7 +98,7 @@ class OrbitSystem(System):
         self._phase = {}
         # screen clock integrates the rate over progress, simulation clock over simulation time
         dx = np.diff(self.s_grid if clock == "screen" else self.t_grid)
-        for g in self.groups:
+        for g in self.orbit_groups:
             M = np.maximum(g.mass_at(self.t_grid), 1e-30)
             a = np.maximum(g.sep(self.t_grid), 1e-30)
             n = np.sqrt(self.G * M / a**3) ** gamma
@@ -180,7 +180,7 @@ class OrbitSystem(System):
         return np.interp(target, scaled, self.s_grid)
 
     # -- evaluation -------------------------------------------------------
-    def _elements(self, g: Group, s, t):
+    def _elements(self, g: OrbitGroup, s, t):
         ma, mb = g.a.mass_at(t), g.b.mass_at(t)
         M = np.maximum(ma + mb, 1e-30)
         return dict(
@@ -192,7 +192,7 @@ class OrbitSystem(System):
             w=np.asarray(g.periapsis(t), dtype=float),  # argument of periapsis
         )
 
-    def _rel_vector(self, g: Group, el):
+    def _rel_vector(self, g: OrbitGroup, el):
         E = solve_kepler(el["M"], el["e"])
         nu = true_anomaly(E, el["e"])
         r = el["a"] * (1.0 - el["e"] * np.cos(E))
@@ -236,14 +236,11 @@ class OrbitSystem(System):
 
     def _place(self, node, c, active, s, t, pos, act):
         pos[node], act[node] = c, active
-        if isinstance(node, Group):
-            el = self._elements(node, s, t)
-            rel = self._rel_vector(node, el)
-            self._place(node.a, c + el["wa"][..., None] * rel, active, s, t, pos, act)
-            self._place(node.b, c - el["wb"][..., None] * rel, active, s, t, pos, act)
-        elif isinstance(node, Switch):
+        if isinstance(node, Switch):
             for i, st in enumerate(node.stages):
                 self._place(st, c, active & node.stage_active(i, t), s, t, pos, act)
+        else:
+            node.place_children(self, c, active, s, t, pos, act)
 
     def orbit_curve(self, group, s: float, n: int = 200):
         """Instantaneous orbit of a group's two children about its barycentre.

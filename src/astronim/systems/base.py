@@ -23,7 +23,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from ..bodies import Body
-from ..orbit.group import Group, Node, Switch
+from ..orbit.group import Group, Node, OrbitPlacement, RingGroup, Switch
 from ..orbit.scaling import auto_scale
 from ..orbit.timemap import TimeMap
 
@@ -119,6 +119,8 @@ class System:
             raise ValueError("a node appears twice in the tree")
         self.bodies = [n for n in self.nodes if isinstance(n, Body)]
         self.groups = [n for n in self.nodes if isinstance(n, Group)]
+        self.orbit_groups = [n for n in self.nodes if isinstance(getattr(n, "placement", None), OrbitPlacement)]
+        self.ring_groups = [n for n in self.nodes if isinstance(n, RingGroup)]
         self.switches = [n for n in self.nodes if isinstance(n, Switch)]
         self._by_name = {n.name: n for n in self.nodes}
         self.parent = {}

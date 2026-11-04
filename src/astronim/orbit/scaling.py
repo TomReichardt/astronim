@@ -39,7 +39,7 @@ def auto_scale(system, sep_map, radius_map):
     """
     # Physical extent of separations and radii over the whole run.
     sep_vals, rad_vals = [], []
-    for g in system.groups:
+    for g in system.orbit_groups:
         sep_vals.append(np.asarray(g.sep(system.t_grid), dtype=float))
     for b in system.bodies:
         rad_vals.append(np.asarray(b.props["radius"](system.t_grid), dtype=float))

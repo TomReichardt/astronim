@@ -19,7 +19,7 @@ from astronim import (
     Body,
     ColorQuantity,
     FixedOrbits,
-    Group,
+    OrbitGroup,
     OrbitSystem,
     Quantity,
     TimeMap,
@@ -44,7 +44,7 @@ def build_system() -> OrbitSystem:
     star1 = Body("star1", 1.4, radius=0.01, color=ColorQuantity.blackbody(30000))
     star2 = Body("star2", 1.4, radius=0.01, color=ColorQuantity.blackbody(30000))
 
-    binary = Group(star1, star2, sep=a, ecc=0.0, name="binary")
+    binary = OrbitGroup(star1, star2, sep=a, ecc=0.0, name="binary")
 
     return OrbitSystem(
         binary, TimeMap.log_to_end(0, T_END, floor=1e4),

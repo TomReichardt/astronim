@@ -10,8 +10,8 @@ uv run python examples/basic_binary.py --disable_caching
 
 A basic, stable binary star orbit with mass ratio `q = 0.5`. Two stars
 on a circular orbit around their common centre of mass. This is the
-simplest possible `Group`: two `Body` objects with a fixed separation
-and zero eccentricity.
+simplest possible `OrbitGroup`: two `Body` objects with a fixed
+separation and zero eccentricity.
 
 ## Triple Star
 
@@ -21,8 +21,8 @@ uv run python examples/triple_star.py --disable_caching
 
 A hierarchical triple: an inner stable binary (two stars on a circular
 orbit) with a third, eccentric star orbiting the pair. Demonstrates
-nesting a `Group` inside another — the inner binary orbits its own
-barycentre, and the whole pair orbits the outer star's barycentre.
+nesting an `OrbitGroup` inside another — the inner binary orbits its
+own barycentre, and the whole pair orbits the outer star's barycentre.
 
 ## Evolving Planets
 
@@ -34,8 +34,18 @@ An evolving star with three planets of different sizes and colours. The
 star evolves from the main sequence to the red-giant branch, growing
 large enough to envelope the innermost planet. Demonstrates `Quantity`
 timelines for the star's evolving mass, radius and colour, nested
-`Group`s for the planets, and `TimeMap.adaptive` to spend screen time
-where the star changes fastest.
+`OrbitGroup`s for the planets, and `TimeMap.adaptive` to spend screen
+time where the star changes fastest.
+
+## Ring Planet
+
+```bash
+uv run python examples/ring_planet.py --disable_caching
+```
+
+A planet with two concentric rings of small bodies, showing how
+multiple `RingGroup`s can display gaps (like Saturn's Cassini
+division).
 
 ## Inspiralling Binary
 
@@ -58,7 +68,7 @@ inspiral.
 
 ```python
 from astronim import (
-    Body, ColorQuantity, Group, OrbitSystem, TimeMap, FixedOrbits,
+    Body, ColorQuantity, OrbitGroup, OrbitSystem, TimeMap, FixedOrbits,
 )
 from astronim.render import (
     SystemView, default_artists, play_progress,
@@ -69,7 +79,7 @@ from manim import Scene, config
 def build_system():
     star = Body("star", 1.0, radius=1.0, color=ColorQuantity.blackbody(5778))
     planet = Body("planet", 1e-3, radius=0.1, color="#4aa3ff")
-    star_planet = Group(star, planet, sep=5.0, name="star+planet")
+    star_planet = OrbitGroup(star, planet, sep=5.0, name="star+planet")
     return OrbitSystem(
         star_planet, TimeMap.linear(0, 1e9),
         speed=FixedOrbits("star+planet", 6, gamma=1.0),
