@@ -22,7 +22,8 @@ Kepler-specific machinery.
 
 import numpy as np
 
-from ..orbit.group import OrbitGroup, Switch
+from ..nodes import Switch
+from ..orbit.group import OrbitGroup
 from ..orbit.kepler import TWO_PI, solve_kepler, true_anomaly
 from ..orbit.speed import RawScale
 from .base import System
@@ -181,23 +182,38 @@ class OrbitSystem(System):
 
     # -- evaluation -------------------------------------------------------
     def _elements(self, g: OrbitGroup, s, t):
-        ma, mb = g.a.mass_at(t), g.b.mass_at(t)
-        M = np.maximum(ma + mb, 1e-30)
-        return dict(
-            a=np.asarray(self.sep_map(g.sep(t)), dtype=float),
-            e=np.clip(np.asarray(g.ecc(t), dtype=float), 0.0, 0.99),
-            wa=np.asarray(mb / M, dtype=float),  # a's displacement = wa * relative vector
-            wb=np.asarray(ma / M, dtype=float),  # b's displacement = -wb * relative vector
-            M=np.asarray(self.mean_anomaly(g, s), dtype=float),
-            w=np.asarray(g.periapsis(t), dtype=float),  # argument of periapsis
-        )
+        """Osculating orbital elements of ``g`` (delegated to its placement).
+
+        Parameters
+        ----------
+        g : OrbitGroup
+            The group to evaluate.
+        s, t : ndarray
+            Progress and simulation-time values.
+
+        Returns
+        -------
+        dict
+            The orbital elements (see :meth:`OrbitPlacement._elements`).
+        """
+        return g.placement._elements(g, self, s, t)
 
     def _rel_vector(self, g: OrbitGroup, el):
-        E = solve_kepler(el["M"], el["e"])
-        nu = true_anomaly(E, el["e"])
-        r = el["a"] * (1.0 - el["e"] * np.cos(E))
-        th = el["w"] + g.direction * nu
-        return r[..., None] * np.stack([np.cos(th), np.sin(th), np.zeros_like(th)], axis=-1)
+        """Relative position vector of ``g`` (delegated to its placement).
+
+        Parameters
+        ----------
+        g : OrbitGroup
+            The group to evaluate.
+        el : dict
+            Orbital elements.
+
+        Returns
+        -------
+        ndarray
+            The relative vector.
+        """
+        return g.placement._rel_vector(g, el)
 
     def orbit_state(self, group, s):
         """Orbital elements and instantaneous state of a group at progress ``s``.

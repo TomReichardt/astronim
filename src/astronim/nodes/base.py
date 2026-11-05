@@ -1,0 +1,304 @@
+"""Generic tree nodes (no manim dependency).
+
+This module provides the composable building blocks for any hierarchical
+system.  Everything in the tree is a :class:`Node`:
+
+* :class:`Leaf` — a node with no children (drawn by an artist).
+* :class:`Group` — a node with children and a *placement* strategy that
+  decides how those children are positioned and moved relative to the
+  group.
+* :class:`Switch` — a node that shows different sub-trees in different
+  eras.
+
+A :class:`Placement` encapsulates *how* a group's children are arranged
+and moved.  Concrete placements (e.g. the Kepler
+:class:`~astronim.orbit.group.OrbitPlacement`) live with the physics
+they implement, so the tree itself stays generic and is composed purely
+through placements and artists.
+"""
+
+import numpy as np
+
+__all__ = ["Node", "Leaf", "Group", "Switch", "Placement"]
+
+
+class Node:
+    """Base class for anything in the tree.
+
+    Attributes
+    ----------
+    name : str
+        Unique name of the node.
+    """
+
+    name: str
+
+    def mass_at(self, t):
+        """Total mass of the subtree at simulation time ``t``.
+
+        Parameters
+        ----------
+        t : array_like
+            Simulation time(s).
+
+        Returns
+        -------
+        ndarray
+            Mass(es) in the system's units.
+        """
+        raise NotImplementedError
+
+    def children(self):
+        """Direct child nodes of this node.
+
+        Returns
+        -------
+        tuple of Node
+            The child nodes (empty for a leaf).
+        """
+        return ()
+
+    def walk(self):
+        """Yield this node and all nodes below it (depth-first).
+
+        Yields
+        ------
+        Node
+            This node followed by every descendant.
+        """
+        yield self
+        for c in self.children():
+            yield from c.walk()
+
+    def place_children(self, system, c, active, s, t, pos, act):
+        """Place this node's children given the node's barycentre ``c``.
+
+        The default (a leaf) does nothing.  Internal nodes delegate to
+        their placement strategy.
+
+        Parameters
+        ----------
+        system : System
+            The system being evaluated.
+        c : ndarray
+            Scene position of this node's barycentre.
+        active : ndarray
+            Active mask for this node.
+        s, t : ndarray
+            Progress and simulation-time values.
+        pos, act : dict
+            Output dicts, filled in place.
+        """
+        return
+
+    def __repr__(self):
+        return f"{type(self).__name__}({self.name!r})"
+
+
+class Leaf(Node):
+    """A node with no children (a leaf of the tree).
+
+    A leaf is drawn by an artist; it has no placement because there are
+    no children to position.  Subclasses (e.g.
+    :class:`~astronim.bodies.Body`) add the physical properties that
+    the artist needs.
+    """
+
+    def children(self):
+        """A leaf has no children.
+
+        Returns
+        -------
+        tuple
+            Empty tuple.
+        """
+        return ()
+
+    def mass_at(self, t):
+        """Mass of this leaf at simulation time ``t``.
+
+        Parameters
+        ----------
+        t : array_like
+            Simulation time(s).
+
+        Returns
+        -------
+        ndarray
+            The mass(es).
+        """
+        raise NotImplementedError
+
+
+class Placement:
+    """Strategy that positions a group's children relative to the group.
+
+    A :class:`Placement` encapsulates *how* a group's children are
+    arranged and moved.  Concrete placements (e.g. :class:`OrbitPlacement`,
+    :class:`RingPlacement`) implement :meth:`place`.
+    """
+
+    def place(self, group, system, c, active, s, t, pos, act):
+        """Place ``group``'s children given the group's barycentre ``c``.
+
+        Parameters
+        ----------
+        group : Group
+            The group whose children to place.
+        system : System
+            The system being evaluated.
+        c : ndarray
+            Scene position of the group's barycentre.
+        active : ndarray
+            Active mask for the group.
+        s, t : ndarray
+            Progress and simulation-time values.
+        pos, act : dict
+            Output dicts, filled in place.
+        """
+        raise NotImplementedError
+
+
+class Group(Node):
+    """A generic internal node: children plus a placement strategy.
+
+    Parameters
+    ----------
+    children : sequence of Node
+        The child nodes.
+    placement : Placement, optional
+        Strategy that positions the children relative to this group.  If
+        None, the children are placed at the group's own barycentre.
+    name : str, optional
+        Name for the group.
+
+    Attributes
+    ----------
+    children : tuple of Node
+        The child nodes.
+    placement : Placement or None
+        The placement strategy.
+    """
+
+    def __init__(self, children, *, placement=None, name=None):
+        self._children = tuple(children)
+        self.placement = placement
+        self.name = name or "group(" + "+".join(c.name for c in self._children) + ")"
+
+    def children(self):
+        """Direct child nodes of this group.
+
+        Returns
+        -------
+        tuple of Node
+            The child nodes.
+        """
+        return self._children
+
+    def mass_at(self, t):
+        """Total mass of the subtree at simulation time ``t``.
+
+        Parameters
+        ----------
+        t : array_like
+            Simulation time(s).
+
+        Returns
+        -------
+        ndarray
+            Sum of the children's masses.
+        """
+        return sum(c.mass_at(t) for c in self._children)
+
+    def place_children(self, system, c, active, s, t, pos, act):
+        """Place children via this group's placement strategy.
+
+        Parameters
+        ----------
+        system : System
+            The system being evaluated.
+        c : ndarray
+            Scene position of this group's barycentre.
+        active : ndarray
+            Active mask for this group.
+        s, t : ndarray
+            Progress and simulation-time values.
+        pos, act : dict
+            Output dicts, filled in place.
+        """
+        if self.placement is not None:
+            self.placement.place(self, system, c, active, s, t, pos, act)
+        else:
+            for child in self._children:
+                system._place(child, c, active, s, t, pos, act)
+
+
+class Switch(Node):
+    """Different sub-trees in different eras.
+
+    ``stages[i]`` is shown for ``times[i-1] <= t < times[i]`` (simulation
+    time).  All stages are placed at the same centre, so give them
+    continuous total mass.
+
+    Parameters
+    ----------
+    stages : list of Node
+        The sub-trees to show in each era.
+    times : list of float
+        ``len(stages) - 1`` increasing switch times.
+    name : str, optional
+        Name for the switch.
+    """
+
+    def __init__(self, stages, times, name: str | None = None):
+        self.stages = list(stages)
+        self.times = [float(x) for x in times]
+        if len(self.times) != len(self.stages) - 1 or self.times != sorted(self.times):
+            raise ValueError("need len(stages)-1 increasing switch times")
+        self.name = name or "switch(" + "|".join(s.name for s in self.stages) + ")"
+
+    def children(self):
+        """Direct child nodes of this switch.
+
+        Returns
+        -------
+        tuple of Node
+            The stages.
+        """
+        return tuple(self.stages)
+
+    def stage_active(self, i, t):
+        """Whether stage ``i`` is active at time(s) ``t``.
+
+        Parameters
+        ----------
+        i : int
+            Stage index.
+        t : array_like
+            Simulation time(s).
+
+        Returns
+        -------
+        ndarray of bool
+            True where stage ``i`` is active.
+        """
+        lo = -np.inf if i == 0 else self.times[i - 1]
+        hi = np.inf if i == len(self.stages) - 1 else self.times[i]
+        return (t >= lo) & (t < hi)
+
+    def mass_at(self, t):
+        """Total mass of the active stage at time(s) ``t``.
+
+        Parameters
+        ----------
+        t : array_like
+            Simulation time(s).
+
+        Returns
+        -------
+        ndarray
+            Mass of whichever stage is active at each time.
+        """
+        t = np.asarray(t, dtype=float)
+        conds = [self.stage_active(i, t) for i in range(len(self.stages))]
+        return np.select(conds, [s.mass_at(t) for s in self.stages], default=0.0)

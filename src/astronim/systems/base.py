@@ -23,7 +23,8 @@ from dataclasses import dataclass
 import numpy as np
 
 from ..bodies import Body
-from ..orbit.group import Group, Node, OrbitPlacement, RingGroup, Switch
+from ..nodes import Group, Node, Switch
+from ..orbit.group import OrbitPlacement, RingGroup
 from ..orbit.scaling import auto_scale
 from ..orbit.timemap import TimeMap
 

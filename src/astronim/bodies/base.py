@@ -1,17 +1,16 @@
 """The base gravitating body (no manim dependency).
 
-A :class:`Body` is pure data: it carries time-dependent properties
-(``mass``, ``radius``, ``color``, ``opacity``, ...) as
-:class:`~astronim.quantities.Quantity` objects.  It is
-the leaf node of the orbital tree used by
-:class:`~astronim.orbit.system.OrbitSystem` (via
-:class:`~astronim.orbit.group.Group`).
+A :class:`Body` is a :class:`~astronim.nodes.Leaf`: a leaf node of the
+tree with no children, drawn by an artist.  It carries time-dependent
+properties (``mass``, ``radius``, ``color``, ``opacity``, ...) as
+:class:`~astronim.quantities.Quantity` objects.
 """
 
+from ..nodes import Leaf
 from ..quantities import ColorQuantity, Quantity, as_color_quantity, as_quantity
 
 
-class Body:
+class Body(Leaf):
     """Base class for any gravitating body.
 
     A body has a name and a set of time-dependent properties (``mass``,
@@ -79,29 +78,6 @@ class Body:
             self.props[key] = as_quantity(value)
         return self
 
-    # -- OrbitSystem integration ------------------------------------------
-    def children(self):
-        """Child nodes for tree traversal.
-
-        A Body is a leaf in a Group tree, so this returns an empty tuple.
-
-        Returns
-        -------
-        tuple
-            Empty tuple.
-        """
-        return ()
-
-    def walk(self):
-        """Yield this body and all bodies orbiting it (recursively).
-
-        Yields
-        ------
-        Body
-            This body (a leaf has no descendants).
-        """
-        yield self
-
     def mass_at(self, t):
         """Mass (in the system's units) at simulation time ``t``.
 
@@ -116,24 +92,6 @@ class Body:
             The mass(es).
         """
         return self.props["mass"](t)
-
-    def place_children(self, system, c, active, s, t, pos, act):
-        """Place this body's children (a leaf has none).
-
-        Parameters
-        ----------
-        system : System
-            The system being evaluated.
-        c : ndarray
-            Scene position of this body.
-        active : ndarray
-            Active mask for this body.
-        s, t : ndarray
-            Progress and simulation-time values.
-        pos, act : dict
-            Output dicts, filled in place.
-        """
-        return
 
     def __repr__(self):
         return f"Body({self.name!r})"

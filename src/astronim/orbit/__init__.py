@@ -3,12 +3,13 @@
 This subpackage provides the composable building blocks for a
 hierarchical orbital system:
 
-* :class:`~astronim.orbit.group.Group` and
-  :class:`~astronim.orbit.group.Switch` — the tree nodes.
+* :class:`~astronim.nodes.Group` and
+  :class:`~astronim.nodes.Switch` — the generic tree nodes (re-exported
+  from :mod:`astronim.nodes`).
 * :class:`~astronim.orbit.group.OrbitGroup` — two bodies orbiting their
   common centre of mass (Kepler).
-* :class:`~astronim.orbit.group.RingGroup` — children arranged in a ring
-  around a parent body.
+* :class:`~astronim.orbit.group.RingGroup` — a parent body with
+  concentric ring bands around it.
 * :class:`~astronim.orbit.timemap.TimeMap` — how screen
   time maps to simulation time.
 * :class:`~astronim.orbit.speed.FixedOrbits` /
@@ -22,8 +23,9 @@ The concrete systems that compose these building blocks (e.g.
 :mod:`astronim.systems`.
 """
 
+from ..nodes import Group, Node, Placement, Switch
 from .diagnostics import check_layout, check_motion, tree_str
-from .group import Group, Node, OrbitGroup, OrbitPlacement, Placement, RingGroup, RingPlacement, Switch
+from .group import OrbitGroup, OrbitPlacement, RingGroup, RingPlacement
 from .kepler import solve_kepler, true_anomaly
 from .scaling import auto_scale
 from .speed import FixedOrbits, FixedPeriod, RawScale

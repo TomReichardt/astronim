@@ -8,7 +8,8 @@ sensibly before spending time rendering it.
 import numpy as np
 
 from ..bodies import Body
-from .group import OrbitGroup, Switch
+from ..nodes import Switch
+from .group import OrbitGroup
 from .kepler import TWO_PI
 
 __all__ = ["check_layout", "check_motion", "tree_str"]

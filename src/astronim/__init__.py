@@ -9,6 +9,7 @@ __author__ = "Tom Reichardt"
 
 # Robust function-based model
 from .bodies import Body
+from .nodes import Leaf
 from .orbit import (
     FixedOrbits,
     FixedPeriod,
@@ -79,6 +80,7 @@ __all__ = [
     "RingGroup",
     "Switch",
     "Node",
+    "Leaf",
     "Placement",
     "OrbitPlacement",
     "RingPlacement",
