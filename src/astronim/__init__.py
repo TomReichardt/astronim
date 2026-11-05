@@ -58,7 +58,8 @@ from .scale import Scale, linear_scale, log_scale
 from .systems import (
     G_AU_MSUN_YR,
     Frame,
-    OrbitSystem,
+    Mechanics,
+    OrbitMechanics,
     System,
 )
 from .table import Table
@@ -89,7 +90,8 @@ __all__ = [
     "FixedPeriod",
     "RawScale",
     "System",
-    "OrbitSystem",
+    "Mechanics",
+    "OrbitMechanics",
     "Frame",
     "G_AU_MSUN_YR",
     "orbit_solve_kepler",

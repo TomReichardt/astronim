@@ -54,18 +54,24 @@ The package is built around a small set of composable primitives:
   around a parent body (e.g. planetary rings; multiple rings show
   gaps).
 - **`System`** - the base class for any animated system: a root node,
-  a `TimeMap` (how screen time maps to simulation time), and automatic
-  scaling of separations and radii to scene units. Subclasses provide
-  the evaluation rules via the `_place` hook.
-- **`OrbitSystem`** - a `System` subclass for Keplerian motion: adds a
-  speed policy and evaluates the whole tree with genuine orbital
-  mechanics. This is the concrete system you build for binary stars,
-  planets, and compact objects.
+  a `TimeMap` (how screen time maps to simulation time), a `speed`
+  policy (how fast objects move relative to the animation time), and
+  automatic scaling of separations and radii to scene units. It holds a
+  dict of `Mechanics` (keyed by placement type) that provide the
+  physics.
+- **`Mechanics`** - pluggable physics attached to a `System`. `System`
+  auto-detects which mechanics it needs from the placement types in the
+  tree (via the `PLACEMENT_MECHANICS` registry), or you can supply them
+  explicitly.
+- **`OrbitMechanics`** - the Kepler mechanics: evaluates the whole
+  tree with genuine orbital mechanics. This is what you use for binary
+  stars, planets, and compact objects. Its speed is set through the
+  `System`'s `speed` argument.
 - **`SystemView`** + artists - the render layer that draws the system.
 
 ```python
 from astronim import (
-    Body, ColorQuantity, OrbitGroup, OrbitSystem, TimeMap, FixedOrbits,
+    Body, ColorQuantity, OrbitGroup, System, TimeMap, FixedOrbits,
 )
 from astronim.render import (
     SystemView, default_artists, play_progress,
@@ -77,7 +83,7 @@ def build_system():
     star = Body("star", 1.0, radius=1.0, color=ColorQuantity.blackbody(5778))
     planet = Body("planet", 1e-3, radius=0.1, color="#4aa3ff")
     star_planet = OrbitGroup(star, planet, sep=5.0, name="star+planet")
-    return OrbitSystem(
+    return System(
         star_planet, TimeMap.linear(0, 1e9),
         speed=FixedOrbits("star+planet", 6, gamma=1.0),
     )
@@ -118,9 +124,10 @@ astronim/
 │   │   ├── kepler.py        #   solve_kepler, true_anomaly
 │   │   ├── scaling.py       #   auto_scale (default sep/radius maps)
 │   │   └── diagnostics.py   #   check_layout, check_motion, tree_str
-│   ├── systems/             # Concrete systems built on the base class
+│   ├── systems/             # System + pluggable mechanics
 │   │   ├── base.py          #   System, Frame (shared foundation)
-│   │   └── orbit.py         #   OrbitSystem (Kepler evaluation)
+│   │   ├── mechanics.py     #   Mechanics base + PLACEMENT_MECHANICS registry
+│   │   └── orbit.py         #   OrbitMechanics (Kepler evaluation)
 │   ├── table.py             # Table (CSV/dict -> Quantity timelines)
 │   ├── scale.py             # Scale, log_scale, linear_scale
 │   ├── render.py            # SystemView, artists, play_progress
@@ -139,13 +146,14 @@ can use the earlier stages without manim.
 ```
   build                        evaluate                    render
   ─────                        ────────                    ──────
-  Quantity / ColorQuantity     OrbitSystem.evaluate(s)      SystemView
+  Quantity / ColorQuantity     System.evaluate(s)          SystemView
   (time-varying values)        -> Frame (positions,         + artists
        │                            radii, props)              │
        ▼                                                      ▼
-  Body (leaf)  ──►  Group / Switch  ──►  OrbitSystem  ──►  play_progress
-  (mass, radius,     (tree: OrbitGroup,  (ties tree to      (drives the
-   colour, ...)       RingGroup, ...)     TimeMap + speed)   animation)
+  Body (leaf)  ──►  Group / Switch  ──►  System  ──►  play_progress
+  (mass, radius,     (tree: OrbitGroup,  (ties tree to   (drives the
+   colour, ...)       RingGroup, ...)     TimeMap +       animation)
+                                           Mechanics)
 ```
 
 - **`quantities`** — the foundation.  `Quantity` is a scalar function of
@@ -159,21 +167,28 @@ can use the earlier stages without manim.
   a parent) are concrete placements.  `Switch` (different sub-trees in
   different eras) composes to any depth.  `TimeMap` maps animation
   progress to simulation time; `speed` policies fix the visual orbital
-  rate; `OrbitSystem` ties it all together and evaluates to a `Frame`.
-  `scaling` and `diagnostics` are helpers: auto-scaling chooses default
-  sep/radius maps, and diagnostics check layout/motion before rendering.
+  rate.  `scaling` and `diagnostics` are helpers: auto-scaling chooses
+  default sep/radius maps, and diagnostics check layout/motion before
+  rendering.
+- **`systems`** — `System` is the generic base: it owns the tree, the
+  `TimeMap`, the scaling maps, and a dict of `Mechanics` (keyed by
+  placement type) that provide the physics.  `OrbitMechanics` is the
+  Kepler mechanics (phase accumulation, osculating elements, orbit
+  queries).  `System` auto-detects which mechanics it needs from the
+  placement types in the tree, or you can supply them explicitly.
 - **`table`** — loads tabular simulation output (dict or CSV) into
   `Quantity` objects.
 - **`scale`** — reusable physical->scene unit maps (`log_scale`,
   `linear_scale`).
 - **`render`** — the manim layer.  `SystemView` owns a progress tracker
-  and a list of *artists*; each frame it evaluates the `OrbitSystem`
+  and a list of *artists*; each frame it evaluates the `System`
   once and hands the `Frame` to every artist to draw.
 
-The key idea: **`OrbitSystem` is the only thing that knows about time
-and space.**  It owns the `TimeMap`, the speed policy, the sep/radius
-maps, and the phase accumulation.  Everything else (bodies, groups,
-quantities) is pure data with no notion of animation progress.
+The key idea: **`System` is the only thing that knows about time and
+space.**  It owns the `TimeMap`, the sep/radius maps, and the
+`Mechanics` (which own the speed policy and phase accumulation).
+Everything else (bodies, groups, quantities) is pure data with no
+notion of animation progress.
 
 ## Example Scripts
 

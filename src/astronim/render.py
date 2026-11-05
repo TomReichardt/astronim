@@ -1,7 +1,7 @@
 """manim rendering layer.
 
 ``SystemView`` is a mobject that owns a progress tracker and a list of
-*artists*.  Each frame it evaluates the ``OrbitSystem`` once and hands the
+*artists*.  Each frame it evaluates the ``System`` once and hands the
 resulting ``Frame`` to every artist; artists decide how to draw it.  Add
 your own by subclassing :class:`Artist` (or just :class:`SphereArtist`)
 and overriding ``update``.
@@ -25,6 +25,7 @@ from manim import (
     linear,
 )
 
+from .orbit.group import OrbitPlacement
 from .quantities import parse_color
 
 __all__ = [
@@ -97,7 +98,7 @@ class SphereArtist(Artist):
     ``'color'`` and ``'opacity'``), so e.g. ``SphereArtist(star,
     fill_key="surface_color")`` works with any property you attached to the
     body.  Radius comes from ``frame.radius`` (already mapped by
-    ``OrbitSystem.radius_map``) times ``radius_scale``.  ``glow`` adds a soft
+    ``System.radius_map``) times ``radius_scale``.  ``glow`` adds a soft
     halo of that relative size.
 
     Parameters
@@ -188,7 +189,7 @@ def sample_path(system, node, s0, s1, *, n_points=120, relative_to=None, turn_to
 
     Parameters
     ----------
-    system : OrbitSystem
+    system : System
         The system.
     node : str or Node
         The node to sample.
@@ -307,7 +308,7 @@ class TrailArtist(Artist):
         sysm, s = frame.system, float(frame.s)
         if self.orbits is not None:
             g, n = self.orbits
-            s0 = float(sysm.s_back(g, s, n))
+            s0 = float(sysm.mechanics_for(OrbitPlacement).s_back(g, s, n))
         else:
             s0 = max(0.0, s - self.window)
         if s - s0 < 1e-9:
@@ -373,10 +374,11 @@ class OrbitGuideArtist(Artist):
     def update(self, frame):
         g = frame.system.resolve(self.group)
         on = bool(frame.active[g])
+        mech = frame.system.mechanics_for(OrbitPlacement)
         # more vertices for eccentric ellipses, whose periapsis end curves tightly
-        e = float(frame.system.orbit_state(g, float(frame.s))["e"])
+        e = float(mech.orbit_state(g, float(frame.s))["e"])
         n = int(self.n / np.sqrt(1.0 - e * e))
-        for curve, pts in zip(self.curves, frame.system.orbit_curve(g, float(frame.s), n), strict=False):
+        for curve, pts in zip(self.curves, mech.orbit_curve(g, float(frame.s), n), strict=False):
             curve.set_points_as_corners(pts)
             curve.set_stroke(self.col, width=self.width, opacity=self.opacity if on else 0.0)
 
@@ -517,13 +519,13 @@ class ClockArtist(Artist):
 
 
 class SystemView(VGroup):
-    """Mobject that renders an ``OrbitSystem``.
+    """Mobject that renders a ``System``.
 
     Animate ``view.progress`` from 0 to 1.
 
     Parameters
     ----------
-    system : OrbitSystem
+    system : System
         The system to render.
     artists : iterable of Artist, optional
         Artists to use (defaults to :func:`default_artists`).
@@ -577,7 +579,7 @@ def default_artists(
 
     Parameters
     ----------
-    system : OrbitSystem
+    system : System
         The system.
     trails : bool, optional
         Whether to include trails.

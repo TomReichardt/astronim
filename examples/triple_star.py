@@ -16,7 +16,7 @@ from astronim import (
     ColorQuantity,
     FixedOrbits,
     OrbitGroup,
-    OrbitSystem,
+    System,
     TimeMap,
 )
 from astronim.render import (
@@ -30,7 +30,7 @@ RUN_TIME = 20.0
 T_END = 1e6  # yr
 
 
-def build_system() -> OrbitSystem:
+def build_system() -> System:
     """A hierarchical triple: inner stable binary + eccentric outer star."""
     # Inner binary: two stars on a circular orbit.
     star_a = Body("A", 1.0, radius=0.6, color=ColorQuantity.blackbody(6000))
@@ -41,9 +41,9 @@ def build_system() -> OrbitSystem:
     star_c = Body("C", 1.2, radius=0.7, color=ColorQuantity.blackbody(7000))
     outer = OrbitGroup(inner, star_c, sep=200.0, ecc=0.5, name="outer orbit")
 
-    return OrbitSystem(
+    return System(
         outer, TimeMap.linear(0, T_END),
-        speed=FixedOrbits("inner binary", 12, gamma=0.5),
+        speed=FixedOrbits("outer orbit", 12, gamma=0.5),
     )
 
 

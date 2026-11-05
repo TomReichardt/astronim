@@ -16,7 +16,7 @@ from astronim import (
     ColorQuantity,
     FixedOrbits,
     OrbitGroup,
-    OrbitSystem,
+    System,
     TimeMap,
 )
 from astronim.render import (
@@ -30,7 +30,7 @@ RUN_TIME = 15.0
 T_END = 1e6  # yr
 
 
-def build_system() -> OrbitSystem:
+def build_system() -> System:
     """A circular binary with mass ratio q = 0.5 (no Manim dependency)."""
     # Primary of 2 Msun and secondary of 1 Msun (q = 0.5) on a ~100 AU
     # circular orbit.
@@ -39,7 +39,7 @@ def build_system() -> OrbitSystem:
 
     binary = OrbitGroup(star1, star2, sep=100.0, ecc=0.0, name="binary")
 
-    return OrbitSystem(
+    return System(
         binary, TimeMap.linear(0, T_END),
         speed=FixedOrbits("binary", 10, gamma=1.0),
     )

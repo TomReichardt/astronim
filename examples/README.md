@@ -68,7 +68,7 @@ inspiral.
 
 ```python
 from astronim import (
-    Body, ColorQuantity, OrbitGroup, OrbitSystem, TimeMap, FixedOrbits,
+    Body, ColorQuantity, OrbitGroup, System, TimeMap, FixedOrbits,
 )
 from astronim.render import (
     SystemView, default_artists, play_progress,
@@ -80,7 +80,7 @@ def build_system():
     star = Body("star", 1.0, radius=1.0, color=ColorQuantity.blackbody(5778))
     planet = Body("planet", 1e-3, radius=0.1, color="#4aa3ff")
     star_planet = OrbitGroup(star, planet, sep=5.0, name="star+planet")
-    return OrbitSystem(
+    return System(
         star_planet, TimeMap.linear(0, 1e9),
         speed=FixedOrbits("star+planet", 6, gamma=1.0),
     )

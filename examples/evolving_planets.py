@@ -24,8 +24,8 @@ from astronim import (
     ColorQuantity,
     FixedOrbits,
     OrbitGroup,
-    OrbitSystem,
     Quantity,
+    System,
     TimeMap,
     log_scale,
 )
@@ -46,7 +46,7 @@ PLANET_RADII = [0.5, 1.0, 1.5, 2.0, 2.5]
 PLANET_COLORS = ["#4aa3ff", "#7a5cff", "#ff9a4a", "#4affa3", "#ff4a7a"]
 
 
-def build_system() -> OrbitSystem:
+def build_system() -> System:
     """An evolving star with five planets (no Manim dependency)."""
     # Star's rough evolution: mass loss, radius growth to the giant branch,
     # and cooling as it leaves the main sequence.
@@ -76,7 +76,7 @@ def build_system() -> OrbitSystem:
     # Screen time goes where the star's radius changes fastest.
     time_map = TimeMap.adaptive(0, T_END, [radius], floor=0.3)
 
-    return OrbitSystem(
+    return System(
         node, time_map,
         speed=FixedOrbits("orbit1", 8, gamma=0.5),
         sep_map=sep_map,

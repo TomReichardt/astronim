@@ -1,6 +1,6 @@
-"""Automatic physical -> scene scaling for an OrbitSystem (no manim dependency).
+"""Automatic physical -> scene scaling for a System (no manim dependency).
 
-When a user builds an ``OrbitSystem`` without explicit ``sep_map`` /
+When a user builds a ``System`` without explicit ``sep_map`` /
 ``radius_map``, we choose sensible defaults from the system's own
 physical extent so the whole system fits the frame and bodies stay
 visible but small relative to their orbits.
@@ -24,7 +24,7 @@ def auto_scale(system, sep_map, radius_map):
 
     Parameters
     ----------
-    system : OrbitSystem
+    system : System
         Must expose ``groups`` (with ``sep``), ``bodies`` (with
         ``props["radius"]``) and ``t_grid`` (the simulation-time grid).
     sep_map : callable or None

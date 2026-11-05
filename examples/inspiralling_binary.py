@@ -20,8 +20,8 @@ from astronim import (
     ColorQuantity,
     FixedOrbits,
     OrbitGroup,
-    OrbitSystem,
     Quantity,
+    System,
     TimeMap,
 )
 from astronim.render import (
@@ -35,7 +35,7 @@ RUN_TIME = 30.0
 T_END = 1e6  # yr
 
 
-def build_system() -> OrbitSystem:
+def build_system() -> System:
     """An inspiralling binary (no Manim dependency)."""
     # Separation decays as the orbit loses energy (roughly a power law).
     t = np.array([0, 0.5e6, 0.9e6, 0.99e6, 1.0e6])
@@ -46,7 +46,7 @@ def build_system() -> OrbitSystem:
 
     binary = OrbitGroup(star1, star2, sep=a, ecc=0.0, name="binary")
 
-    return OrbitSystem(
+    return System(
         binary, TimeMap.log_to_end(0, T_END, floor=1e4),
         speed=FixedOrbits("binary", 12, gamma=0.5),
     )

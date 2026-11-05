@@ -10,12 +10,11 @@ astrophysical scene.  It owns:
   * the physical -> scene scaling maps (``sep_map`` / ``radius_map``),
   * the :class:`Frame` evaluation contract.
 
-Concrete subclasses (e.g. :class:`~astronim.systems.orbit.OrbitSystem`)
-provide the actual evaluation rule by overriding :meth:`_place`, which
-fills in scene positions for every node at a given progress.  This keeps
-the tree, time and scaling logic in one place so that non-Kepler
-systems (an asteroid belt, a planetary ring, a mass-transfer stream,
-...) can reuse it without reimplementing the common machinery.
+Concrete mechanics (e.g. :class:`~astronim.systems.orbit.OrbitMechanics`)
+provide the physics; this keeps the tree, time and scaling logic in one
+place so that non-Kepler systems (an asteroid belt, a planetary ring, a
+mass-transfer stream, ...) can reuse it without reimplementing the
+common machinery.
 """
 
 from dataclasses import dataclass
@@ -27,6 +26,7 @@ from ..nodes import Group, Node, Switch
 from ..orbit.group import OrbitPlacement, RingGroup
 from ..orbit.scaling import auto_scale
 from ..orbit.timemap import TimeMap
+from .mechanics import for_placement
 
 __all__ = ["System", "Frame"]
 
@@ -79,6 +79,19 @@ class System:
         Top node (usually a Group).
     time_map : TimeMap
         Mapping from animation progress to simulation time.
+    speed : speed policy, optional
+        How fast objects move relative to the animation time.  For
+        example ``FixedOrbits("binary", 10)`` makes the reference
+        group complete 10 orbits over the whole animation.  This is
+        applied to the orbital mechanics (any mechanics with a
+        ``speed`` attribute); it is the usual way to set the pace of
+        an animation.
+    mechanics : dict or None, optional
+        Placement type -> Mechanics.  If None (default), the needed
+        mechanics are auto-detected from the placement types present in
+        the tree (via the :data:`~astronim.systems.mechanics.PLACEMENT_MECHANICS`
+        registry).  If supplied, these are used and merged with any
+        auto-detected ones for placement types not already covered.
     sep_map : callable, optional
         Physical separation -> scene units (e.g. ``lambda a: np.log10(1+a)``).
     radius_map : callable, optional
@@ -96,6 +109,8 @@ class System:
         All groups.
     switches : list of Switch
         All switches.
+    mechanics : dict
+        Placement type -> Mechanics (after auto-detection and merge).
     """
 
     def __init__(
@@ -103,11 +118,14 @@ class System:
         root: Node,
         time_map: TimeMap,
         *,
+        speed=None,
+        mechanics=None,
         sep_map=None,
         radius_map=None,
         n_samples: int = 20001,
     ):
         self.root, self.time_map = root, time_map
+        self.speed = speed
         self.sep_map = sep_map
         self.radius_map = radius_map
 
@@ -136,6 +154,26 @@ class System:
         # extent so the whole system fits the frame and bodies stay visible
         # but small relative to their orbits.
         self.sep_map, self.radius_map = auto_scale(self, self.sep_map, self.radius_map)
+
+        # Attach mechanics: auto-detect any placement types in the tree
+        # that have a registered default, then merge with any supplied.
+        self.mechanics = {}
+        for n in self.nodes:
+            p = getattr(n, "placement", None)
+            if p is not None:
+                cls = type(p)
+                if cls not in self.mechanics and for_placement(cls) is not None:
+                    self.mechanics[cls] = for_placement(cls)()
+        if mechanics:
+            for cls, m in mechanics.items():
+                self.mechanics.setdefault(cls, m)
+        # Apply the top-level speed policy to any mechanics that accept one.
+        if self.speed is not None:
+            for m in self.mechanics.values():
+                if hasattr(m, "speed"):
+                    m.speed = self.speed
+        for m in self.mechanics.values():
+            m.attach(self)
 
     # -- lookup -----------------------------------------------------------
     def find(self, name: str) -> Node:
@@ -201,13 +239,30 @@ class System:
         """
         return self.time_map.inverse(t)
 
+    def mechanics_for(self, placement_type):
+        """Return the mechanics serving a placement type.
+
+        Parameters
+        ----------
+        placement_type : type
+            A ``Placement`` subclass.
+
+        Returns
+        -------
+        Mechanics or None
+            The mechanics attached for ``placement_type``, or None if none
+            is attached.
+        """
+        return self.mechanics.get(placement_type)
+
     # -- evaluation -------------------------------------------------------
     def _place(self, node, c, active, s, t, pos, act):
         """Fill scene positions for ``node`` and its subtree.
 
-        Subclasses override this to implement their evaluation rule.  ``c``
-        is the scene position of ``node``'s barycentre; ``pos`` and ``act``
-        are the output dicts being filled.
+        ``c`` is the scene position of ``node``'s barycentre; ``pos`` and
+        ``act`` are the output dicts being filled.  Internal nodes
+        delegate to their placement strategy via ``place_children``;
+        ``Switch`` nodes place each stage with its own active mask.
 
         Parameters
         ----------
@@ -222,7 +277,12 @@ class System:
         pos, act : dict
             Output dicts, filled in place.
         """
-        raise NotImplementedError
+        pos[node], act[node] = c, active
+        if isinstance(node, Switch):
+            for i, st in enumerate(node.stages):
+                self._place(st, c, active & node.stage_active(i, t), s, t, pos, act)
+        else:
+            node.place_children(self, c, active, s, t, pos, act)
 
     def evaluate(self, s, with_props: bool = True) -> Frame:
         """Evaluate the system at progress ``s``.
@@ -269,3 +329,63 @@ class System:
         from ..orbit.diagnostics import tree_str
 
         return tree_str(self, s=s)
+
+    # -- diagnostics (delegated to orbit.diagnostics) ---------------------
+    def check_layout(self, n: int = 2000, tol: float = 0.0, verbose: bool = True):
+        """Warn where a group's orbit is too small for its children to clear each other.
+
+        Parameters
+        ----------
+        n : int, optional
+            Number of progress samples to check.
+        tol : float, optional
+            Minimum allowed clearance in scene units.
+        verbose : bool, optional
+            If True, print the issues.
+
+        Returns
+        -------
+        list of str
+            Human-readable issue descriptions.
+
+        Notes
+        -----
+        Fix by adjusting ``sep_map`` / ``radius_map`` (e.g. compress radii
+        more than separations).
+        """
+        from ..orbit.diagnostics import check_layout
+
+        return check_layout(self, n=n, tol=tol, verbose=verbose)
+
+    def check_motion(self, run_time: float, fps: int = 30, max_rad_per_frame: float = 1.0, verbose: bool = True):
+        """Report orbits per group and the fastest rotation per frame.
+
+        The rotation measured is the true on-screen angular step of the
+        relative orbit, so for an eccentric orbit it includes the speed-up at
+        periapsis.  Rotation above ~1 rad/frame looks like strobing/aliasing.
+
+        Parameters
+        ----------
+        run_time : float
+            Animation run time in seconds.
+        fps : int, optional
+            Frames per second.
+        max_rad_per_frame : float, optional
+            Threshold above which a group is flagged as too fast.
+        verbose : bool, optional
+            If True, print the report.
+
+        Returns
+        -------
+        list of dict
+            One row per group with keys ``group``, ``orbits``,
+            ``max_rad_per_frame``, ``ok``.
+
+        Notes
+        -----
+        Reduce ``gamma`` or the orbit count, or pick a faster-moving
+        reference.
+        """
+        from ..orbit.diagnostics import check_motion
+
+        return check_motion(self, run_time, fps=fps, max_rad_per_frame=max_rad_per_frame, verbose=verbose)

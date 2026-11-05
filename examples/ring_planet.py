@@ -17,8 +17,8 @@ from astronim import (
     Body,
     ColorQuantity,
     OrbitGroup,
-    OrbitSystem,
     RingGroup,
+    System,
     TimeMap,
 )
 from astronim.render import (
@@ -32,7 +32,7 @@ RUN_TIME = 15.0
 T_END = 1e6  # yr
 
 
-def build_system() -> OrbitSystem:
+def build_system() -> System:
     """A planet with two rings and a distant moon (no Manim dependency)."""
     planet = Body("planet", 1.0, radius=1.0, color=ColorQuantity.blackbody(3000))
 
@@ -50,7 +50,7 @@ def build_system() -> OrbitSystem:
     moon = Body("moon", 1e-3, radius=0.2, color="#888888")
     system = OrbitGroup(ring, moon, sep=12.0, ecc=0.0, name="planet+moon")
 
-    return OrbitSystem(system, TimeMap.linear(0, T_END), speed=None)
+    return System(system, TimeMap.linear(0, T_END))
 
 
 class RingPlanet(Scene):

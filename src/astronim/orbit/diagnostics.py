@@ -1,6 +1,6 @@
-"""Diagnostics for an OrbitSystem (no manim dependency).
+"""Diagnostics for a System (no manim dependency).
 
-These helpers inspect an ``OrbitSystem`` and report on layout, motion
+These helpers inspect a ``System`` and report on layout, motion
 and the hierarchy, so a user can check that their system will render
 sensibly before spending time rendering it.
 """
@@ -9,7 +9,7 @@ import numpy as np
 
 from ..bodies import Body
 from ..nodes import Switch
-from .group import OrbitGroup
+from .group import OrbitGroup, OrbitPlacement
 from .kepler import TWO_PI
 
 __all__ = ["check_layout", "check_motion", "tree_str"]
@@ -20,7 +20,7 @@ def _extent(system, node, s, t, act):
 
     Parameters
     ----------
-    system : OrbitSystem
+    system : System
         The system.
     node : Node
         The subtree root.
@@ -44,7 +44,7 @@ def _extent(system, node, s, t, act):
         ]
         return np.maximum.reduce(ext)
     if isinstance(node, OrbitGroup):
-        el = system._elements(node, s, t)
+        el = system.mechanics_for(OrbitPlacement).elements(node, s, t)
         apo = el["a"] * (1.0 + el["e"])
         return np.maximum(
             el["wa"] * apo + _extent(system, node.a, s, t, act), el["wb"] * apo + _extent(system, node.b, s, t, act)
@@ -59,7 +59,7 @@ def check_layout(system, n: int = 2000, tol: float = 0.0, verbose: bool = True):
 
     Parameters
     ----------
-    system : OrbitSystem
+    system : System
         The system to check.
     n : int, optional
         Number of progress samples.
@@ -82,8 +82,9 @@ def check_layout(system, n: int = 2000, tol: float = 0.0, verbose: bool = True):
     t = system.time_map(s)
     frame = system.evaluate(s)
     issues = []
+    mech = system.mechanics_for(OrbitPlacement)
     for g in system.orbit_groups:
-        el = system._elements(g, s, t)
+        el = mech.elements(g, s, t)
         clear = el["a"] * (1.0 - el["e"]) - _extent(system, g.a, s, t, None) - _extent(system, g.b, s, t, None)
         m = frame.active[g]
         if not m.any():
@@ -109,7 +110,7 @@ def check_motion(system, run_time: float, fps: int = 30, max_rad_per_frame: floa
 
     Parameters
     ----------
-    system : OrbitSystem
+    system : System
         The system to check.
     run_time : float
         Animation run time in seconds.
@@ -134,9 +135,10 @@ def check_motion(system, run_time: float, fps: int = 30, max_rad_per_frame: floa
     sub = 8  # sub-samples per frame, so large per-frame steps unwrap correctly
     s = np.linspace(0.0, 1.0, (n - 1) * sub + 1)
     rows = []
+    mech = system.mechanics_for(OrbitPlacement)
     for g in system.orbit_groups:
-        phi = system.k * np.interp(s[::sub], system.s_grid, system._phase[g])
-        theta = np.unwrap(system.orbit_state(g, s)["theta"])[::sub]
+        phi = mech.k * np.interp(s[::sub], system.s_grid, mech._phase[g])
+        theta = np.unwrap(mech.orbit_state(g, s)["theta"])[::sub]
         d = np.abs(np.diff(theta))
         worst = float(d.max()) if len(d) else 0.0
         rows.append(
@@ -154,7 +156,7 @@ def tree_str(system, s: float = 0.0) -> str:
 
     Parameters
     ----------
-    system : OrbitSystem
+    system : System
         The system.
     s : float, optional
         Animation progress at which to evaluate masses.

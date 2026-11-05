@@ -21,7 +21,6 @@ import numpy as np
 
 from ..nodes import Group, Node, Placement
 from ..quantities import as_quantity
-from .kepler import solve_kepler, true_anomaly
 
 __all__ = ["OrbitGroup", "RingGroup", "OrbitPlacement", "RingPlacement"]
 
@@ -33,7 +32,7 @@ class OrbitPlacement(Placement):
     ----------
     sep : number, table, callable, or Quantity
         Semi-major axis of the relative orbit (physical units; mapped to
-        scene units by ``OrbitSystem.sep_map``, which acts on the semi-major
+        scene units by ``System.sep_map``, which acts on the semi-major
         axis only: the orbit stays a true Kepler ellipse in scene space).
     ecc : number or Quantity, optional
         Eccentricity, ``0 <= e < 1`` (0 = circular; values above 0.99 are
@@ -69,61 +68,11 @@ class OrbitPlacement(Placement):
         self.periapsis = as_quantity(periapsis)
         self.direction = direction
 
-    def _elements(self, group, system, s, t):
-        """Osculating orbital elements of ``group`` at progress ``s`` / time ``t``.
-
-        Parameters
-        ----------
-        group : OrbitGroup
-            The group to evaluate.
-        system : OrbitSystem
-            The system (for ``sep_map`` and ``mean_anomaly``).
-        s, t : ndarray
-            Progress and simulation-time values.
-
-        Returns
-        -------
-        dict
-            With keys ``a`` (semi-major axis in scene units), ``e``
-            (eccentricity), ``wa``/``wb`` (mass fractions), ``M`` (mean
-            anomaly) and ``w`` (argument of periapsis).
-        """
-        ma, mb = group.a.mass_at(t), group.b.mass_at(t)
-        M = np.maximum(ma + mb, 1e-30)
-        return dict(
-            a=np.asarray(system.sep_map(group.sep(t)), dtype=float),
-            e=np.clip(np.asarray(group.ecc(t), dtype=float), 0.0, 0.99),
-            wa=np.asarray(mb / M, dtype=float),  # a's displacement = wa * relative vector
-            wb=np.asarray(ma / M, dtype=float),  # b's displacement = -wb * relative vector
-            M=np.asarray(system.mean_anomaly(group, s), dtype=float),
-            w=np.asarray(group.periapsis(t), dtype=float),  # argument of periapsis
-        )
-
-    def _rel_vector(self, group, el):
-        """Relative position vector (child a - child b) in scene units.
-
-        Parameters
-        ----------
-        group : OrbitGroup
-            The group to evaluate.
-        el : dict
-            Orbital elements from :meth:`_elements`.
-
-        Returns
-        -------
-        ndarray
-            The relative vector, shape ``(...t, 3)``.
-        """
-        E = solve_kepler(el["M"], el["e"])
-        nu = true_anomaly(E, el["e"])
-        r = el["a"] * (1.0 - el["e"] * np.cos(E))
-        th = el["w"] + group.direction * nu
-        return r[..., None] * np.stack([np.cos(th), np.sin(th), np.zeros_like(th)], axis=-1)
-
     def place(self, group, system, c, active, s, t, pos, act):
         a, b = group.children()
-        el = self._elements(group, system, s, t)
-        rel = self._rel_vector(group, el)
+        mech = system.mechanics[type(self)]
+        el = mech.elements(group, s, t)
+        rel = mech.rel_vector(group, el)
         system._place(a, c + el["wa"][..., None] * rel, active, s, t, pos, act)
         system._place(b, c - el["wb"][..., None] * rel, active, s, t, pos, act)
 
@@ -137,7 +86,7 @@ class OrbitGroup(Group):
         The two sub-trees that orbit each other.
     sep : number, table, callable, or Quantity
         Semi-major axis of the relative orbit (physical units; mapped to
-        scene units by ``OrbitSystem.sep_map``, which acts on the semi-major
+        scene units by ``System.sep_map``, which acts on the semi-major
         axis only: the orbit stays a true Kepler ellipse in scene space).
     ecc : number or Quantity, optional
         Eccentricity, ``0 <= e < 1`` (0 = circular; values above 0.99 are

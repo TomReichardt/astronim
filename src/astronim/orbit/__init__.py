@@ -19,7 +19,7 @@ hierarchical orbital system:
   scaling.
 
 The concrete systems that compose these building blocks (e.g.
-:class:`~astronim.systems.orbit.OrbitSystem`) live in
+:class:`~astronim.systems.orbit.OrbitMechanics`) live in
 :mod:`astronim.systems`.
 """
 

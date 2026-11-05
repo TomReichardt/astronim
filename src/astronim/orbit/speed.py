@@ -6,7 +6,7 @@ the stars evolve, so the visual speed has to be chosen.  A policy sets
 * ``gamma``: compression of the *ratios* between orbital rates.  The visual
   angular rate of a group is  k * n**gamma  where n = sqrt(G M / a^3) is its
   Keplerian mean motion (per unit animation progress with the default
-  ``OrbitSystem(clock="screen")``).  gamma = 1 keeps true relative speeds;
+  ``System(clock="screen")``).  gamma = 1 keeps true relative speeds;
   smaller values squeeze the ratios (but keep the ordering: tighter orbits are
   still faster, and a shrinking or widening orbit still speeds up or slows
   down).  gamma = 0 makes every group turn at the same rate.
@@ -15,6 +15,8 @@ the stars evolve, so the visual speed has to be chosen.  A policy sets
 """
 
 import numpy as np
+
+from .group import OrbitPlacement
 
 TWO_PI = 2.0 * np.pi
 
@@ -40,7 +42,7 @@ class RawScale:
 
         Parameters
         ----------
-        system : OrbitSystem
+        system : System
             The system (unused).
 
         Returns
@@ -72,7 +74,7 @@ class FixedOrbits:
 
         Parameters
         ----------
-        system : OrbitSystem
+        system : System
             The system.
 
         Returns
@@ -85,7 +87,8 @@ class FixedOrbits:
         ValueError
             If the reference group has no orbital motion.
         """
-        total = system.phase_grid(self.ref)[-1]
+        mech = system.mechanics_for(OrbitPlacement)
+        total = mech.phase_grid(self.ref)[-1]
         if total <= 0:
             raise ValueError("reference group has no orbital motion")
         return TWO_PI * self.n / total
@@ -120,7 +123,7 @@ class FixedPeriod:
 
         Parameters
         ----------
-        system : OrbitSystem
+        system : System
             The system.
 
         Returns
@@ -133,7 +136,8 @@ class FixedPeriod:
         ValueError
             If the reference group has no orbital motion at ``at``.
         """
-        phi, s = system.phase_grid(self.ref), system.s_grid
+        mech = system.mechanics_for(OrbitPlacement)
+        phi, s = mech.phase_grid(self.ref), system.s_grid
         i = int(np.clip(np.searchsorted(s, self.at), 1, len(s) - 1))
         dphi_ds = (phi[i] - phi[i - 1]) / (s[i] - s[i - 1])
         if dphi_ds <= 0:
