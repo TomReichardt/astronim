@@ -49,7 +49,6 @@ from .render import (
     SphereArtist,
     SystemView,
     TrailArtist,
-    default_artists,
     play_progress,
     sample_path,
     to_manim_color,
@@ -110,7 +109,6 @@ __all__ = [
     "LabelArtist",
     "ClockArtist",
     "SystemView",
-    "default_artists",
     "play_progress",
     "to_manim_color",
     # Utilities

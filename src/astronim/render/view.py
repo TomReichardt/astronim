@@ -1,0 +1,158 @@
+"""The ``SystemView`` mobject and the ``play_progress`` helper.
+
+``SystemView`` owns a progress tracker and a list of artists.  Each
+frame it evaluates the ``System`` once and hands the resulting
+:class:`~astronim.systems.base.Frame` to every artist; artists decide
+how to draw it.
+
+Artists can be supplied in three ways:
+
+* ``artists=None`` (default): auto-built from the
+  :data:`~astronim.render.registry.ARTIST_REGISTRY` by walking the
+  system's nodes, plus trails (unless ``trails=False``).
+* ``artists={node: [artist, ...]}``: a dict keyed by node — those
+  nodes use the given artists, the rest are auto-built (plus trails
+  unless ``trails=False``).
+* ``artists=[artist, ...]``: a plain list — full manual control (no
+  auto trails).
+"""
+
+from manim import ValueTracker, VGroup, linear
+
+from .registry import artists_for
+from .trails import trails
+
+__all__ = ["SystemView", "play_progress"]
+
+
+class SystemView(VGroup):
+    """Mobject that renders a ``System``.
+
+    Animate ``view.progress`` from 0 to 1.
+
+    Parameters
+    ----------
+    system : System
+        The system to render.
+    artists : iterable of Artist, dict, or None, optional
+        How to choose the artists:
+
+        * ``None`` (default): auto-build from the artist registry by
+          walking the system's nodes.
+        * a dict ``{node: [artist, ...]}``: use the given artists for
+          those nodes, auto-build the rest.
+        * a list of ``Artist``: use exactly those (full manual control).
+    trails : bool or dict, optional
+        Whether to add trails to the auto-built artists.  ``True``
+        (default) uses the default trail settings; a dict is passed as
+        keyword arguments to :func:`~astronim.render.trails.trails`.
+        Ignored when ``artists`` is a plain list.
+    progress : float, optional
+        Initial progress value.
+    **kwargs
+        Passed to ``VGroup``.
+
+    Attributes
+    ----------
+    progress : ValueTracker
+        The animation progress.
+    """
+
+    def __init__(self, system, artists=None, *, trails=True, progress: float = 0.0, **kwargs):
+        super().__init__(**kwargs)
+        self.system = system
+        self.progress = ValueTracker(progress)
+        self.artists = _resolve_artists(system, artists, trails)
+        for a in self.artists:  # list order is draw order
+            self.add(a.mob)
+        self.add_updater(lambda m: m.refresh())
+        self.refresh()
+
+    def refresh(self):
+        frame = self.system.evaluate(self.progress.get_value())
+        for a in self.artists:
+            a.update(frame)
+        return self
+
+    def add_artist(self, artist):
+        """Add an artist to this view (e.g. a ``ClockArtist`` overlay).
+
+        Parameters
+        ----------
+        artist : Artist
+            The artist to add.
+
+        Returns
+        -------
+        SystemView
+            ``self``, for chaining.
+        """
+        self.artists.append(artist)
+        self.add(artist.mob)
+        return self
+
+
+def _resolve_artists(system, artists, trails):
+    """Turn the ``artists`` argument into a flat list of artists."""
+    if artists is None:
+        out = _auto_artists(system)
+        out += _trails_for(system, trails)
+        return out
+    if isinstance(artists, dict):
+        overrides = artists
+        out = []
+        for node in system.nodes:
+            if node in overrides:
+                out.extend(overrides[node])
+            else:
+                out.extend(artists_for(node, system))
+        out += _trails_for(system, trails)
+        return out
+    return list(artists)
+
+
+def _trails_for(system, trails_arg):
+    """Build trails from the ``trails`` argument (True or a dict of kwargs)."""
+    if not trails_arg:
+        return []
+    if trails_arg is True:
+        return trails(system)
+    return trails(system, **trails_arg)
+
+
+def _auto_artists(system):
+    """Auto-build artists for every node from the registry."""
+    from .defaults import register_defaults
+
+    register_defaults()
+    out = []
+    for node in system.nodes:
+        out.extend(artists_for(node, system))
+    return out
+
+
+def play_progress(scene, view, *, to=1.0, run_time=10.0, start=None, rate_func=linear):
+    """Run the animation from ``start`` (default: current) to ``to`` over ``run_time`` seconds.
+
+    Call it several times with different run_times to speed up or slow down
+    parts of the evolution on top of the system's TimeMap.
+
+    Parameters
+    ----------
+    scene : Scene
+        The manim scene.
+    view : SystemView
+        The view to animate.
+    to : float, optional
+        Target progress.
+    run_time : float, optional
+        Animation duration in seconds.
+    start : float, optional
+        Starting progress (default: current).
+    rate_func : callable, optional
+        Manim rate function.
+    """
+    if start is not None:
+        view.progress.set_value(start)
+        view.refresh()
+    scene.play(view.progress.animate.set_value(to), run_time=run_time, rate_func=rate_func)

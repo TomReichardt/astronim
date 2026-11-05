@@ -83,7 +83,7 @@ def check_layout(system, n: int = 2000, tol: float = 0.0, verbose: bool = True):
     frame = system.evaluate(s)
     issues = []
     mech = system.mechanics_for(OrbitPlacement)
-    for g in system.orbit_groups:
+    for g in system.nodes_of(OrbitGroup):
         el = mech.elements(g, s, t)
         clear = el["a"] * (1.0 - el["e"]) - _extent(system, g.a, s, t, None) - _extent(system, g.b, s, t, None)
         m = frame.active[g]
@@ -136,7 +136,7 @@ def check_motion(system, run_time: float, fps: int = 30, max_rad_per_frame: floa
     s = np.linspace(0.0, 1.0, (n - 1) * sub + 1)
     rows = []
     mech = system.mechanics_for(OrbitPlacement)
-    for g in system.orbit_groups:
+    for g in system.nodes_of(OrbitGroup):
         phi = mech.k * np.interp(s[::sub], system.s_grid, mech._phase[g])
         theta = np.unwrap(mech.orbit_state(g, s)["theta"])[::sub]
         d = np.abs(np.diff(theta))

@@ -77,7 +77,7 @@ class OrbitMechanics(Mechanics):
         self._phase = {}
         # screen clock integrates the rate over progress, simulation clock over simulation time
         dx = np.diff(system.s_grid if self.clock == "screen" else system.t_grid)
-        for g in system.orbit_groups:
+        for g in system.nodes_of(OrbitGroup):
             M = np.maximum(g.mass_at(system.t_grid), 1e-30)
             a = np.maximum(g.sep(system.t_grid), 1e-30)
             n = np.sqrt(self.G * M / a**3) ** gamma

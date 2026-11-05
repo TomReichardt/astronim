@@ -74,7 +74,7 @@ from astronim import (
     Body, ColorQuantity, OrbitGroup, System, TimeMap, FixedOrbits,
 )
 from astronim.render import (
-    SystemView, default_artists, play_progress,
+    SystemView, play_progress,
 )
 from manim import Scene, config
 
@@ -93,7 +93,7 @@ class MyScene(Scene):
     def construct(self):
         self.camera.background_color = "#0b0d12"
         system = build_system()
-        view = SystemView(system, default_artists(system, guides=True, labels=True))
+        view = SystemView(system)
         self.add(view)
         play_progress(self, view, to=1.0, run_time=20.0)
 
@@ -130,7 +130,14 @@ astronim/
 │   │   └── orbit.py         #   OrbitMechanics (Kepler evaluation)
 │   ├── table.py             # Table (CSV/dict -> Quantity timelines)
 │   ├── scale.py             # Scale, log_scale, linear_scale
-│   ├── render.py            # SystemView, artists, play_progress
+│   ├── render/              # manim rendering layer
+│   │   ├── base.py          #   Artist base, to_manim_color, sample_path
+│   │   ├── registry.py      #   ARTIST_REGISTRY (node class -> artists)
+│   │   ├── defaults.py      #   register_defaults (built-in registrations)
+│   │   ├── trails.py        #   trails() builder
+│   │   ├── view.py          #   SystemView, play_progress
+│   │   └── artists/         #   Sphere, Trail, OrbitGuide, Barycentre,
+│   │                         #   Ring, Label, Clock artists
 │   └── utils/               # Utility functions
 ├── examples/                 # Example animation scripts
 ├── tests/                   # Unit tests
@@ -184,11 +191,54 @@ can use the earlier stages without manim.
   and a list of *artists*; each frame it evaluates the `System`
   once and hands the `Frame` to every artist to draw.
 
+### Choosing artists
+
+`SystemView` builds its artists in one of three ways:
+
+* **Auto-build (default)** — pass no `artists` argument.  `SystemView`
+  walks the system's nodes and looks up artist factories in the
+  :data:`~astronim.render.registry.ARTIST_REGISTRY`, keyed by node
+  class.  The built-in registrations draw a `Body` as a sphere (plus a
+  label), an `OrbitGroup` with an orbit guide and barycentre marker, and
+  a `RingGroup` as a ring.  Trails are added by default (pass
+  `trails=False` to disable, or a dict of keyword arguments to
+  :func:`~astronim.render.trails.trails` to configure them).
+* **Per-node override** — pass a dict `{node: [artist, ...]}`.  Those
+  nodes use the given artists; the rest are auto-built.
+* **Full manual control** — pass a plain list of `Artist` objects.
+
+Add extra artists (e.g. a clock) with ``view.add_artist(artist)``.
+
+To draw a custom node type, subclass a node (e.g. `Body`) and register
+artist factories for it:
+
+```python
+from astronim.render import register, Artist
+
+class Star(Body):
+    pass
+
+class StarArtist(Artist):
+    def __init__(self, node, system):
+        super().__init__()
+        self.node = node
+        # ... build your mobject ...
+
+register(Star, lambda node, system: StarArtist(node, system))
+```
+
+Registering for a subclass **replaces** the inherited artists (a `Star`
+gets `StarArtist` instead of the default sphere).  Trails are built
+separately via :func:`~astronim.render.trails.trails`, since they span
+multiple nodes and are configurable.
+
 The key idea: **`System` is the only thing that knows about time and
 space.**  It owns the `TimeMap`, the sep/radius maps, and the
 `Mechanics` (which own the speed policy and phase accumulation).
 Everything else (bodies, groups, quantities) is pure data with no
-notion of animation progress.
+notion of animation progress.  To query the tree by node type, use
+``system.nodes_of(Body)`` (or any node class) rather than a growing
+set of type-specific attributes.
 
 ## Example Scripts
 

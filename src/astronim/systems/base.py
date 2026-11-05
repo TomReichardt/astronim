@@ -23,7 +23,6 @@ import numpy as np
 
 from ..bodies import Body
 from ..nodes import Group, Node, Switch
-from ..orbit.group import OrbitPlacement, RingGroup
 from ..orbit.scaling import auto_scale
 from ..orbit.timemap import TimeMap
 from .mechanics import for_placement
@@ -103,12 +102,6 @@ class System:
     ----------
     nodes : list of Node
         All nodes in the tree (depth-first).
-    bodies : list of Body
-        All leaf bodies.
-    groups : list of Group
-        All groups.
-    switches : list of Switch
-        All switches.
     mechanics : dict
         Placement type -> Mechanics (after auto-detection and merge).
     """
@@ -136,11 +129,6 @@ class System:
             raise ValueError(f"node names must be unique; duplicated: {dup}")
         if len({id(n) for n in self.nodes}) != len(self.nodes):
             raise ValueError("a node appears twice in the tree")
-        self.bodies = [n for n in self.nodes if isinstance(n, Body)]
-        self.groups = [n for n in self.nodes if isinstance(n, Group)]
-        self.orbit_groups = [n for n in self.nodes if isinstance(getattr(n, "placement", None), OrbitPlacement)]
-        self.ring_groups = [n for n in self.nodes if isinstance(n, RingGroup)]
-        self.switches = [n for n in self.nodes if isinstance(n, Switch)]
         self._by_name = {n.name: n for n in self.nodes}
         self.parent = {}
         for n in self.nodes:
@@ -176,6 +164,26 @@ class System:
             m.attach(self)
 
     # -- lookup -----------------------------------------------------------
+    def nodes_of(self, cls):
+        """All nodes that are instances of ``cls`` (or a subclass).
+
+        This is the generic way to query the tree by node type, so
+        ``System`` does not need a growing set of type-specific
+        attributes (``bodies``, ``orbit_groups``, ...).  For example
+        ``system.nodes_of(Body)`` returns every leaf body.
+
+        Parameters
+        ----------
+        cls : type
+            A node class (or tuple of classes).
+
+        Returns
+        -------
+        list of Node
+            The matching nodes, in tree (depth-first) order.
+        """
+        return [n for n in self.nodes if isinstance(n, cls)]
+
     def find(self, name: str) -> Node:
         """Look up a node by name.
 
@@ -308,8 +316,8 @@ class System:
         self._place(self.root, np.zeros(s.shape + (3,)), np.ones(s.shape, dtype=bool), s, t, pos, act)
         if not with_props:
             return Frame(self, s, t, pos, act, {}, {})
-        radius = {b: np.asarray(self.radius_map(b.props["radius"](t)), dtype=float) for b in self.bodies}
-        props = {b: {k: v(t) for k, v in b.props.items()} for b in self.bodies}
+        radius = {b: np.asarray(self.radius_map(b.props["radius"](t)), dtype=float) for b in self.nodes_of(Body)}
+        props = {b: {k: v(t) for k, v in b.props.items()} for b in self.nodes_of(Body)}
         return Frame(self, s, t, pos, act, radius, props)
 
     # -- diagnostics (delegated to orbit.diagnostics) ---------------------

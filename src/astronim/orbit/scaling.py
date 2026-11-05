@@ -14,7 +14,9 @@ keeping bodies visible but small relative to their orbits.
 
 import numpy as np
 
+from ..bodies import Body
 from ..scale import log_scale
+from .group import OrbitGroup
 
 __all__ = ["auto_scale"]
 
@@ -39,9 +41,9 @@ def auto_scale(system, sep_map, radius_map):
     """
     # Physical extent of separations and radii over the whole run.
     sep_vals, rad_vals = [], []
-    for g in system.orbit_groups:
+    for g in system.nodes_of(OrbitGroup):
         sep_vals.append(np.asarray(g.sep(system.t_grid), dtype=float))
-    for b in system.bodies:
+    for b in system.nodes_of(Body):
         rad_vals.append(np.asarray(b.props["radius"](system.t_grid), dtype=float))
     sep_vals = np.concatenate(sep_vals) if sep_vals else np.array([1.0])
     rad_vals = np.concatenate(rad_vals) if rad_vals else np.array([1.0])
@@ -54,13 +56,15 @@ def auto_scale(system, sep_map, radius_map):
         if sep_lo < sep_hi:
             # Map separations to positive scene distances (the root is
             # placed at the origin, so the system is centred on screen).
-            # The smallest orbit maps to a small positive value so it
-            # keeps a visible size.
-            sep_map = log_scale(sep_lo, sep_hi, span=7.0, center=False, offset=0.5)
+            # The largest orbit maps to a radius that fits within the
+            # manim frame (half-height 4.0), so the whole system is
+            # visible with a little margin; the smallest orbit maps to a
+            # small positive value so it keeps a visible size.
+            sep_map = log_scale(sep_lo, sep_hi, span=3.0, center=False, offset=0.5)
         else:
             # Constant separation: scale it so the orbit fits the frame.
             def sep_map(a):
-                return 7.0 * np.asarray(a, dtype=float) / sep_hi
+                return 3.0 * np.asarray(a, dtype=float) / sep_hi
     if radius_map is None:
         if rad_lo < rad_hi:
             # Map the largest radius to a small scene size so bodies are

@@ -22,7 +22,6 @@ from astronim import (
 from astronim.render import (
     ClockArtist,
     SystemView,
-    default_artists,
     play_progress,
 )
 
@@ -54,9 +53,8 @@ class TripleStar(Scene):
         self.camera.background_color = "#0b0d12"
         system = build_system()
 
-        artists = default_artists(system, guides=True, labels=True, glow=0.6)
-        artists.append(ClockArtist(lambda t: f"t = {t / 1e3:.0f} kyr"))
-        view = SystemView(system, artists)
+        view = SystemView(system)
+        view.add_artist(ClockArtist(lambda t: f"t = {t / 1e3:.0f} kyr"))
 
         self.add(view)
         self.wait(1)

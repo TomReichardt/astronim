@@ -32,7 +32,6 @@ from astronim import (
 from astronim.render import (
     ClockArtist,
     SystemView,
-    default_artists,
     play_progress,
 )
 
@@ -91,9 +90,8 @@ class EvolvingPlanets(Scene):
         self.camera.background_color = "#0b0d12"
         system = build_system()
 
-        artists = default_artists(system, guides=True, labels=True, glow=0.6)
-        artists.append(ClockArtist(lambda t: f"t = {t / 1e9:.2f} Gyr"))
-        view = SystemView(system, artists)
+        view = SystemView(system)
+        view.add_artist(ClockArtist(lambda t: f"t = {t / 1e9:.2f} Gyr"))
 
         self.add(view)
         self.wait(1)

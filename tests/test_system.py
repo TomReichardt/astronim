@@ -6,6 +6,7 @@ import pytest
 from astronim import (
     Body,
     FixedOrbits,
+    Group,
     OrbitGroup,
     OrbitMechanics,
     OrbitPlacement,
@@ -34,7 +35,7 @@ class TestSystemBase:
         sys = System(Body("x"), TimeMap.linear(0.0, 1.0))
         frame = sys.evaluate(0.5)
         assert set(frame.pos.keys()) == set(sys.nodes)
-        assert set(frame.radius.keys()) == set(sys.bodies)
+        assert set(frame.radius.keys()) == set(sys.nodes_of(Body))
 
     def test_find(self):
         sys = _binary()
@@ -49,7 +50,7 @@ class TestSystemBase:
 
     def test_resolve_node(self):
         sys = _binary()
-        node = sys.bodies[0]
+        node = sys.nodes_of(Body)[0]
         assert sys.resolve(node) is node
 
     def test_host_group(self):
@@ -88,15 +89,15 @@ class TestOrbitMechanics:
 
     def test_build(self):
         sys = _binary()
-        assert len(sys.bodies) == 2
-        assert len(sys.groups) == 1
+        assert len(sys.nodes_of(Body)) == 2
+        assert len(sys.nodes_of(Group)) == 1
 
     def test_evaluate(self):
         sys = _binary()
         frame = sys.evaluate(0.5)
         assert set(frame.pos.keys()) == set(sys.nodes)
-        assert set(frame.radius.keys()) == set(sys.bodies)
-        assert set(frame.props.keys()) == set(sys.bodies)
+        assert set(frame.radius.keys()) == set(sys.nodes_of(Body))
+        assert set(frame.props.keys()) == set(sys.nodes_of(Body))
 
     def test_evaluate_without_props(self):
         sys = _binary()

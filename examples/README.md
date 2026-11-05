@@ -58,6 +58,26 @@ decays. Demonstrates a log-interpolated shrinking separation and
 `TimeMap.log_to_end` to zoom in on the final, fastest part of the
 inspiral.
 
+## Custom Artists
+
+```bash
+uv run python examples/custom_artists.py --disable_caching
+```
+
+Shows the different ways to choose which artists a `SystemView`
+draws, each rendered to its own file:
+
+- **Auto-build (default)** — `SystemView(system)` draws everything the
+  registry knows about (spheres, labels, orbit guides, barycentre
+  markers, rings) plus trails.
+- **No trails** — `SystemView(system, trails=False)`.
+- **Parent-frame trails** — `SystemView(system, trails={"frame": "parent"})`
+  draws each trail relative to its parent group's barycentre.
+- **Per-node override** — `SystemView(system, artists={node: [...]})`
+  replaces the artists for specific nodes while auto-building the rest.
+- **Full manual control** — `SystemView(system, artists=[...])` draws
+  exactly the given list of artists.
+
 ## Creating Your Own Script
 
 1. Copy one of the example scripts
@@ -71,7 +91,7 @@ from astronim import (
     Body, ColorQuantity, OrbitGroup, System, TimeMap, FixedOrbits,
 )
 from astronim.render import (
-    SystemView, default_artists, play_progress,
+    SystemView, play_progress,
 )
 from manim import Scene, config
 
@@ -90,7 +110,7 @@ class MyCustomScene(Scene):
     def construct(self):
         self.camera.background_color = "#0b0d12"
         system = build_system()
-        view = SystemView(system, default_artists(system, guides=True, labels=True))
+        view = SystemView(system)
         self.add(view)
         play_progress(self, view, to=1.0, run_time=20.0)
 
