@@ -4,12 +4,16 @@
 a :class:`~astronim.systems.base.System`.  ``to_manim_color`` and
 ``_vec3`` are small helpers shared by the artists; ``sample_path``
 samples a node's on-screen path so it can be drawn as a smooth curve.
+
+:class:`BillboardArtist` is an :class:`Artist` whose mobject always
+faces the camera (a "billboard"), so flat shapes like discs and labels
+stay readable from any viewing angle.
 """
 
 import numpy as np
-from manim import ManimColor, VGroup
+from manim import UP, ManimColor, VGroup
 
-__all__ = ["Artist", "to_manim_color", "sample_path"]
+__all__ = ["Artist", "BillboardArtist", "to_manim_color", "sample_path"]
 
 
 def to_manim_color(rgb):
@@ -56,6 +60,45 @@ class Artist:
             The evaluated frame.
         """
         raise NotImplementedError
+
+
+class BillboardArtist(Artist):
+    """An :class:`Artist` whose mobject always faces the camera.
+
+    Subclasses draw a flat shape (a disc, an annulus, a label) that
+    should stay readable from any viewing angle.  The mobject is
+    oriented to face the camera each frame, so it never appears edge-on.
+
+    Subclasses set ``self.mob`` in ``__init__`` and override
+    :meth:`update` to position and style it; :meth:`face_camera` is
+    called automatically before ``update``.
+    """
+
+    def __init__(self):
+        super().__init__()
+
+    def face_camera(self, frame):
+        """Orient ``self.mob`` to face the camera.
+
+        Uses ``frame.camera`` (a :class:`~astronim.render.camera.Camera`)
+        if present; otherwise the default top-down view (no rotation).
+
+        Parameters
+        ----------
+        frame : Frame
+            The evaluated frame.
+        """
+        camera = getattr(frame, "camera", None)
+        if camera is None:
+            return
+        # Point the mobject's normal along the camera's viewing direction.
+        self.mob.set_rotation(
+            np.arctan2(camera.direction[1], camera.direction[0]),
+            axis=UP,
+        )
+
+    def update(self, frame):
+        self.face_camera(frame)
 
 
 def _vertex_turns(p):

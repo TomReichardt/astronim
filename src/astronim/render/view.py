@@ -19,6 +19,7 @@ Artists can be supplied in three ways:
 
 from manim import ValueTracker, VGroup, linear
 
+from .camera import Camera
 from .registry import artists_for
 from .trails import trails
 
@@ -58,10 +59,11 @@ class SystemView(VGroup):
         The animation progress.
     """
 
-    def __init__(self, system, artists=None, *, trails=True, progress: float = 0.0, **kwargs):
+    def __init__(self, system, artists=None, *, trails=True, progress: float = 0.0, camera=None, **kwargs):
         super().__init__(**kwargs)
         self.system = system
         self.progress = ValueTracker(progress)
+        self.camera = camera if camera is not None else Camera()
         self.artists = _resolve_artists(system, artists, trails)
         for a in self.artists:  # list order is draw order
             self.add(a.mob)
@@ -70,6 +72,7 @@ class SystemView(VGroup):
 
     def refresh(self):
         frame = self.system.evaluate(self.progress.get_value())
+        frame.camera = self.camera
         for a in self.artists:
             a.update(frame)
         return self

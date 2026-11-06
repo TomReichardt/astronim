@@ -27,7 +27,7 @@ from ..nodes import Group, Node, Placement, Switch
 from .diagnostics import check_layout, check_motion, tree_str
 from .group import ConcentricGroup, ConcentricPlacement, OrbitGroup, OrbitPlacement
 from .kepler import solve_kepler, true_anomaly
-from .scaling import auto_scale
+from .scaling import auto_scale, fit_to_frame
 from .speed import FixedOrbits, FixedPeriod, RawScale
 from .timemap import TimeMap
 
@@ -47,6 +47,7 @@ __all__ = [
     "solve_kepler",
     "true_anomaly",
     "auto_scale",
+    "fit_to_frame",
     "check_layout",
     "check_motion",
     "tree_str",

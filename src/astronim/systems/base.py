@@ -23,7 +23,7 @@ import numpy as np
 
 from ..bodies import Body
 from ..nodes import Group, Node, Switch
-from ..orbit.scaling import auto_scale
+from ..orbit.scaling import auto_scale, fit_to_frame
 from ..orbit.timemap import TimeMap
 from .mechanics import for_placement
 
@@ -55,6 +55,9 @@ class Frame:
     props : dict
         Body -> ``{name: value}``; ``'color'`` is ``(..., 3)`` RGB, the
         rest scalar.
+    camera : object or None
+        Optional camera used to project 3D positions to 2D (set by the
+        render layer; ``None`` means the default top-down view).
     """
 
     system: "System"
@@ -64,6 +67,7 @@ class Frame:
     active: dict
     radius: dict
     props: dict
+    camera: object = None
 
 
 # ----------------------------------------------------------------------------
@@ -246,6 +250,31 @@ class System:
             The corresponding animation progress.
         """
         return self.time_map.inverse(t)
+
+    def fit(self, frame=(14.222, 8.0), *, margin: float = 0.9):
+        """Recompute ``sep_map`` / ``radius_map`` so the whole system fits ``frame``.
+
+        This is the explicit version of the auto-scaling done in
+        ``__init__``: it rebuilds the maps from the system's own
+        physical extent so the largest orbit fits within the given frame
+        (in scene units) with ``margin`` to spare.  Call it after
+        changing the system, or to fit a different frame (e.g. a 3D
+        camera's view).
+
+        Parameters
+        ----------
+        frame : tuple of float, optional
+            ``(width, height)`` of the frame in scene units.
+        margin : float, optional
+            Fraction of the frame half-height the largest orbit may occupy.
+
+        Returns
+        -------
+        System
+            ``self``, for chaining.
+        """
+        self.sep_map, self.radius_map = fit_to_frame(self, frame=frame, margin=margin)
+        return self
 
     def mechanics_for(self, placement_type):
         """Return the mechanics serving a placement type.

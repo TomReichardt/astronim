@@ -25,7 +25,8 @@ from .artists import (
     SphereArtist,
     TrailArtist,
 )
-from .base import Artist, sample_path, to_manim_color
+from .base import Artist, BillboardArtist, sample_path, to_manim_color
+from .camera import Camera
 from .defaults import register_defaults
 from .registry import ARTIST_REGISTRY, artists_for, register
 from .trails import trails
@@ -33,6 +34,8 @@ from .view import SystemView, play_progress
 
 __all__ = [
     "Artist",
+    "BillboardArtist",
+    "Camera",
     "SphereArtist",
     "TrailArtist",
     "sample_path",

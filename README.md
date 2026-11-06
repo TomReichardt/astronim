@@ -113,6 +113,37 @@ Then run it:
 uv run python my_script.py --disable_caching
 ```
 
+## Fitting the system to the frame
+
+By default a `System` auto-scales itself so the whole system fits the
+frame.  You can make this explicit and re-fit at any time with
+`System.fit()`:
+
+```python
+system.fit(frame=(14.222, 8.0), margin=0.9)   # fit to the manim frame
+```
+
+`frame` is the `(width, height)` of the view in scene units and
+`margin` is the fraction of the frame half-height the largest orbit may
+occupy.  This is the same logic `System.__init__` uses when no
+`sep_map` / `radius_map` are supplied, exposed so you can re-fit after
+changing the system or to a different frame.
+
+## Viewing angle (camera)
+
+`SystemView` accepts a `Camera` that projects the 3D scene positions
+onto the 2D screen plane, so you can view the system from any angle:
+
+```python
+from astronim.render import Camera, SystemView
+
+view = SystemView(system, camera=Camera(direction=(0.0, 1.0, 0.0)))
+```
+
+The default camera looks down the `-z` axis (the standard top-down
+view).  `BillboardArtist` is a base class for artists whose mobjects
+always face the camera, so flat shapes stay readable from any angle.
+
 ## Project Structure
 
 ```
