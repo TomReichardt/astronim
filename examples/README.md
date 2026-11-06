@@ -43,9 +43,8 @@ time where the star changes fastest.
 uv run python examples/ring_planet.py --disable_caching
 ```
 
-A planet with two concentric rings of small bodies, showing how
-multiple `RingGroup`s can display gaps (like Saturn's Cassini
-division).
+A planet with two concentric rings, showing how multiple `Ring`s in a
+`ConcentricGroup` can display gaps (like Saturn's Cassini division).
 
 ## Inspiralling Binary
 

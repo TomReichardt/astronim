@@ -8,9 +8,11 @@ __version__ = "0.1.0"
 __author__ = "Tom Reichardt"
 
 # Robust function-based model
-from .bodies import Body
+from .bodies import Body, Moon, Planet, Ring, Star
 from .nodes import Leaf
 from .orbit import (
+    ConcentricGroup,
+    ConcentricPlacement,
     FixedOrbits,
     FixedPeriod,
     Group,
@@ -19,8 +21,6 @@ from .orbit import (
     OrbitPlacement,
     Placement,
     RawScale,
-    RingGroup,
-    RingPlacement,
     Switch,
     TimeMap,
 )
@@ -69,6 +69,10 @@ from .utils import temperature_to_color
 __all__ = [
     # Robust function-based model
     "Body",
+    "Star",
+    "Planet",
+    "Moon",
+    "Ring",
     "Quantity",
     "ColorQuantity",
     "as_quantity",
@@ -77,13 +81,13 @@ __all__ = [
     "blackbody_rgb",
     "Group",
     "OrbitGroup",
-    "RingGroup",
+    "ConcentricGroup",
     "Switch",
     "Node",
     "Leaf",
     "Placement",
     "OrbitPlacement",
-    "RingPlacement",
+    "ConcentricPlacement",
     "TimeMap",
     "FixedOrbits",
     "FixedPeriod",

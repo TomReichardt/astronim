@@ -1,4 +1,4 @@
-"""A continuous ring (annulus) around a parent body."""
+"""A single ring (annulus) around a parent body."""
 
 from manim import Annulus
 
@@ -9,47 +9,71 @@ __all__ = ["RingArtist"]
 
 
 class RingArtist(Artist):
-    """A continuous ring (annulus) around a parent body.
+    """A single ring (annulus) around a parent body.
 
-    Draws the ring bands of a :class:`~astronim.orbit.group.RingGroup`
-    as filled annuli centred on the parent body.  The ring is a visual
-    feature, not a set of discrete bodies, so it rides along with the
-    parent rather than being a set of orbiting dots.
+    Draws a :class:`~astronim.bodies.Ring` as a filled annulus centred
+    on the ring's position (which a
+    :class:`~astronim.orbit.group.ConcentricGroup` places at the
+    central body's barycentre).  The ring is a visual feature, not a
+    set of discrete bodies, so it rides along with the parent rather
+    than being a set of orbiting dots.
+
+    ``glow`` adds a soft halo: a larger, semi-transparent annulus
+    behind the ring.  Manim has no native glow effect, so this is done
+    the same way as :class:`~astronim.render.SphereArtist` — by drawing
+    a second, larger annulus at low opacity.
 
     Parameters
     ----------
-    group : str or RingGroup
-        The ring group to draw.
+    ring : str or Ring
+        The ring node to draw.
+    glow : float, optional
+        Relative size of a soft halo (0 = none).
     """
 
-    def __init__(self, group):
+    def __init__(self, ring, *, glow=0.0):
         super().__init__()
-        self.group = group
+        self.ring = ring
+        self.glow = float(glow)
         self._built = False
+        self.halo = None
+        if glow > 0:
+            self.halo = Annulus(inner_radius=1.0, outer_radius=1.0, fill_opacity=0.0, stroke_width=0)
+            self.mob.add(self.halo)
 
     def _build(self, frame):
-        g = frame.system.resolve(self.group)
-        for band in g.bands:
-            inner = float(frame.system.sep_map(band["inner"]))
-            outer = float(frame.system.sep_map(band["outer"]))
-            ann = Annulus(
-                inner_radius=inner,
-                outer_radius=outer,
-                fill_opacity=1.0,
-                stroke_width=0,
-            )
-            self.mob.add(ann)
+        r = frame.system.resolve(self.ring)
+        inner = float(frame.system.sep_map(r.inner(0.0)))
+        outer = float(frame.system.sep_map(r.outer(0.0)))
+        self.ann = Annulus(
+            inner_radius=inner,
+            outer_radius=outer,
+            fill_opacity=1.0,
+            stroke_width=0,
+        )
+        self.mob.add(self.ann)
         self._built = True
 
     def update(self, frame):
-        g = frame.system.resolve(self.group)
-        on = bool(frame.active[g])
+        r = frame.system.resolve(self.ring)
+        on = bool(frame.active[r])
         if not self._built:
             self._build(frame)
-        centre = _vec3(frame.pos[g])
-        for ann, band in zip(self.mob, g.bands, strict=False):
-            ann.move_to(centre)
-            ann.set_fill(
-                to_manim_color(parse_color(band.get("color", "grey"))),
-                opacity=band.get("opacity", 0.6) if on else 0.0,
+        centre = _vec3(frame.pos[r])
+        col = to_manim_color(parse_color(r.color))
+        self.ann.move_to(centre)
+        self.ann.set_fill(col, opacity=r.opacity if on else 0.0)
+        if self.halo is not None:
+            inner = float(frame.system.sep_map(r.inner(0.0)))
+            outer = float(frame.system.sep_map(r.outer(0.0)))
+            width = outer - inner
+            self.halo.set_points(
+                Annulus(
+                    inner_radius=inner - self.glow * width,
+                    outer_radius=outer + self.glow * width,
+                    fill_opacity=0.0,
+                    stroke_width=0,
+                ).points
             )
+            self.halo.move_to(centre)
+            self.halo.set_fill(col, opacity=0.22 * r.opacity if on else 0.0)

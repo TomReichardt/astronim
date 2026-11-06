@@ -21,6 +21,11 @@ ARTIST_REGISTRY = {}
 def register(node_type, *factories):
     """Register artist factories for a node class.
 
+    Idempotent: registering the same factory for the same node class
+    more than once is a no-op (the factory is only added the first
+    time), so calling :func:`~astronim.render.defaults.register_defaults`
+    repeatedly is safe.
+
     Parameters
     ----------
     node_type : type
@@ -28,7 +33,10 @@ def register(node_type, *factories):
     *factories : callable
         Each ``factory(node, system) -> Artist | list[Artist]``.
     """
-    ARTIST_REGISTRY.setdefault(node_type, []).extend(factories)
+    existing = ARTIST_REGISTRY.setdefault(node_type, [])
+    for factory in factories:
+        if factory not in existing:
+            existing.append(factory)
 
 
 def artists_for(node, system):

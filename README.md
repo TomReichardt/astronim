@@ -43,16 +43,20 @@ Rendered videos are saved to `media/videos/<quality>/<scene_name>.mp4`
 The package is built around a small set of composable primitives:
 
 - **`Body`** - a star, planet, or compact object with time-dependent
-  properties (mass, radius, colour) as `Quantity` timelines.
+  properties (mass, radius, colour) as `Quantity` timelines. `Star`,
+  `Planet` and `Moon` are subclasses that get different default looks
+  (e.g. stars glow).
 - **`Group`** - a generic internal tree node: children plus a
   *placement* strategy that decides how they are positioned and moved
   relative to the group. Groups nest to any depth.
 - **`OrbitGroup`** - a `Group` whose two children orbit their common
   centre of mass with genuine Kepler motion. Build a planet around a
   star, that star in a binary, and a wide third star around the pair.
-- **`RingGroup`** - a `Group` whose children are arranged in a ring
-  around a parent body (e.g. planetary rings; multiple rings show
-  gaps).
+- **`Ring`** - a single concentric ring band around a body (a leaf
+  node drawn as a filled annulus).
+- **`ConcentricGroup`** - a `Group` that places a central body and its
+  `Ring`s at the same centre (e.g. planetary rings; multiple rings
+  show gaps).
 - **`System`** - the base class for any animated system: a root node,
   a `TimeMap` (how screen time maps to simulation time), a `speed`
   policy (how fast objects move relative to the animation time), and
@@ -115,10 +119,10 @@ uv run python my_script.py --disable_caching
 astronim/
 ├── src/astronim/
 │   ├── __init__.py          # Package exports
-│   ├── bodies/              # Body (leaf node with Quantity properties)
+│   ├── bodies/              # Body, Star, Planet, Moon, Ring (leaf nodes)
 │   ├── quantities/          # Quantity, ColorQuantity (scipy interpolation)
 │   ├── orbit/               # Building blocks: Group, Switch, TimeMap, speed
-│   │   ├── group.py         #   Node, Group, OrbitGroup, RingGroup, Switch
+│   │   ├── group.py         #   Node, Group, OrbitGroup, ConcentricGroup, Switch
 │   │   ├── timemap.py       #   TimeMap (screen time -> sim time)
 │   │   ├── speed.py         #   FixedOrbits, FixedPeriod, RawScale
 │   │   ├── kepler.py        #   solve_kepler, true_anomaly
@@ -159,24 +163,26 @@ can use the earlier stages without manim.
        ▼                                                      ▼
   Body (leaf)  ──►  Group / Switch  ──►  System  ──►  play_progress
   (mass, radius,     (tree: OrbitGroup,  (ties tree to   (drives the
-   colour, ...)       RingGroup, ...)     TimeMap +       animation)
-                                           Mechanics)
+   colour, ...)       ConcentricGroup,    TimeMap +       animation)
+                       Ring, ...)          Mechanics)
 ```
 
 - **`quantities`** — the foundation.  `Quantity` is a scalar function of
   time; `ColorQuantity` returns RGB.  Everything that varies (mass,
   radius, separation, colour) is a `Quantity`.
 - **`bodies`** — `Body` is a leaf: a named bag of `Quantity` properties
-  (mass, radius, colour, ...).
+  (mass, radius, colour, ...).  `Star`, `Planet` and `Moon` are
+  subclasses that get different default looks; `Ring` is a leaf node
+  representing a single ring band.
 - **`orbit`** — the tree and its evaluation.  `Group` is a generic
   internal node with a *placement* strategy; `OrbitGroup` (two sub-trees
-  orbiting their barycentre) and `RingGroup` (children in a ring around
-  a parent) are concrete placements.  `Switch` (different sub-trees in
-  different eras) composes to any depth.  `TimeMap` maps animation
-  progress to simulation time; `speed` policies fix the visual orbital
-  rate.  `scaling` and `diagnostics` are helpers: auto-scaling chooses
-  default sep/radius maps, and diagnostics check layout/motion before
-  rendering.
+  orbiting their barycentre) and `ConcentricGroup` (a central body and
+  its `Ring`s at the same centre) are concrete placements.  `Switch`
+  (different sub-trees in different eras) composes to any depth.
+  `TimeMap` maps animation progress to simulation time; `speed`
+  policies fix the visual orbital rate.  `scaling` and `diagnostics`
+  are helpers: auto-scaling chooses default sep/radius maps, and
+  diagnostics check layout/motion before rendering.
 - **`systems`** — `System` is the generic base: it owns the tree, the
   `TimeMap`, the scaling maps, and a dict of `Mechanics` (keyed by
   placement type) that provide the physics.  `OrbitMechanics` is the
@@ -200,7 +206,7 @@ can use the earlier stages without manim.
   :data:`~astronim.render.registry.ARTIST_REGISTRY`, keyed by node
   class.  The built-in registrations draw a `Body` as a sphere (plus a
   label), an `OrbitGroup` with an orbit guide and barycentre marker, and
-  a `RingGroup` as a ring.  Trails are added by default (pass
+  a `Ring` as a ring.  Trails are added by default (pass
   `trails=False` to disable, or a dict of keyword arguments to
   :func:`~astronim.render.trails.trails` to configure them).
 * **Per-node override** — pass a dict `{node: [artist, ...]}`.  Those

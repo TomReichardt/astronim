@@ -6,6 +6,8 @@ properties (``mass``, ``radius``, ``color``, ``opacity``, ...) as
 :class:`~astronim.quantities.Quantity` objects.
 """
 
+import numpy as np
+
 from ..nodes import Leaf
 from ..quantities import ColorQuantity, Quantity, as_color_quantity, as_quantity
 
@@ -95,3 +97,64 @@ class Body(Leaf):
 
     def __repr__(self):
         return f"Body({self.name!r})"
+
+
+class Star(Body):
+    """A star: a :class:`Body` that is drawn with a glow by default.
+
+    Subclassing lets the render layer give stars a different default
+    look (a soft halo) from planets and moons, which are drawn as plain
+    discs.
+    """
+
+
+class Planet(Body):
+    """A planet: a :class:`Body` drawn as a plain disc by default."""
+
+
+class Moon(Body):
+    """A moon: a :class:`Body` drawn as a plain disc by default."""
+
+
+class Ring(Leaf):
+    """A single concentric ring band around a body (visual only).
+
+    A ring is a leaf node with no children, drawn by a
+    :class:`~astronim.render.RingArtist` as a filled annulus.  It has
+    no mass (``mass_at`` returns 0) and is placed at its group's
+    barycentre by a :class:`~astronim.orbit.group.ConcentricGroup`.
+
+    Parameters
+    ----------
+    name : str
+        A unique name for the ring.
+    inner, outer : number or Quantity
+        Inner and outer radii of the band (physical units; mapped to
+        scene units by ``System.sep_map``).
+    color : str, optional
+        Fill colour (hex string or colour name).
+    opacity : float, optional
+        Fill opacity in ``[0, 1]``.
+    """
+
+    def __init__(self, name, *, inner, outer, color="grey", opacity=0.6):
+        self.name = name
+        self.inner = as_quantity(inner)
+        self.outer = as_quantity(outer)
+        self.color = color
+        self.opacity = float(opacity)
+
+    def mass_at(self, t):
+        """A ring has no mass.
+
+        Parameters
+        ----------
+        t : array_like
+            Simulation time(s).
+
+        Returns
+        -------
+        ndarray
+            Zeros.
+        """
+        return np.zeros_like(np.asarray(t, dtype=float))

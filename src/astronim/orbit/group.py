@@ -7,10 +7,9 @@ the generic tree in :mod:`astronim.nodes`:
   of mass with genuine Kepler motion.
 - :class:`OrbitGroup` — a :class:`~astronim.nodes.Group` whose two
   children orbit each other (sets :class:`OrbitPlacement`).
-- :class:`RingPlacement` — a parent body with concentric ring bands
-  around it (visual only).
-- :class:`RingGroup` — a :class:`~astronim.nodes.Group` that attaches
-  visual ring bands to a parent body (sets :class:`RingPlacement`).
+- :class:`ConcentricGroup` — a :class:`~astronim.nodes.Group` that
+  places all its children (a central body and its rings) at the same
+  centre (visual only).
 
 The generic tree nodes (:class:`~astronim.nodes.Node`,
 :class:`~astronim.nodes.Group`, :class:`~astronim.nodes.Switch`,
@@ -22,7 +21,7 @@ import numpy as np
 from ..nodes import Group, Node, Placement
 from ..quantities import as_quantity
 
-__all__ = ["OrbitGroup", "RingGroup", "OrbitPlacement", "RingPlacement"]
+__all__ = ["OrbitGroup", "ConcentricGroup", "OrbitPlacement"]
 
 
 class OrbitPlacement(Placement):
@@ -172,42 +171,40 @@ class OrbitGroup(Group):
         return cls(a, b, sep=(p + q) / 2.0, ecc=(q - p) / (q + p), **kwargs)
 
 
-class RingPlacement(Placement):
-    """A parent body with concentric ring bands around it (visual only).
+class ConcentricGroup(Group):
+    """A central body with concentric rings around it (e.g. planetary rings).
 
-    The parent is placed at the group's barycentre; the ring bands are
-    drawn by a :class:`~astronim.render.RingArtist` and do not move.
+    All children are placed at the group's barycentre: the central
+    body sits at the centre and each :class:`~astronim.bodies.Ring`
+    is drawn as a filled annulus around it by a
+    :class:`~astronim.render.RingArtist`.  Multiple rings on the same
+    parent show gaps (e.g. Saturn's Cassini division).
+
+    Parameters
+    ----------
+    children : sequence of Node
+        The central body followed by any number of
+        :class:`~astronim.bodies.Ring` nodes.
+    name : str, optional
+        Name for the group.
+    """
+
+    def __init__(self, children, *, name=None):
+        super().__init__(
+            tuple(children),
+            placement=ConcentricPlacement(),
+            name=name or "concentric(" + "+".join(c.name for c in children) + ")",
+        )
+
+
+class ConcentricPlacement(Placement):
+    """Place all children at the group's barycentre (visual only).
+
+    The central body is placed at the group's barycentre; the ring
+    bands are drawn by a :class:`~astronim.render.RingArtist` and do
+    not move.
     """
 
     def place(self, group, system, c, active, s, t, pos, act):
         for child in group.children():
             system._place(child, c, active, s, t, pos, act)
-
-
-class RingGroup(Group):
-    """A parent body with concentric ring bands around it (e.g. planetary rings).
-
-    The ring is a continuous visual annulus (drawn by a
-    :class:`~astronim.render.RingArtist`), not a set of discrete bodies.
-    Multiple bands on the same parent show gaps (e.g. Saturn's Cassini
-    division).
-
-    Parameters
-    ----------
-    parent : Node
-        The central body (placed at the group's barycentre).
-    bands : sequence of dict
-        Each dict has ``inner`` and ``outer`` (physical radii), ``color``
-        and ``opacity``.  Multiple bands show gaps.
-    name : str, optional
-        Name for the group.
-    """
-
-    def __init__(self, parent, bands, *, name=None):
-        self.parent = parent
-        self.bands = list(bands)
-        super().__init__(
-            (parent,),
-            placement=RingPlacement(),
-            name=name or f"ring({parent.name})",
-        )

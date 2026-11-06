@@ -2,7 +2,7 @@
 
 from manim import VGroup
 
-from astronim import Body, OrbitGroup, System, TimeMap
+from astronim import Body, Moon, OrbitGroup, Planet, Star, System, TimeMap
 from astronim.render import (
     Artist,
     BarycentreArtist,
@@ -94,3 +94,23 @@ class TestRegistry:
         artists = artists_for(a, None)
         assert len(artists) == 1
         assert isinstance(artists[0], _StubArtist)
+
+    def test_star_glows_planet_moon_do_not(self):
+        # Stars get a glowing sphere by default; planets and moons get a
+        # plain sphere.
+        star = Star("star", mass=1.0)
+        planet = Planet("planet", mass=1e-3)
+        moon = Moon("moon", mass=1e-5)
+        g = OrbitGroup(star, OrbitGroup(planet, moon, sep=5.0, name="moon orbit"), sep=100.0, name="planet orbit")
+        sys = System(g, TimeMap.linear(0.0, 100.0))
+        view = SystemView(sys)
+
+        def sphere_for(node):
+            return [x for x in view.artists if isinstance(x, SphereArtist) and getattr(x, "body", None) is node]
+
+        star_spheres = sphere_for(star)
+        planet_spheres = sphere_for(planet)
+        moon_spheres = sphere_for(moon)
+        assert len(star_spheres) == 1 and star_spheres[0].glow > 0
+        assert len(planet_spheres) == 1 and planet_spheres[0].glow == 0
+        assert len(moon_spheres) == 1 and moon_spheres[0].glow == 0

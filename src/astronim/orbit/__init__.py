@@ -8,8 +8,8 @@ hierarchical orbital system:
   from :mod:`astronim.nodes`).
 * :class:`~astronim.orbit.group.OrbitGroup` — two bodies orbiting their
   common centre of mass (Kepler).
-* :class:`~astronim.orbit.group.RingGroup` — a parent body with
-  concentric ring bands around it.
+* :class:`~astronim.orbit.group.ConcentricGroup` — a central body with
+  concentric rings around it.
 * :class:`~astronim.orbit.timemap.TimeMap` — how screen
   time maps to simulation time.
 * :class:`~astronim.orbit.speed.FixedOrbits` /
@@ -25,7 +25,7 @@ The concrete systems that compose these building blocks (e.g.
 
 from ..nodes import Group, Node, Placement, Switch
 from .diagnostics import check_layout, check_motion, tree_str
-from .group import OrbitGroup, OrbitPlacement, RingGroup, RingPlacement
+from .group import ConcentricGroup, ConcentricPlacement, OrbitGroup, OrbitPlacement
 from .kepler import solve_kepler, true_anomaly
 from .scaling import auto_scale
 from .speed import FixedOrbits, FixedPeriod, RawScale
@@ -34,12 +34,12 @@ from .timemap import TimeMap
 __all__ = [
     "Group",
     "OrbitGroup",
-    "RingGroup",
+    "ConcentricGroup",
     "Switch",
     "Node",
     "Placement",
     "OrbitPlacement",
-    "RingPlacement",
+    "ConcentricPlacement",
     "TimeMap",
     "FixedOrbits",
     "FixedPeriod",

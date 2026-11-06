@@ -26,10 +26,12 @@ Run with:  uv run python examples/custom_artists.py --disable_caching
 from manim import Scene, config
 
 from astronim import (
-    Body,
     ColorQuantity,
     FixedOrbits,
+    Moon,
     OrbitGroup,
+    Planet,
+    Star,
     System,
     TimeMap,
 )
@@ -52,9 +54,9 @@ def build_system() -> System:
     The moon orbits the planet, and the planet–moon pair orbits the
     star, so each level has its own reference frame.
     """
-    star = Body("star", 1.0, radius=0.5, color=ColorQuantity.blackbody(6000))
-    planet = Body("planet", 0.001, radius=0.15, color=ColorQuantity.blackbody(3000))
-    moon = Body("moon", 1e-5, radius=0.05, color=ColorQuantity.blackbody(2000))
+    star = Star("star", 1.0, radius=0.5, color=ColorQuantity.blackbody(6000))
+    planet = Planet("planet", 0.001, radius=0.15, color=ColorQuantity.blackbody(3000))
+    moon = Moon("moon", 1e-5, radius=0.05, color=ColorQuantity.blackbody(2000))
 
     # The moon orbits the planet's barycentre (near the planet).
     planet_moon = OrbitGroup(planet, moon, sep=5.0, ecc=0.0, name="moon orbit")

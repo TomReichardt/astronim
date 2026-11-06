@@ -1,9 +1,9 @@
-"""Tests for the Group, OrbitGroup, RingGroup and Switch tree nodes."""
+"""Tests for the Group, OrbitGroup, ConcentricGroup and Switch tree nodes."""
 
 import numpy as np
 import pytest
 
-from astronim import Body, OrbitGroup, RingGroup, Switch
+from astronim import Body, ConcentricGroup, OrbitGroup, Ring, Switch
 
 
 class TestOrbitGroup:
@@ -63,32 +63,45 @@ class TestOrbitGroup:
             OrbitGroup.from_peri_apo(a, b, peri=15.0, apo=5.0)
 
 
-class TestRingGroup:
-    """Test the RingGroup node."""
+class TestRing:
+    """Test the Ring node."""
+
+    def test_children(self):
+        r = Ring("r", inner=2.0, outer=3.0)
+        assert r.children() == ()
+
+    def test_mass_at(self):
+        r = Ring("r", inner=2.0, outer=3.0)
+        assert np.allclose(r.mass_at(np.array([0.0, 1.0])), 0.0)
+
+    def test_radii(self):
+        r = Ring("r", inner=2.0, outer=3.0, color="#c8a86a", opacity=0.7)
+        assert np.isclose(r.inner(0.0), 2.0)
+        assert np.isclose(r.outer(0.0), 3.0)
+        assert r.color == "#c8a86a"
+        assert r.opacity == 0.7
+
+
+class TestConcentricGroup:
+    """Test the ConcentricGroup node."""
 
     def test_children(self):
         parent = Body("planet")
-        g = RingGroup(parent, [{"inner": 2.0, "outer": 3.0}])
-        assert g.children() == (parent,)
+        ring = Ring("ring", inner=2.0, outer=3.0)
+        g = ConcentricGroup([parent, ring])
+        assert g.children() == (parent, ring)
 
     def test_mass_at(self):
         parent = Body("planet", mass=10.0)
-        g = RingGroup(parent, [{"inner": 2.0, "outer": 3.0}])
+        ring = Ring("ring", inner=2.0, outer=3.0)
+        g = ConcentricGroup([parent, ring])
         assert np.isclose(g.mass_at(0.0), 10.0)
-
-    def test_bands(self):
-        parent = Body("planet")
-        bands = [
-            {"inner": 2.0, "outer": 3.0, "color": "#c8a86a"},
-            {"inner": 4.0, "outer": 5.0, "color": "#a8c8a8"},
-        ]
-        g = RingGroup(parent, bands)
-        assert g.bands == bands
 
     def test_default_name(self):
         parent = Body("planet")
-        g = RingGroup(parent, [{"inner": 2.0, "outer": 3.0}])
-        assert g.name == "ring(planet)"
+        ring = Ring("ring", inner=2.0, outer=3.0)
+        g = ConcentricGroup([parent, ring])
+        assert g.name == "concentric(planet+ring)"
 
 
 class TestSwitch:

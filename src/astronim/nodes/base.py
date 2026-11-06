@@ -135,7 +135,7 @@ class Placement:
 
     A :class:`Placement` encapsulates *how* a group's children are
     arranged and moved.  Concrete placements (e.g. :class:`OrbitPlacement`,
-    :class:`RingPlacement`) implement :meth:`place`.
+    :class:`ConcentricPlacement`) implement :meth:`place`.
     """
 
     def place(self, group, system, c, active, s, t, pos, act):
