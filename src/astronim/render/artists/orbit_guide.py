@@ -43,9 +43,11 @@ class OrbitGuideArtist(Artist):
         e = float(mech.orbit_state(g, float(frame.s))["e"])
         n = int(self.n / np.sqrt(1.0 - e * e))
         for curve, pts in zip(self.curves, mech.orbit_curve(g, float(frame.s), n), strict=False):
-            # orbit_curve works in the system's own units; map to scene
-            # units.  Points are signed, so use pos() rather than sep().
-            if frame.scale is not None:
-                pts = np.asarray(frame.scale.pos(pts), dtype=float)
+            # orbit_curve works in the system's own units; the camera turns
+            # them into screen coordinates.
+            if frame.camera is not None:
+                pts = frame.camera.apply(pts)
+            elif frame.zoom is not None:
+                pts = pts * frame.zoom
             curve.set_points_as_corners(pts)
             curve.set_stroke(self.col, width=self.width, opacity=self.opacity if on else 0.0)

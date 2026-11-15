@@ -15,9 +15,10 @@ hierarchical orbital system:
 * :class:`~astronim.orbit.speed.FixedOrbits` /
   :class:`~astronim.orbit.speed.FixedPeriod` /
   :class:`~astronim.orbit.speed.RawScale` — speed policies.
-* :class:`~astronim.scale.LengthScale` — the single physical-to-scene
-  length scale, owned by the render layer
-  (:class:`~astronim.render.view.SystemView`).
+
+Log compression of orbits is geometry, not rendering: pass
+``log=True`` to :class:`~astronim.systems.base.System` and the
+semi-major axis is compressed before the Kepler solve.
 
 The concrete systems that compose these building blocks (e.g.
 :class:`~astronim.systems.orbit.OrbitMechanics`) live in

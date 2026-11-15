@@ -101,10 +101,12 @@ class TrailArtist(Artist):
             turn_tol=self.turn_tol,
             max_points=self.max_points,
         )
-        # sample_path works in the system's own units; map to scene units.
-        # Points are signed offsets, so use pos() rather than sep().
-        if frame.scale is not None:
-            pts = np.asarray(frame.scale.pos(pts), dtype=float)
+        # sample_path works in the system's own units; the camera turns
+        # them into screen coordinates.
+        if frame.camera is not None:
+            pts = frame.camera.apply(pts)
+        elif frame.zoom is not None:
+            pts = pts * frame.zoom
         if self.relative_to is not None:
             pts = pts + _vec3(frame.pos[sysm.resolve(self.relative_to)])
         ss, pts = ss[act], pts[act]

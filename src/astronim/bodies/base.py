@@ -131,7 +131,7 @@ class Ring(Leaf):
     inner, outer : number or Quantity
         Inner and outer radii of the band (physical units; mapped to
         scene units by the view's
-        :class:`~astronim.scale.LengthScale`).
+        :class:`~astronim.render.camera.Camera`).
     color : str, optional
         Fill colour (hex string or colour name).
     opacity : float, optional

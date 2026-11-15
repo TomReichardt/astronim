@@ -30,10 +30,9 @@ class OrbitPlacement(Placement):
     Parameters
     ----------
     sep : number, table, callable, or Quantity
-        Semi-major axis of the relative orbit (physical units; mapped to
-        scene units by the view's
-        :class:`~astronim.scale.LengthScale`, which acts on the semi-major
-        axis only: the orbit stays a true Kepler ellipse in scene space).
+        Semi-major axis of the relative orbit, in physical units.  When
+        the system is built with ``log=True`` this axis is log-compressed
+        before the Kepler solve, so the orbit stays a true ellipse.
     ecc : number or Quantity, optional
         Eccentricity, ``0 <= e < 1`` (0 = circular; values above 0.99 are
         capped at 0.99).  The motion obeys Kepler's laws: the mean anomaly
@@ -85,10 +84,9 @@ class OrbitGroup(Group):
     a, b : Node
         The two sub-trees that orbit each other.
     sep : number, table, callable, or Quantity
-        Semi-major axis of the relative orbit (physical units; mapped to
-        scene units by the view's
-        :class:`~astronim.scale.LengthScale`, which acts on the semi-major
-        axis only: the orbit stays a true Kepler ellipse in scene space).
+        Semi-major axis of the relative orbit, in physical units.  When
+        the system is built with ``log=True`` this axis is log-compressed
+        before the Kepler solve, so the orbit stays a true ellipse.
     ecc : number or Quantity, optional
         Eccentricity, ``0 <= e < 1`` (0 = circular; values above 0.99 are
         capped at 0.99).  The motion obeys Kepler's laws: the mean anomaly

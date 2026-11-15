@@ -69,12 +69,13 @@ class Frame:
         Body -> ``{name: value}``; ``'color'`` is ``(..., 3)`` RGB, the
         rest scalar.
     camera : object or None
-        Optional camera used to project 3D positions to 2D (set by the
-        render layer; ``None`` means the default top-down view).
-    scale : object or None
-        The length map the render layer used for this frame, if any.
-        Artists that need to convert a physical length (e.g. a ring's
-        radii) use this.
+        Optional camera used to turn 3D positions into screen coordinates
+        (set by the render layer; ``None`` means the default top-down
+        view).
+    zoom : float or None
+        Scene units per system unit, as applied by the render layer.
+        Artists that need to convert a length (e.g. a ring's radii) use
+        this.
     """
 
     system: "System"
@@ -85,7 +86,7 @@ class Frame:
     radius: dict
     props: dict
     camera: object = None
-    scale: object = None
+    zoom: float | None = None
 
 
 # ----------------------------------------------------------------------------

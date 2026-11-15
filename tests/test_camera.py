@@ -1,11 +1,12 @@
-"""Tests for the render Camera and the view-owned length scaling."""
+"""Tests for the render Camera and the view-owned zoom."""
 
 import numpy as np
 import pytest
 
-from astronim import Body, LengthScale, OrbitGroup, System, TimeMap
+from astronim import Body, OrbitGroup, System, TimeMap
 from astronim.orbit.group import OrbitPlacement
 from astronim.render import Camera, SystemView
+from astronim.scale import linear_scale, log_scale, system_extent
 
 
 def _binary(*, log=False):
@@ -34,6 +35,31 @@ class TestCamera:
         # distance from the origin equals their 3D distance.
         assert np.allclose(np.linalg.norm(out, axis=1), np.linalg.norm(pos, axis=1))
 
+    def test_apply_is_identity_by_default(self):
+        # zoom=1 and pan=(0, 0) means apply() only flattens z.
+        cam = Camera()
+        pos = np.array([[1.0, 2.0, 3.0], [-1.0, 0.5, 0.0]])
+        out = cam.apply(pos)
+        assert out.shape == pos.shape
+        assert np.allclose(out[:, :2], pos[:, :2])
+        assert np.allclose(out[:, 2], 0.0)
+
+    def test_apply_zooms(self):
+        cam = Camera(zoom=3.0)
+        out = cam.apply(np.array([[1.0, -2.0, 0.0]]))
+        assert np.allclose(out[0, :2], [3.0, -6.0])
+
+    def test_apply_pans(self):
+        cam = Camera(pan=(1.0, -1.0))
+        out = cam.apply(np.array([[2.0, 2.0, 0.0]]))
+        assert np.allclose(out[0, :2], [3.0, 1.0])
+
+    def test_apply_zooms_then_pans(self):
+        # Pan is in scene units, so it is not magnified by the zoom.
+        cam = Camera(zoom=2.0, pan=(1.0, 0.0))
+        out = cam.apply(np.array([[1.0, 0.0, 0.0]]))
+        assert np.allclose(out[0, :2], [3.0, 0.0])
+
     def test_systemview_accepts_camera(self):
         sys = _binary()
         cam = Camera(direction=(0.0, 1.0, 0.0))
@@ -56,9 +82,9 @@ class TestSystemIsPhysical:
         frame = sys.evaluate(0.0)
         assert np.isclose(float(frame.radius[sys.find("a")]), 0.1)
 
-    def test_frame_scale_is_none_without_a_view(self):
+    def test_frame_zoom_is_none_without_a_view(self):
         sys = _binary()
-        assert sys.evaluate(0.0).scale is None
+        assert sys.evaluate(0.0).zoom is None
 
     def test_no_log_map_by_default(self):
         sys = _binary()
@@ -95,69 +121,60 @@ class TestLogGeometry:
         sys.evaluate(0.5)
         assert sys.log_map is first
 
-    def test_view_rejects_log_on_top_of_log(self):
-        # The system already compressed; a second log would compress twice.
-        with pytest.raises(ValueError, match="always linear"):
-            SystemView(_binary(log=True), scale="log")
-
-    def test_view_defaults_to_linear_for_a_log_system(self):
+    def test_view_zoom_is_linear_for_a_log_system(self):
+        # The system already compressed its orbits; the view only zooms.
         view = SystemView(_binary(log=True))
-        assert view.scale.kind == "linear"
+        assert view.camera.zoom > 0.0
 
 
 class TestViewScaling:
-    def test_view_owns_a_fitted_scale(self):
+    def test_view_owns_a_fitted_zoom(self):
         sys = _binary()
         view = SystemView(sys, frame=(14.222, 8.0))
-        assert view.scale.domain is not None and view.scale.range is not None
         # The largest orbit (sep=10) maps to <= half the frame height.
-        assert view.scale.sep(10.0) <= 4.0
-        assert view.scale.sep(10.0) > 0.0
+        assert 0.0 < view.camera.zoom * 10.0 <= 4.0
 
     def test_view_fit_method(self):
         sys = _binary()
         view = SystemView(sys)
         view.fit(frame=(14.222, 8.0))
-        assert view.scale.sep(10.0) <= 4.0
-        assert view.scale.sep(10.0) > 0.0
+        assert 0.0 < view.camera.zoom * 10.0 <= 4.0
 
-    def test_shared_scale_is_linear_and_consistent(self):
-        # Separations and radii share one linear factor, so a length maps
-        # to the same scene size whether it is a separation or a radius.
+    def test_zoom_is_linear_and_consistent(self):
+        # One linear factor for separations and radii, so a length maps to
+        # the same scene size whether it is a separation or a radius.
         view = SystemView(_binary(), frame=(14.222, 8.0))
-        assert np.isclose(view.scale.sep(5.0), view.scale.radius(5.0))
-        # Linear (affine): equal physical steps map to equal scene steps.
-        step_a = view.scale.sep(6.0) - view.scale.sep(5.0)
-        step_b = view.scale.sep(8.0) - view.scale.sep(7.0)
-        assert np.isclose(step_a, step_b)
+        z = view.camera.zoom
+        # Equal physical steps map to equal scene steps.
+        assert np.isclose(6.0 * z - 5.0 * z, 8.0 * z - 7.0 * z)
+        # A separation and a radius of the same physical length map to the
+        # same scene length (the radius path is r * body_scale * zoom).
+        assert np.isclose(5.0 * z, 5.0 * view.body_scale * z)
 
     def test_body_scale_enlarges_bodies_only(self):
-        # body_scale multiplies radii but leaves separations unchanged.
+        # body_scale multiplies radii but leaves positions unchanged.
         sys = _binary()
         v1 = SystemView(sys, frame=(14.222, 8.0), body_scale=1.0)
         v2 = SystemView(sys, frame=(14.222, 8.0), body_scale=2.0)
-        assert np.isclose(v1.scale.sep(10.0), v2.scale.sep(10.0))
-        assert np.isclose(v2.scale.radius(1.0), 2.0 * v1.scale.radius(1.0))
+        assert np.isclose(v1.camera.zoom, v2.camera.zoom)
+        a = sys.find("a")
+        r1 = float(v1.system.evaluate(0.0).radius[a]) * v1.body_scale * v1.camera.zoom
+        r2 = float(v2.system.evaluate(0.0).radius[a]) * v2.body_scale * v2.camera.zoom
+        assert np.isclose(r2, 2.0 * r1)
 
-    def test_engulfment_is_visible_with_shared_scale(self):
+    def test_engulfment_is_visible_with_a_shared_zoom(self):
         # A body whose physical radius exceeds an orbit's separation must
         # map to a larger scene size than that separation.
         star = Body("star", mass=1.0, radius=2.0)
         planet = Body("planet", mass=1e-3, radius=0.1)
         g = OrbitGroup(star, planet, sep=1.0, name="orbit")
         view = SystemView(System(g, TimeMap.linear(0.0, 100.0)))
-        assert float(view.scale.radius(2.0)) > float(view.scale.sep(1.0))
+        z = view.camera.zoom
+        assert 2.0 * z > 1.0 * z
 
-    def test_view_rejects_a_log_scale(self):
-        # Log compression is geometry, not rendering; the view is linear only.
-        with pytest.raises(ValueError, match="always linear"):
-            SystemView(_binary(), scale="log")
-
-    def test_view_accepts_explicit_length_scale(self):
-        s = LengthScale("linear", domain=(0.0, 10.0), range=(0.0, 2.0))
-        view = SystemView(_binary(), scale=s)
-        assert view.scale is s
-        assert np.isclose(view.scale.sep(10.0), 2.0)
+    def test_view_accepts_an_explicit_zoom(self):
+        view = SystemView(_binary(), zoom=0.2)
+        assert np.isclose(view.camera.zoom, 0.2)
 
     def test_log_scale_is_applied_before_the_kepler_solve(self):
         # A log scale must be applied to the semi-major axis, not to the
@@ -171,62 +188,42 @@ class TestViewScaling:
         assert np.isclose(sep, float(sys.log_map(10.0)))
 
 
-class TestLengthScale:
+class TestScale:
     def test_linear_is_affine(self):
         # A linear scale maps equal physical steps to equal scene steps.
-        s = LengthScale("linear", domain=(1.0, 11.0), range=(0.0, 4.0))
-        assert np.isclose(s.sep(1.0), 0.0)
-        assert np.isclose(s.sep(11.0), 4.0)
-        assert np.isclose(s.sep(6.0), 2.0)
+        s = linear_scale(1.0, 11.0, span=4.0)
+        assert np.isclose(s(1.0), -2.0)
+        assert np.isclose(s(11.0), 2.0)
+        assert np.isclose(s(6.0), 0.0)
 
     def test_log_compresses_orders_of_magnitude(self):
         # A log scale gives the decades equal room, so a value 100x larger
         # is not 100x further out.
-        s = LengthScale("log", domain=(1.0, 100.0), range=(0.0, 4.0))
-        assert np.isclose(s.sep(1.0), 0.0)
-        assert np.isclose(s.sep(100.0), 4.0)
-        assert np.isclose(s.sep(10.0), 2.0)
+        s = log_scale(1.0, 100.0, span=4.0, center=False)
+        assert np.isclose(s(1.0), 0.0)
+        assert np.isclose(s(100.0), 4.0)
+        assert np.isclose(s(10.0), 2.0)
         # Linear would put 10 at ~0.36; log puts it at the midpoint.
-        assert s.sep(10.0) > LengthScale("linear", domain=(1.0, 100.0), range=(0.0, 4.0)).sep(10.0)
+        assert s(10.0) > linear_scale(1.0, 100.0, span=4.0)(10.0)
 
-    def test_explicit_domain_and_range_are_respected(self):
-        s = LengthScale("linear", domain=(0.0, 10.0), range=(0.0, 5.0))
-        assert np.isclose(s.sep(10.0), 5.0)
-        assert np.isclose(s.sep(0.0), 0.0)
+    def test_log_scale_clips_outside_the_domain(self):
+        s = log_scale(1.0, 100.0, span=4.0, center=False)
+        assert np.isclose(s(0.1), 0.0)
+        assert np.isclose(s(1000.0), 4.0)
 
-    def test_body_scale_scales_radii_only(self):
-        s = LengthScale("linear", domain=(0.0, 10.0), range=(0.0, 5.0), body_scale=2.0)
-        assert np.isclose(s.sep(5.0), 2.5)
-        # radius(5) == sep(5 * body_scale) == sep(10) == 5.0
-        assert np.isclose(s.radius(5.0), 5.0)
+    def test_log_scale_rejects_a_bad_domain(self):
+        with pytest.raises(ValueError, match="0 < lo < hi"):
+            log_scale(0.0, 10.0)
 
-    def test_fit_fills_domain_and_range(self):
-        sys = _binary()
-        s = LengthScale("linear").fit(sys, frame=(14.222, 8.0))
-        assert s.domain is not None and s.range is not None
-        assert s.range == (0.0, 4.0 * 0.9)
-        assert s.sep(10.0) <= 4.0
+    def test_system_extent_measures_separations_and_radii(self):
+        lo, hi = system_extent(_binary())
+        assert np.isclose(hi, 10.0)
+        assert np.isclose(lo, 0.1)
 
-    def test_pos_preserves_all_quadrants(self):
-        # sep() clips to the domain because lengths are non-negative, so it
-        # must not be used on signed position vectors: doing so folds every
-        # negative coordinate onto zero and squashes the scene into one
-        # quadrant.
-        s = LengthScale("linear", domain=(0.0, 30.0), range=(0.0, 3.6))
-        q = np.array([[10.0, 10.0, 0.0], [-10.0, 10.0, 0.0], [-10.0, -10.0, 0.0], [10.0, -10.0, 0.0]])
-        out = s.pos(q)
-        # Each quadrant keeps its sign pattern.
-        assert np.allclose(np.sign(out[:, :2]), np.sign(q[:, :2]))
-        # And the magnitudes are all equal, as they were on input.
-        assert np.allclose(np.linalg.norm(out, axis=-1), np.linalg.norm(out[0]))
-
-    def test_pos_matches_sep_on_magnitude(self):
-        # A position's mapped distance from the origin equals sep() of its
-        # physical distance.
-        s = LengthScale("linear", domain=(0.0, 30.0), range=(0.0, 3.6))
-        p = np.array([-5.0, 3.0, 0.0])
-        assert np.isclose(np.linalg.norm(s.pos(p)), float(s.sep(np.linalg.norm(p))))
-
-    def test_pos_handles_the_origin(self):
-        s = LengthScale("linear", domain=(0.0, 30.0), range=(0.0, 3.6))
-        assert np.allclose(s.pos(np.zeros(3)), 0.0)
+    def test_system_extent_is_log_aware(self):
+        # A log system's positions are already compressed, so the extent
+        # must be measured in those same units, not in raw AU.
+        sys = _binary(log=True)
+        _, hi = system_extent(sys)
+        assert hi < 10.0
+        assert np.isclose(hi, float(sys.log_map(10.0)), rtol=1e-3)

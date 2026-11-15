@@ -89,7 +89,7 @@ scaling option is visible side by side. The system is deliberately wide
 which is exactly the case where the choice of scale matters.
 
 - **Linear, automatic** — `SystemView(system)`. The default: a faithful
-  linear map fitted to the frame. The outer planet sets the scale, so
+  linear zoom fitted to the frame. The outer planet sets the scale, so
   the inner planets crowd together near the star.
 - **Log orbits** — `System(..., log=True)`. The semi-major axis is
   log-compressed before the Kepler solve, so each decade of distance
@@ -98,12 +98,12 @@ which is exactly the case where the choice of scale matters.
 - **Body exaggeration** — `SystemView(system, body_scale=8.0)`. The
   orbits are unchanged but every body is drawn eight times larger than
   its true size, so the planets are visible at all.
-- **Explicit range** — `SystemView(system, scale=LengthScale(...))`. An
-  explicit scale is used as-is, with no auto-fit.
+- **Explicit zoom** — `SystemView(system, zoom=0.06)`. An explicit zoom
+  is used as-is, with no auto-fit.
 - **Margin** — `SystemView(system, margin=0.5)`. Auto-fit, but only half
   the frame half-height is used, leaving a wide border.
 - **Re-fitting** — `view.fit(margin=0.9)` part-way through. Shows that
-  the view's scale can be changed at any time without touching the
+  the view's zoom can be changed at any time without touching the
   physics.
 
 The script also prints a numeric table showing how each option maps the

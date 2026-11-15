@@ -2,9 +2,9 @@
 """The different ways to scale a system onto the screen.
 
 A ``System`` is purely physical: it knows nothing about the screen.
-Mapping its lengths onto the frame is the job of ``SystemView``, which
-owns a single ``LengthScale``.  This example renders the *same* physical
-system six ways so the differences are visible side by side.
+Turning its lengths into screen coordinates is the job of ``SystemView``,
+which owns a ``Camera``.  This example renders the *same* physical system
+six ways so the differences are visible side by side.
 
 The system is deliberately wide: five planets from 0.4 AU out to 30 AU,
 with bodies far smaller than the gaps between them.  That is exactly the
@@ -13,7 +13,7 @@ case where the choice of scale matters.
 Scenes (each rendered to its own file):
 
 1. **Linear, automatic** (``SystemView(system)``) — the default.  A
-   faithful linear map fitted to the frame.  The outer planet sets the
+   faithful linear zoom fitted to the frame.  The outer planet sets the
    scale, so the inner planets crowd together near the star.
 2. **Log orbits** (``System(..., log=True)``) — the semi-major axis is
    log-compressed *before* the Kepler solve, so each decade of distance
@@ -23,14 +23,14 @@ Scenes (each rendered to its own file):
 3. **Body exaggeration** (``body_scale=8.0``) — the orbits are unchanged
    but every body is drawn eight times larger than its true size, so the
    planets are visible at all.
-4. **Explicit range** (``scale=LengthScale(...)``) — an explicit scale is
-   used as-is, with no auto-fit.  Here the range is deliberately smaller
-   than the frame, so the whole system sits in the middle.
+4. **Explicit zoom** (``zoom=0.06``) — an explicit zoom is used as-is,
+   with no auto-fit.  Here it is deliberately smaller than the auto-fit,
+   so the whole system sits in the middle.
 5. **Margin** (``margin=0.5``) — auto-fit, but only half the frame
    half-height is used, leaving a wide border.
 6. **Re-fitting** (``view.fit()``) — starts with a wide margin, then
    re-fits to use the whole frame part-way through, showing that the
-   view's scale can be changed at any time without touching the physics.
+   view's zoom can be changed at any time without touching the physics.
 
 Run with:  uv run python examples/scaling.py --disable_caching
 """
@@ -40,7 +40,6 @@ from manim import Scene, config
 from astronim import (
     ColorQuantity,
     FixedOrbits,
-    LengthScale,
     OrbitGroup,
     Planet,
     Star,
@@ -48,7 +47,7 @@ from astronim import (
     TimeMap,
 )
 from astronim.render import ClockArtist, SystemView, play_progress
-from astronim.scale import DEFAULT_FRAME
+from astronim.scale import DEFAULT_FRAME, system_extent
 
 RUN_TIME = 12.0
 T_END = 1e6  # yr
@@ -122,12 +121,11 @@ class BodyScale(Scene):
 
 
 class ExplicitRange(Scene):
-    """An explicit scale, used as-is: no auto-fit, a smaller range."""
+    """An explicit zoom, used as-is: no auto-fit, a smaller scale."""
 
     def construct(self):
         self.camera.background_color = "#0b0d12"
-        scale = LengthScale("linear", domain=(0.0, 30.0), range=(0.0, 2.0))
-        view = SystemView(build_system(), scale=scale)
+        view = SystemView(build_system(), zoom=0.06)
         view.add_artist(_clock())
         self.add(view)
         self.wait(1)
@@ -169,7 +167,7 @@ class Refit(Scene):
 # Numeric comparison
 # ----------------------------------------------------------------------------
 def report(system):
-    """Print how each scale option maps the same physical lengths."""
+    """Print how each zoom option maps the same physical lengths."""
     print("Physical lengths in this system (AU):")
     print(f"  separations : {PLANET_SEPS}")
     print(f"  star radius : {STAR_RADIUS}   planet radius: {PLANET_RADIUS}")
@@ -177,7 +175,7 @@ def report(system):
     print()
 
     # Log compression lives on the geometry, so it is reported separately:
-    # it changes the lengths the view then maps linearly.
+    # it changes the lengths the view then zooms.
     log_sys = build_system(log=True)
     print("log orbits (System(..., log=True))")
     print(f"  {log_sys.log_map}")
@@ -186,26 +184,26 @@ def report(system):
     print(f"  star : {STAR_RADIUS}AU -> {float(log_sys.log_map(STAR_RADIUS)):.3f} (compressed units)")
     print()
 
+    _, hi = system_extent(system)
+    half = DEFAULT_FRAME[1] / 2.0
     options = [
-        ("linear, auto (default)", LengthScale("linear"), 0.9),
-        ("linear, body_scale=8", LengthScale("linear", body_scale=8.0), 0.9),
-        ("linear, explicit range (0, 2.0)", LengthScale("linear", domain=(0.0, 30.0), range=(0.0, 2.0)), 0.9),
-        ("linear, margin=0.5", LengthScale("linear"), 0.5),
+        ("auto (default)", half * 0.9 / hi, 1.0),
+        ("body_scale=8", half * 0.9 / system_extent(system, 8.0)[1], 8.0),
+        ("explicit zoom=0.06", 0.06, 1.0),
+        ("margin=0.5", half * 0.5 / hi, 1.0),
     ]
 
-    for label, scale, margin in options:
-        if scale.domain is None or scale.range is None:
-            scale.fit(system, frame=DEFAULT_FRAME, margin=margin)
+    for label, zoom, body_scale in options:
         print(f"{label}")
-        print(f"  {scale}")
-        seps = "  ".join(f"{s:5.1f}AU->{float(scale.sep(s)):.3f}" for s in PLANET_SEPS)
-        print(f"  seps : {seps}")
-        print(f"  star : {STAR_RADIUS}AU -> {float(scale.radius(STAR_RADIUS)):.3f} scene")
+        print(f"  zoom  : {zoom:.4f} scene units per AU")
+        seps = "  ".join(f"{s:5.1f}AU->{s * zoom:.3f}" for s in PLANET_SEPS)
+        print(f"  seps  : {seps}")
+        print(f"  star  : {STAR_RADIUS}AU -> {STAR_RADIUS * body_scale * zoom:.3f} scene")
         print()
 
-    print("Note: margin=0.5 gives range (0, 2.0) because the frame half-height")
-    print("is 4.0, so it is exactly equivalent to the explicit range above.")
-    print("margin is just a shorthand for 'use this fraction of the frame'.")
+    print("Note: margin=0.5 halves the zoom, so the whole system occupies")
+    print("half the frame half-height.  margin is just a shorthand for")
+    print("'use this fraction of the frame'.")
     print()
 
 

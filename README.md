@@ -116,62 +116,57 @@ uv run python my_script.py --disable_caching
 ## Scaling: physical units to the screen
 
 A `System` is **purely physical**.  `System.evaluate()` returns
-positions and radii in your own units (AU, solar radii, ...).  Mapping
-them onto the screen is a *rendering* concern, owned by `SystemView`.
+positions and radii in your own units (AU, solar radii, ...).  Turning
+them into screen coordinates is a *rendering* concern, owned by
+`SystemView` and its `Camera`.
 
-### One length scale for everything
+### One zoom for everything
 
 All lengths in a system (orbit separations and body radii) are assumed
-to be in the **same physical units**.  Scaling to the screen is then a
-single conversion, described by one `LengthScale`:
+to be in the **same physical units**.  The screen conversion is then a
+single linear zoom, held by the camera:
 
 ```python
-from astronim import LengthScale
+from astronim.render import Camera
 
-scale = LengthScale("linear")           # or "log"
-scale.fit(system, frame=(14.222, 8.0))  # fill in domain/range
-scale.sep(1.0)      # physical separation -> scene length
-scale.radius(0.01)  # physical radius      -> scene length
+cam = Camera(zoom=0.36)   # scene units per physical unit
+cam.apply([1.0, 0.0, 0.0])  # -> [0.36, 0.0, 0.0]
 ```
 
-Because separations and radii share that one scale, drawn sizes are
+Because separations and radii share that one zoom, drawn sizes are
 physically comparable — a body whose physical radius exceeds an orbit's
 separation visibly reaches past it (e.g. a star engulfing a planet).
 
-`LengthScale` has three knobs, and each can be left automatic:
+### Choosing the zoom on a view
 
-| knob | meaning | automatic default |
-| --- | --- | --- |
-| `domain` | length `(lo, hi)` to map | the system's own extent |
-| `range` | scene `(lo, hi)` to map onto | `(0, half_height * margin)` |
-| `body_scale` | radius exaggeration factor | `1.0` (faithful) |
-
-### Choosing the scale on a view
-
-`SystemView` takes a single `scale` argument, which is either automatic
-or explicit:
+`SystemView` auto-fits the zoom by default, and takes a few knobs:
 
 ```python
-# Automatic (the default): linear, fitted to the system and frame.
+# Automatic (the default): fitted to the system and frame.
 view = SystemView(system)
 
 # Automatic, with bodies drawn 3x their true size.
 view = SystemView(system, body_scale=3.0)
 
-# Fully explicit: no auto-fit, this scale is used as-is.
-scale = LengthScale("linear", domain=(0.0, 40.0), range=(0.0, 4.0))
-view = SystemView(system, scale=scale)
+# Fully explicit: no auto-fit, this zoom is used as-is.
+view = SystemView(system, zoom=0.06)
 ```
 
-The view's scale is always **linear**.  Log compression is not a
+| knob | meaning | automatic default |
+| --- | --- | --- |
+| `zoom` | scene units per physical unit | fitted to the system's extent |
+| `body_scale` | radius exaggeration factor | `1.0` (faithful) |
+| `margin` | fraction of the frame half-height to fill | `0.9` |
+
+The view's zoom is always **linear**.  Log compression is not a
 rendering concern — it changes which orbit is drawn — so it lives on the
 geometry instead (see below).
 
-`body_scale` multiplies a body's physical radius *before* the shared
-conversion, so it changes how large bodies look relative to the orbits
-without touching the orbits themselves.  `body_scale=1.0` (the default)
-is physically faithful.  Individual artists can still tweak their own
-size with `radius_scale` (e.g. `SphereArtist(planet, radius_scale=1.5)`).
+`body_scale` multiplies a body's physical radius *before* the zoom, so
+it changes how large bodies look relative to the orbits without touching
+the orbits themselves.  `body_scale=1.0` (the default) is physically
+faithful.  Individual artists can still tweak their own size with
+`radius_scale` (e.g. `SphereArtist(planet, radius_scale=1.5)`).
 
 ### Log-compressed orbits
 
@@ -206,10 +201,10 @@ view.fit(margin=0.5)                        # leave a wide border
 This is useful after changing the system, or when a 3D camera changes
 how much of the scene is visible.
 
-### Why scaling is not on the System
+### Why zoom is not on the System
 
-Keeping the scale on the view means the same physical system can be
-drawn at different scales, in different frames, or from different
+Keeping the zoom on the view means the same physical system can be
+drawn at different zooms, in different frames, or from different
 cameras without touching the physics.  It also means `System` has no
 dependency on manim's frame size, so it can be inspected and tested
 purely in physical units.
@@ -219,13 +214,13 @@ semi-major axis the Kepler solve sees, so it cannot be applied after the
 fact.  It is therefore a `System` constructor argument, set once, rather
 than a per-frame rendering choice.
 
-> **Note:** when proper coordinate systems land, the view's linear
-> scale will likely become part of the coordinate transform.
+> **Note:** when proper coordinate systems land, the view's zoom will
+> likely become part of the coordinate transform.
 
 ## Viewing angle (camera)
 
-`SystemView` accepts a `Camera` that projects the 3D scene positions
-onto the 2D screen plane, so you can view the system from any angle:
+`SystemView` accepts a `Camera` that turns the 3D scene positions into
+2D screen coordinates, so you can view the system from any angle:
 
 ```python
 from astronim.render import Camera, SystemView
@@ -233,9 +228,14 @@ from astronim.render import Camera, SystemView
 view = SystemView(system, camera=Camera(direction=(0.0, 1.0, 0.0)))
 ```
 
-The default camera looks down the `-z` axis (the standard top-down
-view).  `BillboardArtist` is a base class for artists whose mobjects
-always face the camera, so flat shapes stay readable from any angle.
+The camera applies three transforms in order: orientation, then `zoom`,
+then `pan`.  All three are pure post-hoc operations, so they commute
+with the orbital mechanics and can be changed at any time without
+touching the physics.  The default camera looks down the `-z` axis (the
+standard top-down view) with `zoom=1` and no pan, which is the identity.
+
+`BillboardArtist` is a base class for artists whose mobjects always face
+the camera, so flat shapes stay readable from any angle.
 
 ## Project Structure
 
@@ -256,13 +256,14 @@ astronim/
 │   │   ├── mechanics.py     #   Mechanics base + PLACEMENT_MECHANICS registry
 │   │   └── orbit.py         #   OrbitMechanics (Kepler evaluation)
 │   ├── table.py             # Table (CSV/dict -> Quantity timelines)
-│   ├── scale.py             # LengthScale, Scale, log_scale, linear_scale
+│   ├── scale.py             # Scale, log_scale, linear_scale, system_extent
 │   ├── render/              # manim rendering layer
 │   │   ├── base.py          #   Artist base, to_manim_color, sample_path
+│   │   ├── camera.py        #   Camera (orientation, zoom, pan)
 │   │   ├── registry.py      #   ARTIST_REGISTRY (node class -> artists)
 │   │   ├── defaults.py      #   register_defaults (built-in registrations)
 │   │   ├── trails.py        #   trails() builder
-│   │   ├── view.py          #   SystemView (owns the LengthScale), play_progress
+│   │   ├── view.py          #   SystemView (owns the Camera), play_progress
 │   │   └── artists/         #   Sphere, Trail, OrbitGuide, Barycentre,
 │   │                         #   Ring, Label, Clock artists
 │   └── utils/               # Utility functions

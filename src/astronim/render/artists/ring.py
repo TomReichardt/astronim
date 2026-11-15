@@ -58,9 +58,9 @@ class RingArtist(Artist):
         """Scene-unit ``(inner, outer)`` radii of the ring."""
         inner = float(r.inner(0.0))
         outer = float(r.outer(0.0))
-        if frame.scale is not None:
-            inner = float(frame.scale.sep(inner))
-            outer = float(frame.scale.sep(outer))
+        if frame.zoom is not None:
+            inner *= frame.zoom
+            outer *= frame.zoom
         return inner, outer
 
     def update(self, frame):
