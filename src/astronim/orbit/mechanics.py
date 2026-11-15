@@ -21,10 +21,10 @@ and separations in your simulation output change.
 
 import numpy as np
 
-from ..orbit.group import OrbitGroup, OrbitPlacement
-from ..orbit.kepler import TWO_PI, solve_kepler, true_anomaly
-from ..orbit.speed import RawScale
-from .mechanics import PLACEMENT_MECHANICS, Mechanics
+from ..systems.mechanics import PLACEMENT_MECHANICS, Mechanics
+from .group import OrbitGroup, OrbitPlacement
+from .kepler import TWO_PI, solve_kepler, true_anomaly
+from .speed import RawScale
 
 G_AU_MSUN_YR = 4.0 * np.pi**2  # G in AU^3 / (Msun yr^2)
 

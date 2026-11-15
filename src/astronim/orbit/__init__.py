@@ -1,4 +1,4 @@
-"""Orbital model: tree nodes, time mapping and speed policy.
+"""Orbital model: orbit placements, Kepler mechanics and speed policy.
 
 This subpackage provides the composable building blocks for a
 hierarchical orbital system:
@@ -10,8 +10,6 @@ hierarchical orbital system:
   common centre of mass (Kepler).
 * :class:`~astronim.orbit.group.ConcentricGroup` — a central body with
   concentric rings around it.
-* :class:`~astronim.orbit.timemap.TimeMap` — how screen
-  time maps to simulation time.
 * :class:`~astronim.orbit.speed.FixedOrbits` /
   :class:`~astronim.orbit.speed.FixedPeriod` /
   :class:`~astronim.orbit.speed.RawScale` — speed policies.
@@ -20,17 +18,20 @@ Log compression of orbits is geometry, not rendering: pass
 ``log=True`` to :class:`~astronim.systems.base.System` and the
 semi-major axis is compressed before the Kepler solve.
 
-The concrete systems that compose these building blocks (e.g.
-:class:`~astronim.systems.orbit.OrbitMechanics`) live in
+The Kepler mechanics that drives these placements lives here too, as
+:class:`~astronim.orbit.mechanics.OrbitMechanics`, so one phenomenon
+(orbits) is defined in one package.  The generic framework it plugs
+into — ``System``, ``Mechanics``, ``TimeMap`` — lives in
 :mod:`astronim.systems`.
 """
 
 from ..nodes import Group, Node, Placement, Switch
+from ..systems.timemap import TimeMap
 from .diagnostics import check_layout, check_motion, tree_str
 from .group import ConcentricGroup, ConcentricPlacement, OrbitGroup, OrbitPlacement
 from .kepler import solve_kepler, true_anomaly
+from .mechanics import G_AU_MSUN_YR, OrbitMechanics
 from .speed import FixedOrbits, FixedPeriod, RawScale
-from .timemap import TimeMap
 
 __all__ = [
     "Group",
@@ -45,6 +46,8 @@ __all__ = [
     "FixedOrbits",
     "FixedPeriod",
     "RawScale",
+    "OrbitMechanics",
+    "G_AU_MSUN_YR",
     "solve_kepler",
     "true_anomaly",
     "check_layout",

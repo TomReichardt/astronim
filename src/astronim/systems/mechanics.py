@@ -26,7 +26,7 @@ class Mechanics:
     """Base class for pluggable physics attached to a ``System``.
 
     Subclasses implement the specific physics (e.g.
-    :class:`~astronim.systems.orbit.OrbitMechanics` for Kepler
+    :class:`~astronim.orbit.mechanics.OrbitMechanics` for Kepler
     motion).  ``System`` holds a dict of these keyed by placement type;
     placements and the render layer query them through
     ``system.mechanics``.

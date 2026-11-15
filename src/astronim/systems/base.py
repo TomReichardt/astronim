@@ -5,7 +5,7 @@ astrophysical scene.  It owns:
 
   * the tree of :class:`~astronim.orbit.group.Node` objects
     (bodies, groups, switches),
-  * the :class:`~astronim.orbit.timemap.TimeMap` that maps animation
+  * the :class:`~astronim.systems.timemap.TimeMap` that maps animation
     progress to simulation time,
   * the :class:`Frame` evaluation contract.
 
@@ -21,7 +21,7 @@ renderer.  Set it once with ``System(..., log=True)``; the resulting
 :attr:`System.log_map` is then available to the render layer for
 mapping body radii consistently.
 
-Concrete mechanics (e.g. :class:`~astronim.systems.orbit.OrbitMechanics`)
+Concrete mechanics (e.g. :class:`~astronim.orbit.mechanics.OrbitMechanics`)
 provide the physics; this keeps the tree and time logic in one place so
 that non-Kepler systems (an asteroid belt, a planetary ring, a
 mass-transfer stream, ...) can reuse it without reimplementing the
@@ -34,9 +34,9 @@ import numpy as np
 
 from ..bodies import Body
 from ..nodes import Group, Node, Switch
-from ..orbit.timemap import TimeMap
 from ..scale import log_scale, system_extent
 from .mechanics import for_placement
+from .timemap import TimeMap
 
 __all__ = ["System", "Frame"]
 

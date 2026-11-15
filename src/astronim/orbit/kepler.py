@@ -1,7 +1,7 @@
 """Kepler orbit helpers (no manim dependency).
 
 These solve Kepler's equation and convert between anomalies, used by
-:class:`~astronim.systems.orbit.OrbitMechanics` to place
+:class:`~astronim.orbit.mechanics.OrbitMechanics` to place
 bodies on their orbits.
 """
 
