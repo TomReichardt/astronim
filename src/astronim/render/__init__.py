@@ -26,7 +26,7 @@ from .artists import (
     TrailArtist,
 )
 from .base import Artist, BillboardArtist, sample_path, to_manim_color
-from .camera import Camera
+from .camera import DEFAULT_FRAME, Camera
 from .defaults import register_defaults
 from .registry import ARTIST_REGISTRY, artists_for, register
 from .trails import trails
@@ -36,6 +36,7 @@ __all__ = [
     "Artist",
     "BillboardArtist",
     "Camera",
+    "DEFAULT_FRAME",
     "SphereArtist",
     "TrailArtist",
     "sample_path",

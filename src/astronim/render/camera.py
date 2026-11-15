@@ -12,7 +12,10 @@ transform and matches the current behaviour exactly.
 
 import numpy as np
 
-__all__ = ["Camera"]
+__all__ = ["Camera", "DEFAULT_FRAME"]
+
+#: Default manim frame size in scene units (width, height).
+DEFAULT_FRAME = (14.222, 8.0)
 
 
 def _normalize(v):

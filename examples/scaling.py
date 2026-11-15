@@ -46,8 +46,8 @@ from astronim import (
     System,
     TimeMap,
 )
-from astronim.render import ClockArtist, SystemView, play_progress
-from astronim.scale import DEFAULT_FRAME, system_extent
+from astronim.render import DEFAULT_FRAME, ClockArtist, SystemView, play_progress
+from astronim.scale import system_extent
 
 RUN_TIME = 12.0
 T_END = 1e6  # yr

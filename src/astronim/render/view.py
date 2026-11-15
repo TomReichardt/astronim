@@ -26,8 +26,8 @@ Artists can be supplied in three ways:
 import numpy as np
 from manim import ValueTracker, VGroup, linear
 
-from ..scale import DEFAULT_FRAME, system_extent, system_extent_at
-from .camera import Camera
+from ..scale import system_extent, system_extent_at
+from .camera import DEFAULT_FRAME, Camera
 from .registry import artists_for
 from .trails import trails
 

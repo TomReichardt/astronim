@@ -21,9 +21,6 @@ import numpy as np
 
 __all__ = ["Scale", "log_scale", "linear_scale", "system_extent", "system_extent_at"]
 
-#: Default manim frame size in scene units (width, height).
-DEFAULT_FRAME = (14.222, 8.0)
-
 
 class Scale:
     """A callable mapping physical values -> scene values.

@@ -35,7 +35,7 @@ import numpy as np
 from ..bodies import Body
 from ..nodes import Group, Node, Switch
 from ..orbit.timemap import TimeMap
-from ..scale import DEFAULT_FRAME, log_scale, system_extent
+from ..scale import log_scale, system_extent
 from .mechanics import for_placement
 
 __all__ = ["System", "Frame"]
@@ -198,10 +198,13 @@ class System:
         # Log compression is geometry, not rendering: it changes the
         # semi-major axis the Kepler solve sees.  Build the map once, from
         # the system's own extent, so it is fixed for the system's life.
+        #
+        # The span is arbitrary: it is a pure scale factor, and the render
+        # layer's linear zoom cancels it exactly.  Using 1.0 keeps this
+        # layer free of any screen geometry.
         if self.log:
             lo, hi = system_extent(self)
-            half = min(DEFAULT_FRAME) / 2.0
-            self.log_map = log_scale(lo, hi, span=half, center=False)
+            self.log_map = log_scale(lo, hi, span=1.0, center=False)
 
     # -- lookup -----------------------------------------------------------
     def nodes_of(self, cls):
