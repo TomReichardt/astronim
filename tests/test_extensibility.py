@@ -143,6 +143,21 @@ class TestNewPhenomenon:
                 if isinstance(node, ast.ImportFrom) and node.module:
                     assert "orbit" not in node.module, f"{mod.__name__} imports {node.module} at module level"
 
+    def test_the_layering_is_one_directional(self):
+        # nodes -> systems -> orbit.  The framework must never reach
+        # forward into a phenomenon, or adding a second phenomenon would
+        # mean editing the framework.
+        import ast
+        import pathlib
+
+        root = pathlib.Path(__file__).resolve().parents[1] / "src" / "astronim"
+        for pkg in ("nodes", "systems"):
+            for f in (root / pkg).rglob("*.py"):
+                tree = ast.parse(f.read_text())
+                for node in tree.body:
+                    if isinstance(node, ast.ImportFrom) and node.module:
+                        assert "orbit" not in node.module, f"{f.name} imports {node.module} at module level"
+
     def test_registry_entries_are_isolated(self):
         # Registering a phenomenon must not disturb the built-in ones.
         from astronim.orbit.group import OrbitPlacement

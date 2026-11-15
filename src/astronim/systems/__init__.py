@@ -10,9 +10,6 @@ turn a tree of bodies into an animation:
   system at one progress value.
 * :class:`~astronim.systems.mechanics.Mechanics` — pluggable physics
   attached to a ``System`` (keyed by placement type).
-* :class:`~astronim.orbit.mechanics.OrbitMechanics` — the Kepler
-  mechanics (the standard physics for binary stars, planets, compact
-  objects).
 
 This package is the *generic* framework: it knows about trees, time
 mapping and pluggable mechanics, but nothing about orbits.  A concrete
@@ -23,8 +20,7 @@ Mapping physical units to the screen is a rendering concern, owned by
 :class:`~astronim.render.view.SystemView`.
 """
 
-from ..orbit.mechanics import G_AU_MSUN_YR, OrbitMechanics
 from .base import Frame, System
 from .mechanics import PLACEMENT_MECHANICS, Mechanics, for_placement
 
-__all__ = ["System", "Frame", "Mechanics", "OrbitMechanics", "G_AU_MSUN_YR", "PLACEMENT_MECHANICS", "for_placement"]
+__all__ = ["System", "Frame", "Mechanics", "PLACEMENT_MECHANICS", "for_placement"]
