@@ -196,10 +196,9 @@ class SystemView(VGroup):
         frame.camera = self.camera
         # The system returns positions and radii in its own units (log-
         # compressed when it was built with log=True).  Mapping them to
-        # scene units is this layer's job.  The scale is linear with a
-        # zero-based domain, so it is a pure scalar multiply and can be
-        # applied to whole position vectors.
-        frame.pos = {n: self.scale.sep(p) for n, p in frame.pos.items()}
+        # scene units is this layer's job.  Positions are signed, so they
+        # go through pos() rather than sep(), which clips to the domain.
+        frame.pos = {n: self.scale.pos(p) for n, p in frame.pos.items()}
         frame.radius = {b: self.scale.radius(r) for b, r in frame.radius.items()}
         frame.scale = self.scale
         for a in self.artists:

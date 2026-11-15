@@ -224,6 +224,9 @@ class LengthScale:
     def sep(self, a):
         """Map a physical separation to a scene length.
 
+        Separations are non-negative, so values are clipped to the domain.
+        Use :meth:`pos` for position vectors, which are signed.
+
         Parameters
         ----------
         a : array_like
@@ -235,6 +238,30 @@ class LengthScale:
             Scene length(s).
         """
         return self._world(a)
+
+    def pos(self, p):
+        """Map a position vector from system units to scene units.
+
+        Positions are *signed*, so they must not be clipped to the domain
+        the way :meth:`sep` clips lengths — doing so would fold every
+        negative coordinate onto zero and squash the scene into one
+        quadrant.  Instead the transform is applied to the magnitude and
+        the original direction is preserved.
+
+        Parameters
+        ----------
+        p : array_like
+            Position(s), shape ``(..., 3)`` or any shape.
+
+        Returns
+        -------
+        ndarray
+            Scene position(s), same shape as ``p``.
+        """
+        p = np.asarray(p, dtype=float)
+        r = np.linalg.norm(p, axis=-1, keepdims=True)
+        safe = np.where(r > 0.0, r, 1.0)
+        return self._world(r) * p / safe
 
     def radius(self, r):
         """Map a physical radius to a scene length (applies ``body_scale``).

@@ -206,3 +206,27 @@ class TestLengthScale:
         assert s.domain is not None and s.range is not None
         assert s.range == (0.0, 4.0 * 0.9)
         assert s.sep(10.0) <= 4.0
+
+    def test_pos_preserves_all_quadrants(self):
+        # sep() clips to the domain because lengths are non-negative, so it
+        # must not be used on signed position vectors: doing so folds every
+        # negative coordinate onto zero and squashes the scene into one
+        # quadrant.
+        s = LengthScale("linear", domain=(0.0, 30.0), range=(0.0, 3.6))
+        q = np.array([[10.0, 10.0, 0.0], [-10.0, 10.0, 0.0], [-10.0, -10.0, 0.0], [10.0, -10.0, 0.0]])
+        out = s.pos(q)
+        # Each quadrant keeps its sign pattern.
+        assert np.allclose(np.sign(out[:, :2]), np.sign(q[:, :2]))
+        # And the magnitudes are all equal, as they were on input.
+        assert np.allclose(np.linalg.norm(out, axis=-1), np.linalg.norm(out[0]))
+
+    def test_pos_matches_sep_on_magnitude(self):
+        # A position's mapped distance from the origin equals sep() of its
+        # physical distance.
+        s = LengthScale("linear", domain=(0.0, 30.0), range=(0.0, 3.6))
+        p = np.array([-5.0, 3.0, 0.0])
+        assert np.isclose(np.linalg.norm(s.pos(p)), float(s.sep(np.linalg.norm(p))))
+
+    def test_pos_handles_the_origin(self):
+        s = LengthScale("linear", domain=(0.0, 30.0), range=(0.0, 3.6))
+        assert np.allclose(s.pos(np.zeros(3)), 0.0)
