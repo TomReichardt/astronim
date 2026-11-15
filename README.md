@@ -201,6 +201,26 @@ view.fit(margin=0.5)                        # leave a wide border
 This is useful after changing the system, or when a 3D camera changes
 how much of the scene is visible.
 
+### Zooming over time
+
+A system that shrinks or grows dramatically (an inspiralling binary, an
+expanding envelope) will vanish into a dot or overflow the frame if the
+zoom is fixed.  `zoom_to_fit()` recomputes the zoom every frame from the
+system's extent *at that moment*, so the system keeps a constant size on
+screen:
+
+```python
+view = SystemView(system).zoom_to_fit()
+```
+
+The zoom is still a pure post-hoc transform, so the physics is untouched
+— only the magnification changes.  You can also pass your own callable
+of the animation progress `s`:
+
+```python
+view = SystemView(system, zoom=lambda s: 7.2 * (1.0 + 4.0 * s))
+```
+
 ### Why zoom is not on the System
 
 Keeping the zoom on the view means the same physical system can be

@@ -44,9 +44,10 @@ class OrbitGuideArtist(Artist):
         n = int(self.n / np.sqrt(1.0 - e * e))
         for curve, pts in zip(self.curves, mech.orbit_curve(g, float(frame.s), n), strict=False):
             # orbit_curve works in the system's own units; the camera turns
-            # them into screen coordinates.
+            # them into screen coordinates.  The whole curve is drawn at
+            # the current instant, so one zoom applies to all of it.
             if frame.camera is not None:
-                pts = frame.camera.apply(pts)
+                pts = frame.camera.apply(pts, zoom=frame.zoom)
             elif frame.zoom is not None:
                 pts = pts * frame.zoom
             curve.set_points_as_corners(pts)

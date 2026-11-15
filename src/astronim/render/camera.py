@@ -36,9 +36,11 @@ class Camera:
         the ``-z`` axis, the standard top-down view).
     up : array_like, optional
         The up direction of the screen.  Defaults to ``(0, 1, 0)``.
-    zoom : float, optional
+    zoom : float or callable, optional
         Scene units per system unit.  ``1.0`` (default) leaves lengths
-        unchanged; larger values magnify.
+        unchanged; larger values magnify.  Pass a callable of the
+        animation progress ``s`` to zoom over time (e.g. to keep an
+        inspiralling binary the same size on screen).
     pan : array_like, optional
         ``(x, y)`` offset in scene units, applied after zoom.
         Defaults to no offset.
@@ -49,17 +51,36 @@ class Camera:
         The (normalised) viewing direction.
     up : ndarray
         The (normalised) up direction.
-    zoom : float
-        Scene units per system unit.
+    zoom : float or callable
+        Scene units per system unit, or a callable of ``s``.
     pan : ndarray
         ``(x, y)`` offset in scene units.
     """
 
-    def __init__(self, direction=(0.0, 0.0, -1.0), up=(0.0, 1.0, 0.0), zoom: float = 1.0, pan=(0.0, 0.0)):
+    def __init__(self, direction=(0.0, 0.0, -1.0), up=(0.0, 1.0, 0.0), zoom=1.0, pan=(0.0, 0.0)):
         self.direction = _normalize(np.asarray(direction, dtype=float))
         self.up = _normalize(np.asarray(up, dtype=float))
-        self.zoom = float(zoom)
+        self.zoom = zoom
         self.pan = np.asarray(pan, dtype=float).reshape(2)
+
+    def zoom_at(self, s):
+        """The zoom in effect at animation progress ``s``.
+
+        Parameters
+        ----------
+        s : float or array_like
+            Animation progress.  An array gives one zoom per value, which
+            is what a trail needs when the zoom varies over time.
+
+        Returns
+        -------
+        float or ndarray
+            Scene units per system unit.
+        """
+        if not callable(self.zoom):
+            return float(self.zoom)
+        s = np.asarray(s, dtype=float)
+        return float(self.zoom(float(s))) if s.ndim == 0 else np.asarray(self.zoom(s), dtype=float)
 
     def project(self, pos):
         """Project 3D positions onto the screen plane.
@@ -88,18 +109,36 @@ class Camera:
         y = pos @ screen_up
         return np.stack([x, y], axis=-1)
 
-    def apply(self, pos):
+    def apply(self, pos, zoom=None):
         """Project, zoom and pan 3D positions into screen coordinates.
 
         Parameters
         ----------
         pos : array_like
             Shape ``(..., 3)`` positions in system units.
+        zoom : float or array_like, optional
+            Zoom to use instead of ``self.zoom``.  Required when ``zoom``
+            is a callable, since only the caller knows the current
+            progress.  An array of shape ``pos.shape[:-1]`` applies a
+            different zoom per position, which is what a trail needs when
+            the zoom varies over time.
 
         Returns
         -------
         ndarray
             Shape ``(..., 3)`` screen positions, with ``z = 0``.
+
+        Raises
+        ------
+        ValueError
+            If ``zoom`` is a callable and no explicit ``zoom`` is given.
         """
-        xy = self.project(pos) * self.zoom + self.pan
+        if zoom is None:
+            if callable(self.zoom):
+                raise ValueError("this camera's zoom is a callable; pass zoom=... (see zoom_at)")
+            zoom = self.zoom
+        zoom = np.asarray(zoom, dtype=float)
+        if zoom.ndim > 0:
+            zoom = zoom.reshape(zoom.shape + (1,))
+        xy = self.project(pos) * zoom + self.pan
         return np.concatenate([xy, np.zeros(xy.shape[:-1] + (1,))], axis=-1)

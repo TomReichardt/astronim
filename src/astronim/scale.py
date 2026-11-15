@@ -19,7 +19,7 @@ linear zoom, owned by :class:`~astronim.render.camera.Camera`.
 
 import numpy as np
 
-__all__ = ["Scale", "log_scale", "linear_scale", "system_extent"]
+__all__ = ["Scale", "log_scale", "linear_scale", "system_extent", "system_extent_at"]
 
 #: Default manim frame size in scene units (width, height).
 DEFAULT_FRAME = (14.222, 8.0)
@@ -130,7 +130,31 @@ def linear_scale(lo, hi, *, span: float = 14.0, name: str = ""):
     return Scale(fn, name or f"linear_scale({lo:g}..{hi:g})")
 
 
-def system_extent(system, body_scale: float = 1.0):
+def _extent_values(system, t, body_scale):
+    """All the lengths in a system at time(s) ``t``, as one ``(n_t, n_v)`` array.
+
+    Rows are times, columns are the individual lengths (separations and
+    radii).  Log-compressed systems are measured in their compressed
+    units, so the result matches the units their positions use.
+    """
+    from .bodies import Body
+    from .orbit.group import OrbitGroup
+
+    t = np.atleast_1d(np.asarray(t, dtype=float))
+    log_map = getattr(system, "log_map", None)
+    cols = []
+    for g in system.nodes_of(OrbitGroup):
+        sep = np.asarray(g.sep(t), dtype=float)
+        cols.append(np.asarray(log_map(sep), dtype=float) if log_map is not None else sep)
+    for b in system.nodes_of(Body):
+        r = np.asarray(b.props["radius"](t), dtype=float) * body_scale
+        cols.append(np.asarray(log_map(r), dtype=float) if log_map is not None else r)
+    if not cols:
+        return np.ones((t.size, 1))
+    return np.stack([np.broadcast_to(np.asarray(c, dtype=float), t.shape) for c in cols], axis=-1)
+
+
+def system_extent(system, body_scale: float = 1.0, *, t=None):
     """Return the ``(lo, hi)`` length extent of a system, in its own units.
 
     Considers orbit separations and body radii (times ``body_scale``).
@@ -147,26 +171,20 @@ def system_extent(system, body_scale: float = 1.0):
         The system (must expose ``nodes_of`` and ``t_grid``).
     body_scale : float, optional
         Factor applied to body radii before measuring.
+    t : array_like, optional
+        Simulation time(s) to measure at.  Defaults to the system's whole
+        ``t_grid``, i.e. the extent over its entire life.  Pass a single
+        time to measure the extent at that instant, which is what a
+        time-varying zoom needs.
 
     Returns
     -------
     tuple of float
         ``(lo, hi)`` extent, in the system's own length units.
     """
-    from .bodies import Body
-    from .orbit.group import OrbitGroup
-
-    log_map = getattr(system, "log_map", None)
-    vals = []
-    for g in system.nodes_of(OrbitGroup):
-        sep = np.asarray(g.sep(system.t_grid), dtype=float)
-        vals.append(np.asarray(log_map(sep), dtype=float) if log_map is not None else sep)
-    for b in system.nodes_of(Body):
-        r = np.asarray(b.props["radius"](system.t_grid), dtype=float) * body_scale
-        vals.append(np.asarray(log_map(r), dtype=float) if log_map is not None else r)
-    if not vals:
-        return (1.0, 1.0)
-    v = np.concatenate(vals)
+    if t is None:
+        t = system.t_grid
+    v = _extent_values(system, t, body_scale).ravel()
     v = v[np.isfinite(v) & (v > 0)]
     if v.size == 0:
         return (1.0, 1.0)
@@ -175,3 +193,33 @@ def system_extent(system, body_scale: float = 1.0):
         # Degenerate: give a small non-zero span so the transform is valid.
         hi = lo * 1.0001 if lo > 0 else 1.0
     return (lo, hi)
+
+
+def system_extent_at(system, t, body_scale: float = 1.0):
+    """Return the largest length in a system at each time in ``t``.
+
+    The per-instant counterpart of :func:`system_extent`: instead of one
+    ``(lo, hi)`` over the system's whole life, this gives the extent at
+    every time, which is what a time-varying zoom needs.
+
+    Parameters
+    ----------
+    system : System
+        The system to measure.
+    t : array_like
+        Simulation time(s) to measure at.
+    body_scale : float, optional
+        Factor applied to body radii before measuring.
+
+    Returns
+    -------
+    ndarray
+        The largest length at each time, in the system's own units.  Has
+        the same shape as ``t``.
+    """
+    t = np.asarray(t, dtype=float)
+    v = _extent_values(system, t, body_scale)
+    v = np.where(np.isfinite(v) & (v > 0), v, 0.0)
+    hi = v.max(axis=-1)
+    hi = np.where(hi > 0, hi, 1.0)
+    return hi.reshape(t.shape) if t.ndim > 0 else float(hi.reshape(-1)[0])

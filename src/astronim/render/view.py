@@ -23,9 +23,10 @@ Artists can be supplied in three ways:
   auto trails).
 """
 
+import numpy as np
 from manim import ValueTracker, VGroup, linear
 
-from ..scale import DEFAULT_FRAME, system_extent
+from ..scale import DEFAULT_FRAME, system_extent, system_extent_at
 from .camera import Camera
 from .registry import artists_for
 from .trails import trails
@@ -62,6 +63,39 @@ def _fit_zoom(system, frame, margin, body_scale):
     return half / hi if hi > 0 else 1.0
 
 
+def _fit_zoom_at(system, s, frame, margin, body_scale):
+    """Zoom that makes the system's extent *at progress* ``s`` fill ``frame``.
+
+    The time-varying counterpart of :func:`_fit_zoom`: it measures the
+    system at one instant instead of over its whole life, so a system
+    that shrinks or grows keeps a constant size on screen.
+
+    Parameters
+    ----------
+    system : System
+        The system to fit.
+    s : float
+        Animation progress to measure at.
+    frame : tuple of float
+        ``(width, height)`` of the frame in scene units.
+    margin : float
+        Fraction of the frame half-height the largest extent may occupy.
+    body_scale : float
+        Factor applied to body radii before measuring.
+
+    Returns
+    -------
+    float
+        Scene units per system unit.
+    """
+    width, height = frame
+    half = min(width, height) / 2.0 * margin
+    s = np.asarray(s, dtype=float)
+    hi = system_extent_at(system, system.time_map(s), body_scale)
+    zoom = np.where(hi > 0, half / np.where(hi > 0, hi, 1.0), 1.0)
+    return float(zoom) if s.ndim == 0 else zoom
+
+
 class SystemView(VGroup):
     """Mobject that renders a ``System``.
 
@@ -90,11 +124,14 @@ class SystemView(VGroup):
         Camera used to turn 3D positions into screen coordinates.  Its
         ``zoom`` is set from ``zoom`` (or the auto-fit), so pass a camera
         for its orientation, not its zoom.
-    zoom : float or None, optional
+    zoom : float, callable, or None, optional
         Scene units per system unit.  ``None`` (default) auto-fits the
-        system to ``frame``.  Log compression is not a rendering concern
-        — it changes which orbit is drawn — so it lives on the geometry
-        as ``System(..., log=True)``.
+        system to ``frame``.  Pass a callable of the animation progress
+        ``s`` to zoom over time — see :meth:`zoom_to_fit` for the common
+        case of keeping the system the same size as it shrinks or grows.
+        Log compression is not a rendering concern — it changes which
+        orbit is drawn — so it lives on the geometry as
+        ``System(..., log=True)``.
     frame : tuple of float, optional
         ``(width, height)`` of the frame in scene units, used to auto-fit
         ``zoom``.  Defaults to the manim frame.
@@ -136,7 +173,7 @@ class SystemView(VGroup):
         self.camera = camera if camera is not None else Camera()
         self.frame = frame
         self.body_scale = float(body_scale)
-        self.camera.zoom = _fit_zoom(system, frame, margin, self.body_scale) if zoom is None else float(zoom)
+        self.camera.zoom = _fit_zoom(system, frame, margin, self.body_scale) if zoom is None else zoom
         self.artists = _resolve_artists(system, artists, trails)
         for a in self.artists:  # list order is draw order
             self.add(a.mob)
@@ -176,6 +213,39 @@ class SystemView(VGroup):
         self.refresh()
         return self
 
+    def zoom_to_fit(self, *, margin: float = 0.9, body_scale: float | None = None):
+        """Make the zoom track the system's size as it evolves.
+
+        Instead of one fixed zoom fitted to the system's whole life, the
+        zoom is recomputed at every frame from the system's extent *at
+        that moment*.  A system that shrinks (an inspiralling binary) or
+        grows (an expanding envelope) then keeps a constant size on
+        screen, instead of vanishing into a dot or overflowing the frame.
+
+        The zoom stays a pure post-hoc transform, so the physics is
+        untouched and the motion is still exactly what the ``System``
+        says — only the magnification changes.
+
+        Parameters
+        ----------
+        margin : float, optional
+            Fraction of the frame half-height the largest extent may occupy.
+        body_scale : float, optional
+            Factor applied to body radii before the zoom.  Defaults to
+            the view's current ``body_scale``.
+
+        Returns
+        -------
+        SystemView
+            ``self``, for chaining.
+        """
+        if body_scale is not None:
+            self.body_scale = float(body_scale)
+        frame, scale = self.frame, self.body_scale
+        self.camera.zoom = lambda s: _fit_zoom_at(self.system, s, frame, margin, scale)
+        self.refresh()
+        return self
+
     def refresh(self):
         frame = self.system.evaluate(self.progress.get_value())
         frame.camera = self.camera
@@ -184,9 +254,14 @@ class SystemView(VGroup):
         # screen coordinates is this layer's job, and the camera does all
         # of it: orientation, then zoom, then pan.  Radii are lengths, so
         # they take the zoom (and the body exaggeration) but not the pan.
-        frame.pos = {n: self.camera.apply(p) for n, p in frame.pos.items()}
-        frame.radius = {b: r * self.body_scale * self.camera.zoom for b, r in frame.radius.items()}
-        frame.zoom = self.camera.zoom
+        #
+        # The zoom is resolved once per frame so a time-varying zoom is
+        # consistent across positions and radii.
+        s = float(np.asarray(frame.s).reshape(-1)[0])
+        zoom = self.camera.zoom_at(s)
+        frame.pos = {n: self.camera.apply(p, zoom=zoom) for n, p in frame.pos.items()}
+        frame.radius = {b: r * self.body_scale * zoom for b, r in frame.radius.items()}
+        frame.zoom = zoom
         for a in self.artists:
             a.update(frame)
         return self

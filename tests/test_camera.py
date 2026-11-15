@@ -3,10 +3,10 @@
 import numpy as np
 import pytest
 
-from astronim import Body, OrbitGroup, System, TimeMap
+from astronim import Body, OrbitGroup, Quantity, System, TimeMap
 from astronim.orbit.group import OrbitPlacement
 from astronim.render import Camera, SystemView
-from astronim.scale import linear_scale, log_scale, system_extent
+from astronim.scale import linear_scale, log_scale, system_extent, system_extent_at
 
 
 def _binary(*, log=False):
@@ -227,3 +227,92 @@ class TestScale:
         _, hi = system_extent(sys)
         assert hi < 10.0
         assert np.isclose(hi, float(sys.log_map(10.0)), rtol=1e-3)
+
+    def test_system_extent_at_gives_one_value_per_time(self):
+        sys = _binary()
+        t = np.array([0.0, 50.0, 100.0])
+        hi = system_extent_at(sys, t)
+        assert hi.shape == t.shape
+        # A circular orbit has a constant separation, so the extent is flat.
+        assert np.allclose(hi, 10.0)
+
+    def test_system_extent_at_accepts_a_scalar(self):
+        sys = _binary()
+        assert np.isclose(system_extent_at(sys, 0.0), 10.0)
+
+
+def _shrinking(*, log=False):
+    """A binary whose separation shrinks 10x over the animation."""
+    a = Body("a", mass=2.0, radius=0.01)
+    b = Body("b", mass=1.0, radius=0.01)
+    sep = Quantity.interp([0.0, 1.0], [10.0, 1.0], kind="linear", name="sep")
+    g = OrbitGroup(a, b, sep=sep, name="bin")
+    return System(g, TimeMap.linear(0.0, 100.0), log=log)
+
+
+class TestTimeVaryingZoom:
+    def test_zoom_at_resolves_a_callable(self):
+        cam = Camera(zoom=lambda s: 1.0 + s)
+        assert np.isclose(cam.zoom_at(0.0), 1.0)
+        assert np.isclose(cam.zoom_at(0.5), 1.5)
+
+    def test_zoom_at_is_vectorised(self):
+        cam = Camera(zoom=lambda s: 1.0 + s)
+        out = cam.zoom_at(np.array([0.0, 0.5, 1.0]))
+        assert np.allclose(out, [1.0, 1.5, 2.0])
+
+    def test_zoom_at_passes_a_float_through(self):
+        cam = Camera(zoom=2.5)
+        assert np.isclose(cam.zoom_at(0.7), 2.5)
+
+    def test_apply_requires_an_explicit_zoom_for_a_callable(self):
+        # Only the caller knows the current progress, so apply() cannot
+        # guess; it must be told.
+        cam = Camera(zoom=lambda s: 1.0 + s)
+        with pytest.raises(ValueError, match="zoom is a callable"):
+            cam.apply(np.zeros((2, 3)))
+
+    def test_apply_takes_a_per_position_zoom(self):
+        # A trail spans a range of progress, so each sample needs its own
+        # zoom when the zoom varies over time.
+        cam = Camera()
+        pos = np.array([[1.0, 0.0, 0.0], [1.0, 0.0, 0.0]])
+        out = cam.apply(pos, zoom=np.array([1.0, 3.0]))
+        assert np.allclose(out[:, 0], [1.0, 3.0])
+
+    def test_zoom_to_fit_keeps_a_shrinking_system_the_same_size(self):
+        # The whole point: a system that shrinks 10x should not shrink on
+        # screen, so the drawn separation stays constant.
+        sys = _shrinking()
+        view = SystemView(sys).zoom_to_fit()
+        a, b = sys.find("a"), sys.find("b")
+        seps = []
+        for s in [0.0, 0.25, 0.5, 0.75, 1.0]:
+            view.progress.set_value(s)
+            view.refresh()
+            f = sys.evaluate(s)
+            z = view.camera.zoom_at(s)
+            seps.append(np.linalg.norm(view.camera.apply(f.pos[a], zoom=z) - view.camera.apply(f.pos[b], zoom=z)))
+        assert np.allclose(seps, seps[0])
+
+    def test_fixed_zoom_lets_a_shrinking_system_shrink(self):
+        # The contrast: without zoom_to_fit the drawn separation collapses.
+        sys = _shrinking()
+        view = SystemView(sys)
+        a, b = sys.find("a"), sys.find("b")
+        f0, f1 = sys.evaluate(0.0), sys.evaluate(1.0)
+        z = view.camera.zoom
+        sep0 = np.linalg.norm(view.camera.apply(f0.pos[a], zoom=z) - view.camera.apply(f0.pos[b], zoom=z))
+        sep1 = np.linalg.norm(view.camera.apply(f1.pos[a], zoom=z) - view.camera.apply(f1.pos[b], zoom=z))
+        assert sep1 < sep0 / 5.0
+
+    def test_zoom_to_fit_leaves_the_physics_alone(self):
+        # The zoom is post-hoc, so the system's own positions are untouched.
+        sys = _shrinking()
+        before = sys.evaluate(0.5).pos[sys.find("a")].copy()
+        SystemView(sys).zoom_to_fit()
+        assert np.allclose(sys.evaluate(0.5).pos[sys.find("a")], before)
+
+    def test_zoom_to_fit_returns_the_view(self):
+        view = SystemView(_binary())
+        assert view.zoom_to_fit() is view

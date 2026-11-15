@@ -73,9 +73,9 @@ class Frame:
         (set by the render layer; ``None`` means the default top-down
         view).
     zoom : float or None
-        Scene units per system unit, as applied by the render layer.
-        Artists that need to convert a length (e.g. a ring's radii) use
-        this.
+        Scene units per system unit, as applied by the render layer for
+        this frame.  Artists that need to convert a length (e.g. a ring's
+        radii) use this.
     """
 
     system: "System"
