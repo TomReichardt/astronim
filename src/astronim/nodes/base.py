@@ -92,6 +92,26 @@ class Node:
         """
         return
 
+    def describe(self, t) -> str:
+        """Extra detail to show for this node in :func:`tree_str`.
+
+        The generic tree outline only knows about names and masses.  A
+        phenomenon can override this to add its own numbers (an orbit
+        shows its semi-major axis and eccentricity, a mass-transfer
+        stream could show its rate, ...).
+
+        Parameters
+        ----------
+        t : float
+            Simulation time to describe.
+
+        Returns
+        -------
+        str
+            A short suffix (may be empty).
+        """
+        return ""
+
     def __repr__(self):
         return f"{type(self).__name__}({self.name!r})"
 

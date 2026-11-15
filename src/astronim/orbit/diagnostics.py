@@ -12,7 +12,7 @@ from ..nodes import Switch
 from .group import OrbitGroup, OrbitPlacement
 from .kepler import TWO_PI
 
-__all__ = ["check_layout", "check_motion", "tree_str"]
+__all__ = ["check_layout", "check_motion"]
 
 
 def _extent(system, node, s, t, act):
@@ -146,34 +146,3 @@ def check_motion(system, run_time: float, fps: int = 30, max_rad_per_frame: floa
             flag = "" if r["ok"] else "   <-- too fast, will strobe"
             print(f"{r['group']:<28} {r['orbits']:9.1f} orbits   max {r['max_rad_per_frame']:.2f} rad/frame{flag}")
     return rows
-
-
-def tree_str(system, s: float = 0.0) -> str:
-    """Indented outline of the hierarchy with masses at progress ``s``.
-
-    Parameters
-    ----------
-    system : System
-        The system.
-    s : float, optional
-        Animation progress at which to evaluate masses.
-
-    Returns
-    -------
-    str
-        The indented tree outline.
-    """
-    t = float(system.time_map(s))
-    lines = []
-
-    def rec(node, depth):
-        m = float(node.mass_at(t))
-        extra = ""
-        if isinstance(node, OrbitGroup):
-            extra = f"  a={float(node.sep(t)):.4g} e={float(node.ecc(t)):.2f}"
-        lines.append("  " * depth + f"{type(node).__name__} {node.name}  M={m:.4g}{extra}")
-        for c in node.children():
-            rec(c, depth + 1)
-
-    rec(system.root, 0)
-    return "\n".join(lines)

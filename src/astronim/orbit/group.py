@@ -135,6 +135,10 @@ class OrbitGroup(Group):
             name=name or f"({a.name}+{b.name})",
         )
 
+    def describe(self, t) -> str:
+        """Show the semi-major axis and eccentricity in :func:`tree_str`."""
+        return f"  a={float(self.sep(t)):.4g} e={float(self.ecc(t)):.2f}"
+
     @classmethod
     def from_peri_apo(cls, a: "Node", b: "Node", peri, apo, **kwargs):
         """Build a group from periapsis and apoapsis distances.

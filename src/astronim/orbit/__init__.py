@@ -26,8 +26,9 @@ into — ``System``, ``Mechanics``, ``TimeMap`` — lives in
 """
 
 from ..nodes import Group, Node, Placement, Switch
+from ..systems.diagnostics import tree_str
 from ..systems.timemap import TimeMap
-from .diagnostics import check_layout, check_motion, tree_str
+from .diagnostics import check_layout, check_motion
 from .group import ConcentricGroup, ConcentricPlacement, OrbitGroup, OrbitPlacement
 from .kepler import solve_kepler, true_anomaly
 from .mechanics import G_AU_MSUN_YR, OrbitMechanics

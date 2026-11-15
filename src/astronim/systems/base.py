@@ -386,7 +386,7 @@ class System:
         str
             The indented tree outline.
         """
-        from ..orbit.diagnostics import tree_str
+        from .diagnostics import tree_str
 
         return tree_str(self, s=s)
 
