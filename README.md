@@ -113,21 +113,114 @@ Then run it:
 uv run python my_script.py --disable_caching
 ```
 
-## Fitting the system to the frame
+## Scaling: physical units to the screen
 
-By default a `System` auto-scales itself so the whole system fits the
-frame.  You can make this explicit and re-fit at any time with
-`System.fit()`:
+A `System` is **purely physical**.  `System.evaluate()` returns
+positions and radii in your own units (AU, solar radii, ...).  Mapping
+them onto the screen is a *rendering* concern, owned by `SystemView`.
+
+### One length scale for everything
+
+All lengths in a system (orbit separations and body radii) are assumed
+to be in the **same physical units**.  Scaling to the screen is then a
+single conversion, described by one `LengthScale`:
 
 ```python
-system.fit(frame=(14.222, 8.0), margin=0.9)   # fit to the manim frame
+from astronim import LengthScale
+
+scale = LengthScale("linear")           # or "log"
+scale.fit(system, frame=(14.222, 8.0))  # fill in domain/range
+scale.sep(1.0)      # physical separation -> scene length
+scale.radius(0.01)  # physical radius      -> scene length
 ```
 
+Because separations and radii share that one scale, drawn sizes are
+physically comparable — a body whose physical radius exceeds an orbit's
+separation visibly reaches past it (e.g. a star engulfing a planet).
+
+`LengthScale` has three knobs, and each can be left automatic:
+
+| knob | meaning | automatic default |
+| --- | --- | --- |
+| `domain` | length `(lo, hi)` to map | the system's own extent |
+| `range` | scene `(lo, hi)` to map onto | `(0, half_height * margin)` |
+| `body_scale` | radius exaggeration factor | `1.0` (faithful) |
+
+### Choosing the scale on a view
+
+`SystemView` takes a single `scale` argument, which is either automatic
+or explicit:
+
+```python
+# Automatic (the default): linear, fitted to the system and frame.
+view = SystemView(system)
+
+# Automatic, with bodies drawn 3x their true size.
+view = SystemView(system, body_scale=3.0)
+
+# Fully explicit: no auto-fit, this scale is used as-is.
+scale = LengthScale("linear", domain=(0.0, 40.0), range=(0.0, 4.0))
+view = SystemView(system, scale=scale)
+```
+
+The view's scale is always **linear**.  Log compression is not a
+rendering concern — it changes which orbit is drawn — so it lives on the
+geometry instead (see below).
+
+`body_scale` multiplies a body's physical radius *before* the shared
+conversion, so it changes how large bodies look relative to the orbits
+without touching the orbits themselves.  `body_scale=1.0` (the default)
+is physically faithful.  Individual artists can still tweak their own
+size with `radius_scale` (e.g. `SphereArtist(planet, radius_scale=1.5)`).
+
+### Log-compressed orbits
+
+When a system spans orders of magnitude, a linear map squeezes the inner
+orbits into the star.  Passing `log=True` to `System` compresses the
+semi-major axis logarithmically:
+
+```python
+system = System(root, time_map, log=True)
+view = SystemView(system)          # the view stays linear
+```
+
+The compression is applied to the semi-major axis *before* the Kepler
+solve, so the result is a genuine ellipse — just a different one.  That
+is why it belongs to the geometry rather than the renderer: applying a
+log warp to finished positions would turn a circular orbit into a
+wobbling, non-closed curve.  The map is exposed as `system.log_map`, and
+the view uses it for body radii too, so drawn sizes stay comparable (a
+body that engulfs an orbit visibly does so).
+
+### Re-fitting to a different frame
+
 `frame` is the `(width, height)` of the view in scene units and
-`margin` is the fraction of the frame half-height the largest orbit may
-occupy.  This is the same logic `System.__init__` uses when no
-`sep_map` / `radius_map` are supplied, exposed so you can re-fit after
-changing the system or to a different frame.
+`margin` is the fraction of the frame half-height the largest extent may
+occupy.  Re-fit at any time with `SystemView.fit()`:
+
+```python
+view.fit(frame=(14.222, 8.0), margin=0.9)   # fit to the manim frame
+view.fit(margin=0.5)                        # leave a wide border
+```
+
+This is useful after changing the system, or when a 3D camera changes
+how much of the scene is visible.
+
+### Why scaling is not on the System
+
+Keeping the scale on the view means the same physical system can be
+drawn at different scales, in different frames, or from different
+cameras without touching the physics.  It also means `System` has no
+dependency on manim's frame size, so it can be inspected and tested
+purely in physical units.
+
+The one exception is `log`, which genuinely is geometry: it changes the
+semi-major axis the Kepler solve sees, so it cannot be applied after the
+fact.  It is therefore a `System` constructor argument, set once, rather
+than a per-frame rendering choice.
+
+> **Note:** when proper coordinate systems land, the view's linear
+> scale will likely become part of the coordinate transform.
 
 ## Viewing angle (camera)
 
@@ -157,20 +250,19 @@ astronim/
 │   │   ├── timemap.py       #   TimeMap (screen time -> sim time)
 │   │   ├── speed.py         #   FixedOrbits, FixedPeriod, RawScale
 │   │   ├── kepler.py        #   solve_kepler, true_anomaly
-│   │   ├── scaling.py       #   auto_scale (default sep/radius maps)
 │   │   └── diagnostics.py   #   check_layout, check_motion, tree_str
 │   ├── systems/             # System + pluggable mechanics
 │   │   ├── base.py          #   System, Frame (shared foundation)
 │   │   ├── mechanics.py     #   Mechanics base + PLACEMENT_MECHANICS registry
 │   │   └── orbit.py         #   OrbitMechanics (Kepler evaluation)
 │   ├── table.py             # Table (CSV/dict -> Quantity timelines)
-│   ├── scale.py             # Scale, log_scale, linear_scale
+│   ├── scale.py             # LengthScale, Scale, log_scale, linear_scale
 │   ├── render/              # manim rendering layer
 │   │   ├── base.py          #   Artist base, to_manim_color, sample_path
 │   │   ├── registry.py      #   ARTIST_REGISTRY (node class -> artists)
 │   │   ├── defaults.py      #   register_defaults (built-in registrations)
 │   │   ├── trails.py        #   trails() builder
-│   │   ├── view.py          #   SystemView, play_progress
+│   │   ├── view.py          #   SystemView (owns the LengthScale), play_progress
 │   │   └── artists/         #   Sphere, Trail, OrbitGuide, Barycentre,
 │   │                         #   Ring, Label, Clock artists
 │   └── utils/               # Utility functions
@@ -285,6 +377,9 @@ set of type-specific attributes.
 | `triple_star.py` | Hierarchical triple (inner binary + eccentric outer star) |
 | `evolving_planets.py` | Evolving star with a planetary system |
 | `inspiralling_binary.py` | Binary spiralling together as the orbit decays |
+| `ring_planet.py` | Planet with concentric rings (`ConcentricGroup`) |
+| `custom_artists.py` | Choosing which artists a view draws |
+| `scaling.py` | Every scaling option, side by side |
 
 ## Development
 

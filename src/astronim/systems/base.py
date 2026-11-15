@@ -1,4 +1,4 @@
-"""Base system: a tree of bodies plus time, scaling and evaluation.
+"""Base system: a tree of bodies plus time and evaluation.
 
 A :class:`System` is the common foundation for any animated
 astrophysical scene.  It owns:
@@ -7,12 +7,23 @@ astrophysical scene.  It owns:
     (bodies, groups, switches),
   * the :class:`~astronim.orbit.timemap.TimeMap` that maps animation
     progress to simulation time,
-  * the physical -> scene scaling maps (``sep_map`` / ``radius_map``),
   * the :class:`Frame` evaluation contract.
 
+A ``System`` is purely physical: :meth:`System.evaluate` returns
+positions and radii in the system's own units.  Mapping those to scene
+units is a *rendering* concern, owned by
+:class:`~astronim.render.view.SystemView`.
+
+The one exception is ``log``: compressing the semi-major axis
+logarithmically changes *which orbit is drawn*, so it has to be applied
+before the Kepler solve and therefore belongs to the geometry, not the
+renderer.  Set it once with ``System(..., log=True)``; the resulting
+:attr:`System.log_map` is then available to the render layer for
+mapping body radii consistently.
+
 Concrete mechanics (e.g. :class:`~astronim.systems.orbit.OrbitMechanics`)
-provide the physics; this keeps the tree, time and scaling logic in one
-place so that non-Kepler systems (an asteroid belt, a planetary ring, a
+provide the physics; this keeps the tree and time logic in one place so
+that non-Kepler systems (an asteroid belt, a planetary ring, a
 mass-transfer stream, ...) can reuse it without reimplementing the
 common machinery.
 """
@@ -23,8 +34,8 @@ import numpy as np
 
 from ..bodies import Body
 from ..nodes import Group, Node, Switch
-from ..orbit.scaling import auto_scale, fit_to_frame
 from ..orbit.timemap import TimeMap
+from ..scale import DEFAULT_FRAME, log_scale, system_extent
 from .mechanics import for_placement
 
 __all__ = ["System", "Frame"]
@@ -46,18 +57,24 @@ class Frame:
     t : ndarray
         Simulation time(s) corresponding to ``s``.
     pos : dict
-        Node -> ``(..., 3)`` scene position (bodies, groups' barycentres,
-        switches).
+        Node -> ``(..., 3)`` position (bodies, groups' barycentres,
+        switches).  In physical units, except that the semi-major axis is
+        log-compressed when the system was built with ``log=True``.
     active : dict
         Node -> ``(...)`` bool; False for nodes in an inactive Switch stage.
     radius : dict
-        Body -> ``(...)`` scene radius (after ``radius_map``).
+        Body -> ``(...)`` radius, always in physical units (mapping radii
+        to scene units is the render layer's job).
     props : dict
         Body -> ``{name: value}``; ``'color'`` is ``(..., 3)`` RGB, the
         rest scalar.
     camera : object or None
         Optional camera used to project 3D positions to 2D (set by the
         render layer; ``None`` means the default top-down view).
+    scale : object or None
+        The length map the render layer used for this frame, if any.
+        Artists that need to convert a physical length (e.g. a ring's
+        radii) use this.
     """
 
     system: "System"
@@ -68,13 +85,19 @@ class Frame:
     radius: dict
     props: dict
     camera: object = None
+    scale: object = None
 
 
 # ----------------------------------------------------------------------------
 # System
 # ----------------------------------------------------------------------------
 class System:
-    """A tree of bodies plus the maps that turn it into an animation.
+    """A tree of bodies plus the time mapping that drives it.
+
+    A ``System`` is purely physical: :meth:`evaluate` returns positions
+    and radii in the system's own units.  Mapping them to scene units is
+    the render layer's job (see
+    :class:`~astronim.render.view.SystemView`).
 
     Parameters
     ----------
@@ -95,12 +118,17 @@ class System:
         the tree (via the :data:`~astronim.systems.mechanics.PLACEMENT_MECHANICS`
         registry).  If supplied, these are used and merged with any
         auto-detected ones for placement types not already covered.
-    sep_map : callable, optional
-        Physical separation -> scene units (e.g. ``lambda a: np.log10(1+a)``).
-    radius_map : callable, optional
-        Physical radius -> scene units.
     n_samples : int, optional
         Number of samples on the internal progress grid.
+    log : bool, optional
+        If True, compress the semi-major axis logarithmically before the
+        Kepler solve, so orbits spanning orders of magnitude all get
+        visible room.  This changes *which orbit is drawn* (a log-scaled
+        ellipse is still an ellipse, just a different one), which is why
+        it lives on the geometry rather than the renderer.  Defaults to
+        False (physically faithful).  The resulting map is exposed as
+        :attr:`log_map` so the render layer can map body radii the same
+        way and keep drawn sizes comparable.
 
     Attributes
     ----------
@@ -108,6 +136,11 @@ class System:
         All nodes in the tree (depth-first).
     mechanics : dict
         Placement type -> Mechanics (after auto-detection and merge).
+    log : bool
+        Whether the semi-major axis is log-compressed.
+    log_map : Scale or None
+        The physical -> compressed length map used for the semi-major
+        axis, or ``None`` when ``log`` is False.
     """
 
     def __init__(
@@ -117,14 +150,13 @@ class System:
         *,
         speed=None,
         mechanics=None,
-        sep_map=None,
-        radius_map=None,
         n_samples: int = 20001,
+        log: bool = False,
     ):
         self.root, self.time_map = root, time_map
         self.speed = speed
-        self.sep_map = sep_map
-        self.radius_map = radius_map
+        self.log = bool(log)
+        self.log_map = None
 
         self.nodes = list(root.walk())
         names = [n.name for n in self.nodes]
@@ -141,11 +173,6 @@ class System:
 
         self.s_grid = np.linspace(0.0, 1.0, n_samples)
         self.t_grid = self.time_map(self.s_grid)
-
-        # If no maps were given, auto-scale from the system's own physical
-        # extent so the whole system fits the frame and bodies stay visible
-        # but small relative to their orbits.
-        self.sep_map, self.radius_map = auto_scale(self, self.sep_map, self.radius_map)
 
         # Attach mechanics: auto-detect any placement types in the tree
         # that have a registered default, then merge with any supplied.
@@ -166,6 +193,14 @@ class System:
                     m.speed = self.speed
         for m in self.mechanics.values():
             m.attach(self)
+
+        # Log compression is geometry, not rendering: it changes the
+        # semi-major axis the Kepler solve sees.  Build the map once, from
+        # the system's own extent, so it is fixed for the system's life.
+        if self.log:
+            lo, hi = system_extent(self)
+            half = min(DEFAULT_FRAME) / 2.0
+            self.log_map = log_scale(lo, hi, span=half, center=False)
 
     # -- lookup -----------------------------------------------------------
     def nodes_of(self, cls):
@@ -251,31 +286,6 @@ class System:
         """
         return self.time_map.inverse(t)
 
-    def fit(self, frame=(14.222, 8.0), *, margin: float = 0.9):
-        """Recompute ``sep_map`` / ``radius_map`` so the whole system fits ``frame``.
-
-        This is the explicit version of the auto-scaling done in
-        ``__init__``: it rebuilds the maps from the system's own
-        physical extent so the largest orbit fits within the given frame
-        (in scene units) with ``margin`` to spare.  Call it after
-        changing the system, or to fit a different frame (e.g. a 3D
-        camera's view).
-
-        Parameters
-        ----------
-        frame : tuple of float, optional
-            ``(width, height)`` of the frame in scene units.
-        margin : float, optional
-            Fraction of the frame half-height the largest orbit may occupy.
-
-        Returns
-        -------
-        System
-            ``self``, for chaining.
-        """
-        self.sep_map, self.radius_map = fit_to_frame(self, frame=frame, margin=margin)
-        return self
-
     def mechanics_for(self, placement_type):
         """Return the mechanics serving a placement type.
 
@@ -294,19 +304,22 @@ class System:
 
     # -- evaluation -------------------------------------------------------
     def _place(self, node, c, active, s, t, pos, act):
-        """Fill scene positions for ``node`` and its subtree.
+        """Fill positions for ``node`` and its subtree.
 
-        ``c`` is the scene position of ``node``'s barycentre; ``pos`` and
+        ``c`` is the position of ``node``'s barycentre; ``pos`` and
         ``act`` are the output dicts being filled.  Internal nodes
         delegate to their placement strategy via ``place_children``;
         ``Switch`` nodes place each stage with its own active mask.
+
+        Positions are in physical units, except that the semi-major axis
+        is log-compressed when the system was built with ``log=True``.
 
         Parameters
         ----------
         node : Node
             The node to place.
         c : ndarray
-            Scene position of ``node``'s barycentre.
+            Position of ``node``'s barycentre.
         active : ndarray
             Active mask for ``node``.
         s, t : ndarray
@@ -321,8 +334,13 @@ class System:
         else:
             node.place_children(self, c, active, s, t, pos, act)
 
-    def evaluate(self, s, with_props: bool = True) -> Frame:
+    def evaluate(self, s, *, with_props: bool = True) -> Frame:
         """Evaluate the system at progress ``s``.
+
+        Positions are in physical units, except that the semi-major axis
+        is log-compressed when the system was built with ``log=True``.
+        Radii are always physical; mapping them to scene units is the
+        render layer's job.
 
         Parameters
         ----------
@@ -345,8 +363,9 @@ class System:
         self._place(self.root, np.zeros(s.shape + (3,)), np.ones(s.shape, dtype=bool), s, t, pos, act)
         if not with_props:
             return Frame(self, s, t, pos, act, {}, {})
-        radius = {b: np.asarray(self.radius_map(b.props["radius"](t)), dtype=float) for b in self.nodes_of(Body)}
-        props = {b: {k: v(t) for k, v in b.props.items()} for b in self.nodes_of(Body)}
+        bodies = self.nodes_of(Body)
+        radius = {b: np.asarray(b.props["radius"](t), dtype=float) for b in bodies}
+        props = {b: {k: v(t) for k, v in b.props.items()} for b in bodies}
         return Frame(self, s, t, pos, act, radius, props)
 
     # -- diagnostics (delegated to orbit.diagnostics) ---------------------
@@ -376,7 +395,7 @@ class System:
         n : int, optional
             Number of progress samples to check.
         tol : float, optional
-            Minimum allowed clearance in scene units.
+            Minimum allowed clearance in physical units.
         verbose : bool, optional
             If True, print the issues.
 
@@ -387,8 +406,9 @@ class System:
 
         Notes
         -----
-        Fix by adjusting ``sep_map`` / ``radius_map`` (e.g. compress radii
-        more than separations).
+        This checks the *physical* layout.  Whether the result looks
+        right on screen also depends on the length scale chosen by the
+        view (see :class:`~astronim.render.view.SystemView`).
         """
         from ..orbit.diagnostics import check_layout
 

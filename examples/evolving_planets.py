@@ -8,8 +8,9 @@ enough to envelope (engulf) the innermost planet.  This demonstrates:
   * ``Quantity`` timelines for the star's evolving mass, radius and
     colour,
   * nested ``Group``s with five planets on circular orbits,
-  * custom ``sep_map`` / ``radius_map`` to keep the outer orbits in
-    frame and let the star grow to reach the innermost planet,
+  * a shared length scale (all lengths in AU) so the star's drawn size
+    is physically comparable to the orbits and it visibly engulfs the
+    inner planet, with ``body_scale`` to keep the planets visible,
   * ``TimeMap.adaptive`` to spend screen time where the star changes
     fastest.
 
@@ -27,7 +28,6 @@ from astronim import (
     Quantity,
     System,
     TimeMap,
-    log_scale,
 )
 from astronim.render import (
     ClockArtist,
@@ -37,6 +37,9 @@ from astronim.render import (
 
 RUN_TIME = 40.0
 T_END = 1.2e9  # yr
+
+# 1 AU in solar radii (radii are given in Rsun below).
+RSUN_PER_AU = 215.0
 
 # Planet separations (AU) and radii (Rsun).  The innermost planet sits at
 # ~1 AU (~215 Rsun); the star grows past that to envelope it.
@@ -51,14 +54,18 @@ def build_system() -> System:
     # and cooling as it leaves the main sequence.
     t = np.array([0, 0.5e9, 0.9e9, 1.0e9, 1.1e9, 1.2e9])
     mass = Quantity.interp(t, [1.0, 1.0, 0.99, 0.95, 0.9, 0.85], kind="pchip", name="mass")
-    radius = Quantity.interp(t, [1.0, 1.2, 3.0, 8.0, 40.0, 250.0], kind="logpchip", name="radius")
+    # Radius in AU (converted from Rsun) so it shares units with the
+    # separations (all lengths must be in the same units).
+    radius = Quantity.interp(
+        t, np.array([1.0, 1.2, 3.0, 8.0, 40.0, 250.0]) / RSUN_PER_AU, kind="logpchip", name="radius"
+    )
     teff = Quantity.interp(t, [5778, 5700, 5000, 4000, 3500, 3000], kind="pchip", name="teff")
 
     star = Body("star", mass, radius=radius, color=ColorQuantity.blackbody(teff))
 
     # Five planets of different sizes and colours, on circular orbits.
     planets = [
-        Body(f"planet{i+1}", (i + 1) * 1e-3, radius=r, color=c)
+        Body(f"planet{i+1}", (i + 1) * 1e-3, radius=r / RSUN_PER_AU, color=c)
         for i, (r, c) in enumerate(zip(PLANET_RADII, PLANET_COLORS, strict=False))
     ]
 
@@ -67,20 +74,10 @@ def build_system() -> System:
     for i, (planet, sep) in enumerate(zip(planets, PLANET_SEPS, strict=False)):
         node = OrbitGroup(node, planet, sep=sep, name=f"orbit{i+1}")
 
-    # Custom maps: keep the outer orbits comfortably in frame, and let the
-    # star's radius grow to reach (and envelope) the innermost planet.
-    sep_map = log_scale(1.0, 16.0, span=5.0, center=False, offset=0.5)
-    radius_map = log_scale(1.0, 250.0, span=0.55, center=False, offset=0.02)
-
     # Screen time goes where the star's radius changes fastest.
     time_map = TimeMap.adaptive(0, T_END, [radius], floor=0.3)
 
-    return System(
-        node, time_map,
-        speed=FixedOrbits("orbit1", 8, gamma=0.5),
-        sep_map=sep_map,
-        radius_map=radius_map,
-    )
+    return System(node, time_map, speed=FixedOrbits("orbit1", 8, gamma=0.5))
 
 
 class EvolvingPlanets(Scene):
@@ -90,7 +87,11 @@ class EvolvingPlanets(Scene):
         self.camera.background_color = "#0b0d12"
         system = build_system()
 
-        view = SystemView(system)
+        # All lengths are in AU, so the default linear length scale draws
+        # the star's size physically comparable to the orbits: as it grows
+        # past ~1 AU it visibly engulfs the inner planet.  ``body_scale``
+        # exaggerates the bodies a little so the planets stay visible.
+        view = SystemView(system, body_scale=3.0)
         view.add_artist(ClockArtist(lambda t: f"t = {t / 1e9:.2f} Gyr"))
 
         self.add(view)

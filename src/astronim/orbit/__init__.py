@@ -1,4 +1,4 @@
-"""Orbital model: tree nodes, time mapping, speed policy and scaling.
+"""Orbital model: tree nodes, time mapping and speed policy.
 
 This subpackage provides the composable building blocks for a
 hierarchical orbital system:
@@ -15,8 +15,9 @@ hierarchical orbital system:
 * :class:`~astronim.orbit.speed.FixedOrbits` /
   :class:`~astronim.orbit.speed.FixedPeriod` /
   :class:`~astronim.orbit.speed.RawScale` — speed policies.
-* :class:`~astronim.orbit.scaling.auto_scale` — physical to scene
-  scaling.
+* :class:`~astronim.scale.LengthScale` — the single physical-to-scene
+  length scale, owned by the render layer
+  (:class:`~astronim.render.view.SystemView`).
 
 The concrete systems that compose these building blocks (e.g.
 :class:`~astronim.systems.orbit.OrbitMechanics`) live in
@@ -27,7 +28,6 @@ from ..nodes import Group, Node, Placement, Switch
 from .diagnostics import check_layout, check_motion, tree_str
 from .group import ConcentricGroup, ConcentricPlacement, OrbitGroup, OrbitPlacement
 from .kepler import solve_kepler, true_anomaly
-from .scaling import auto_scale, fit_to_frame
 from .speed import FixedOrbits, FixedPeriod, RawScale
 from .timemap import TimeMap
 
@@ -46,8 +46,6 @@ __all__ = [
     "RawScale",
     "solve_kepler",
     "true_anomaly",
-    "auto_scale",
-    "fit_to_frame",
     "check_layout",
     "check_motion",
     "tree_str",

@@ -81,7 +81,8 @@ class Node:
         system : System
             The system being evaluated.
         c : ndarray
-            Scene position of this node's barycentre.
+            Position of this node's barycentre (in whatever units the
+            system's active scale produces).
         active : ndarray
             Active mask for this node.
         s, t : ndarray
@@ -148,7 +149,8 @@ class Placement:
         system : System
             The system being evaluated.
         c : ndarray
-            Scene position of the group's barycentre.
+            Position of the group's barycentre (in whatever units the
+            system's active scale produces).
         active : ndarray
             Active mask for the group.
         s, t : ndarray
@@ -218,7 +220,8 @@ class Group(Node):
         system : System
             The system being evaluated.
         c : ndarray
-            Scene position of this group's barycentre.
+            Position of this group's barycentre (in whatever units the
+            system's active scale produces).
         active : ndarray
             Active mask for this group.
         s, t : ndarray

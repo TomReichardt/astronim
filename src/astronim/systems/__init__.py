@@ -4,7 +4,8 @@ This subpackage holds the system class and the pluggable mechanics that
 turn a tree of bodies into an animation:
 
 * :class:`~astronim.systems.base.System` — the shared base class
-  (tree, time mapping, scaling, evaluation contract).
+  (tree, time mapping, evaluation contract).  Purely physical: it
+  returns positions and radii in the system's own units.
 * :class:`~astronim.systems.base.Frame` — the evaluated state of a
   system at one progress value.
 * :class:`~astronim.systems.mechanics.Mechanics` — pluggable physics
@@ -14,8 +15,9 @@ turn a tree of bodies into an animation:
   objects).
 
 The building blocks these compose (tree nodes, time map, speed
-policies, Kepler solvers, scaling, diagnostics) live in
-:mod:`astronim.orbit`.
+policies, Kepler solvers, diagnostics) live in :mod:`astronim.orbit`.
+Mapping physical units to the screen is a rendering concern, owned by
+:class:`~astronim.render.view.SystemView`.
 """
 
 from .base import Frame, System

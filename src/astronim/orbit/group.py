@@ -31,7 +31,8 @@ class OrbitPlacement(Placement):
     ----------
     sep : number, table, callable, or Quantity
         Semi-major axis of the relative orbit (physical units; mapped to
-        scene units by ``System.sep_map``, which acts on the semi-major
+        scene units by the view's
+        :class:`~astronim.scale.LengthScale`, which acts on the semi-major
         axis only: the orbit stays a true Kepler ellipse in scene space).
     ecc : number or Quantity, optional
         Eccentricity, ``0 <= e < 1`` (0 = circular; values above 0.99 are
@@ -85,7 +86,8 @@ class OrbitGroup(Group):
         The two sub-trees that orbit each other.
     sep : number, table, callable, or Quantity
         Semi-major axis of the relative orbit (physical units; mapped to
-        scene units by ``System.sep_map``, which acts on the semi-major
+        scene units by the view's
+        :class:`~astronim.scale.LengthScale`, which acts on the semi-major
         axis only: the orbit stays a true Kepler ellipse in scene space).
     ecc : number or Quantity, optional
         Eccentricity, ``0 <= e < 1`` (0 = circular; values above 0.99 are

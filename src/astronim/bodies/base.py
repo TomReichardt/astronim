@@ -130,7 +130,8 @@ class Ring(Leaf):
         A unique name for the ring.
     inner, outer : number or Quantity
         Inner and outer radii of the band (physical units; mapped to
-        scene units by ``System.sep_map``).
+        scene units by the view's
+        :class:`~astronim.scale.LengthScale`).
     color : str, optional
         Fill colour (hex string or colour name).
     opacity : float, optional

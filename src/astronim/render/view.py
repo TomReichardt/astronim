@@ -1,9 +1,15 @@
 """The ``SystemView`` mobject and the ``play_progress`` helper.
 
-``SystemView`` owns a progress tracker and a list of artists.  Each
-frame it evaluates the ``System`` once and hands the resulting
-:class:`~astronim.systems.base.Frame` to every artist; artists decide
-how to draw it.
+``SystemView`` owns a progress tracker, a length scale and a list of
+artists.  Each frame it evaluates the ``System`` once, maps the physical
+result into scene units with its :class:`~astronim.scale.LengthScale`,
+and hands the resulting :class:`~astronim.systems.base.Frame` to every
+artist; artists decide how to draw it.
+
+Scaling lives here rather than on the ``System`` because it is a
+*rendering* concern: the same physical system can be drawn at different
+scales, in different frames, or from different cameras without changing
+the physics.
 
 Artists can be supplied in three ways:
 
@@ -19,11 +25,51 @@ Artists can be supplied in three ways:
 
 from manim import ValueTracker, VGroup, linear
 
+from ..scale import DEFAULT_FRAME, LengthScale
 from .camera import Camera
 from .registry import artists_for
 from .trails import trails
 
 __all__ = ["SystemView", "play_progress"]
+
+
+def _resolve_scale(scale, body_scale):
+    """Turn the ``scale`` argument into a :class:`LengthScale`.
+
+    The view's scale is always **linear**: it maps the system's own length
+    units onto the screen.  Log compression is not a rendering concern —
+    it changes which orbit is drawn, so it lives on the geometry as
+    ``System(..., log=True)``.
+
+    Parameters
+    ----------
+    scale : LengthScale or None
+        ``None`` (default) -> a linear scale, auto-fitted to the system.
+        A :class:`LengthScale` -> used as-is (explicit).
+    body_scale : float
+        Radius exaggeration factor (applied when building a new scale).
+
+    Returns
+    -------
+    LengthScale
+        The scale to use.
+
+    Raises
+    ------
+    ValueError
+        If a log scale is requested, or if ``body_scale`` is passed
+        alongside an explicit ``LengthScale``.
+    """
+    if isinstance(scale, LengthScale):
+        if body_scale != 1.0 and body_scale != scale.body_scale:
+            raise ValueError("pass body_scale on the LengthScale itself, not alongside an explicit scale")
+        return scale
+    if scale is not None:
+        raise ValueError(
+            f"scale={scale!r} is not supported: the view's scale is always linear. "
+            "For log-compressed orbits pass log=True to System(...) instead."
+        )
+    return LengthScale("linear", body_scale=body_scale)
 
 
 class SystemView(VGroup):
@@ -50,6 +96,29 @@ class SystemView(VGroup):
         Ignored when ``artists`` is a plain list.
     progress : float, optional
         Initial progress value.
+    camera : Camera, optional
+        Camera used to project 3D positions onto the screen plane.
+    scale : LengthScale or None, optional
+        How to map the system's length units to scene units:
+
+        * ``None`` (default): a linear :class:`~astronim.scale.LengthScale`
+          auto-fitted to the system and ``frame``.
+        * a :class:`~astronim.scale.LengthScale`: used as-is (explicit).
+
+        This scale is always linear.  Log compression is not a rendering
+        concern — it changes which orbit is drawn — so it lives on the
+        geometry as ``System(..., log=True)``.  Separations and radii
+        share this one scale, so drawn sizes are physically comparable.
+    frame : tuple of float, optional
+        ``(width, height)`` of the frame in scene units, used to auto-fit
+        ``scale``.  Defaults to the manim frame.
+    body_scale : float, optional
+        Factor applied to body radii before the shared conversion, so
+        bodies can be drawn larger (or smaller) than their true size
+        relative to the orbits.  ``1.0`` (default) is physically faithful.
+    margin : float, optional
+        Fraction of the frame half-height the largest extent may occupy
+        when auto-fitting ``scale``.
     **kwargs
         Passed to ``VGroup``.
 
@@ -57,22 +126,82 @@ class SystemView(VGroup):
     ----------
     progress : ValueTracker
         The animation progress.
+    scale : LengthScale
+        The physical -> scene length scale.
     """
 
-    def __init__(self, system, artists=None, *, trails=True, progress: float = 0.0, camera=None, **kwargs):
+    def __init__(
+        self,
+        system,
+        artists=None,
+        *,
+        trails=True,
+        progress: float = 0.0,
+        camera=None,
+        scale=None,
+        frame=DEFAULT_FRAME,
+        body_scale: float = 1.0,
+        margin: float = 0.9,
+        **kwargs,
+    ):
         super().__init__(**kwargs)
         self.system = system
         self.progress = ValueTracker(progress)
         self.camera = camera if camera is not None else Camera()
+        self.frame = frame
+        self.scale = _resolve_scale(scale, body_scale)
+        if self.scale.domain is None or self.scale.range is None:
+            self.scale.fit(system, frame=frame, margin=margin)
         self.artists = _resolve_artists(system, artists, trails)
         for a in self.artists:  # list order is draw order
             self.add(a.mob)
         self.add_updater(lambda m: m.refresh())
         self.refresh()
 
+    def fit(self, frame=None, *, margin: float = 0.9, body_scale: float | None = None):
+        """Re-fit the length scale so the whole system fits ``frame``.
+
+        Rebuilds the scale from the system's own extent so the largest
+        extent fits within the given frame (in scene units) with
+        ``margin`` to spare.  Call it after changing the system, or to
+        fit a different frame (e.g. a 3D camera's view).
+
+        Parameters
+        ----------
+        frame : tuple of float, optional
+            ``(width, height)`` of the frame in scene units.  Defaults to
+            the view's ``frame``.
+        margin : float, optional
+            Fraction of the frame half-height the largest extent may occupy.
+        body_scale : float, optional
+            Factor applied to body radii before the shared conversion.
+            Defaults to the current scale's ``body_scale``.
+
+        Returns
+        -------
+        SystemView
+            ``self``, for chaining.
+        """
+        if frame is None:
+            frame = self.frame
+        if body_scale is None:
+            body_scale = self.scale.body_scale
+        self.frame = frame
+        self.scale = LengthScale("linear", body_scale=body_scale).fit(self.system, frame=frame, margin=margin)
+        self.refresh()
+        return self
+
     def refresh(self):
         frame = self.system.evaluate(self.progress.get_value())
         frame.camera = self.camera
+        # The system returns positions and radii in its own units (log-
+        # compressed when it was built with log=True).  Mapping them to
+        # scene units is this layer's job.  The scale is linear with a
+        # zero-based domain, so it is a pure scalar multiply and can be
+        # applied to whole position vectors.
+        frame.pos = {n: self.scale.sep(p) for n, p in frame.pos.items()}
+        frame.radius = {b: self.scale.radius(r) for b, r in frame.radius.items()}
+        frame.scale = self.scale
         for a in self.artists:
             a.update(frame)
         return self

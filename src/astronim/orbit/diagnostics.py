@@ -16,7 +16,10 @@ __all__ = ["check_layout", "check_motion", "tree_str"]
 
 
 def _extent(system, node, s, t, act):
-    """Scene extent of a subtree about its own barycentre (conservative).
+    """Extent of a subtree about its own barycentre (conservative).
+
+    Uses the system's log map when it has one, so the result is in the
+    same compressed units as the positions.
 
     Parameters
     ----------
@@ -34,10 +37,11 @@ def _extent(system, node, s, t, act):
     Returns
     -------
     ndarray
-        The conservative scene extent.
+        The conservative extent.
     """
     if isinstance(node, Body):
-        return np.asarray(system.radius_map(node.props["radius"](t)), dtype=float)
+        r = np.asarray(node.props["radius"](t), dtype=float)
+        return np.asarray(system.log_map(r), dtype=float) if system.log_map is not None else r
     if isinstance(node, Switch):
         ext = [
             np.where(node.stage_active(i, t), _extent(system, st, s, t, act), 0.0) for i, st in enumerate(node.stages)
@@ -47,7 +51,8 @@ def _extent(system, node, s, t, act):
         el = system.mechanics_for(OrbitPlacement).elements(node, s, t)
         apo = el["a"] * (1.0 + el["e"])
         return np.maximum(
-            el["wa"] * apo + _extent(system, node.a, s, t, act), el["wb"] * apo + _extent(system, node.b, s, t, act)
+            el["wa"] * apo + _extent(system, node.a, s, t, act),
+            el["wb"] * apo + _extent(system, node.b, s, t, act),
         )
     # Generic group: extent is the max over children of (child extent).
     ext = [_extent(system, c, s, t, act) for c in node.children()]
@@ -64,7 +69,7 @@ def check_layout(system, n: int = 2000, tol: float = 0.0, verbose: bool = True):
     n : int, optional
         Number of progress samples.
     tol : float, optional
-        Minimum allowed clearance in scene units.
+        Minimum allowed clearance (in the units the system's positions use).
     verbose : bool, optional
         If True, print the issues.
 
@@ -72,11 +77,6 @@ def check_layout(system, n: int = 2000, tol: float = 0.0, verbose: bool = True):
     -------
     list of str
         Human-readable issue descriptions.
-
-    Notes
-    -----
-    Fix by adjusting ``sep_map`` / ``radius_map`` (e.g. compress radii more
-    than separations).
     """
     s = np.linspace(0.0, 1.0, n)
     t = system.time_map(s)
@@ -92,10 +92,7 @@ def check_layout(system, n: int = 2000, tol: float = 0.0, verbose: bool = True):
         clear = np.where(m, clear, np.inf)
         i = int(np.argmin(clear))
         if clear[i] < tol:
-            issues.append(
-                f"{g.name}: children overlap by {-clear[i]:.3f} scene units "
-                f"(worst at progress {s[i]:.3f}, t={t[i]:.4g})"
-            )
+            issues.append(f"{g.name}: children overlap by {-clear[i]:.3f} (worst at progress {s[i]:.3f}, t={t[i]:.4g})")
     if verbose:
         print("layout OK" if not issues else "\n".join(issues))
     return issues

@@ -77,6 +77,38 @@ draws, each rendered to its own file:
 - **Full manual control** — `SystemView(system, artists=[...])` draws
   exactly the given list of artists.
 
+## Scaling
+
+```bash
+uv run python examples/scaling.py --disable_caching
+```
+
+Renders the *same* physical system six ways so the effect of each
+scaling option is visible side by side. The system is deliberately wide
+(planets from 0.4 AU to 30 AU, with bodies far smaller than the gaps),
+which is exactly the case where the choice of scale matters.
+
+- **Linear, automatic** — `SystemView(system)`. The default: a faithful
+  linear map fitted to the frame. The outer planet sets the scale, so
+  the inner planets crowd together near the star.
+- **Log orbits** — `System(..., log=True)`. The semi-major axis is
+  log-compressed before the Kepler solve, so each decade of distance
+  gets equal room. This changes the orbits themselves, which is why it
+  lives on the geometry rather than the view.
+- **Body exaggeration** — `SystemView(system, body_scale=8.0)`. The
+  orbits are unchanged but every body is drawn eight times larger than
+  its true size, so the planets are visible at all.
+- **Explicit range** — `SystemView(system, scale=LengthScale(...))`. An
+  explicit scale is used as-is, with no auto-fit.
+- **Margin** — `SystemView(system, margin=0.5)`. Auto-fit, but only half
+  the frame half-height is used, leaving a wide border.
+- **Re-fitting** — `view.fit(margin=0.9)` part-way through. Shows that
+  the view's scale can be changed at any time without touching the
+  physics.
+
+The script also prints a numeric table showing how each option maps the
+same physical lengths, which is often clearer than the animation.
+
 ## Creating Your Own Script
 
 1. Copy one of the example scripts

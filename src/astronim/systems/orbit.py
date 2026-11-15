@@ -162,6 +162,11 @@ class OrbitMechanics(Mechanics):
     def elements(self, g: OrbitGroup, s, t):
         """Osculating orbital elements of ``g`` at progress ``s`` / time ``t``.
 
+        The semi-major axis is log-compressed when the system was built
+        with ``log=True`` (see :attr:`~astronim.systems.base.System.log_map`).
+        The compression happens here, before the Kepler solve, so the
+        resulting orbit is a genuine ellipse rather than a warped one.
+
         Parameters
         ----------
         g : OrbitGroup
@@ -172,14 +177,17 @@ class OrbitMechanics(Mechanics):
         Returns
         -------
         dict
-            With keys ``a`` (semi-major axis in scene units), ``e``
-            (eccentricity), ``wa``/``wb`` (mass fractions), ``M`` (mean
-            anomaly) and ``w`` (argument of periapsis).
+            With keys ``a`` (semi-major axis), ``e`` (eccentricity),
+            ``wa``/``wb`` (mass fractions), ``M`` (mean anomaly) and ``w``
+            (argument of periapsis).
         """
         ma, mb = g.a.mass_at(t), g.b.mass_at(t)
         M = np.maximum(ma + mb, 1e-30)
+        a = np.asarray(g.sep(t), dtype=float)
+        if self.system.log_map is not None:
+            a = np.asarray(self.system.log_map(a), dtype=float)
         return dict(
-            a=np.asarray(self.system.sep_map(g.sep(t)), dtype=float),
+            a=a,
             e=np.clip(np.asarray(g.ecc(t), dtype=float), 0.0, 0.99),
             wa=np.asarray(mb / M, dtype=float),  # a's displacement = wa * relative vector
             wb=np.asarray(ma / M, dtype=float),  # b's displacement = -wb * relative vector
@@ -221,11 +229,10 @@ class OrbitMechanics(Mechanics):
         Returns
         -------
         dict
-            With keys ``a`` (semi-major axis in scene units), ``e``
-            (eccentricity), ``M`` (mean anomaly, accumulated, not wrapped),
-            ``E`` (eccentric anomaly), ``nu`` (true anomaly), ``r``
-            (separation in scene units), and ``theta`` (direction angle of
-            (child a - child b) on screen).
+            With keys ``a`` (semi-major axis), ``e`` (eccentricity), ``M``
+            (mean anomaly, accumulated, not wrapped), ``E`` (eccentric
+            anomaly), ``nu`` (true anomaly), ``r`` (separation) and
+            ``theta`` (direction angle of (child a - child b) on screen).
         """
         g = self.system.resolve(group)
         s = np.asarray(s, dtype=float)

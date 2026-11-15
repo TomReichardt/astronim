@@ -55,7 +55,7 @@ from .render import (
     sample_path,
     to_manim_color,
 )
-from .scale import Scale, linear_scale, log_scale
+from .scale import LengthScale, Scale, linear_scale, log_scale
 from .systems import (
     G_AU_MSUN_YR,
     Frame,
@@ -103,6 +103,7 @@ __all__ = [
     "orbit_true_anomaly",
     "Table",
     "Scale",
+    "LengthScale",
     "log_scale",
     "linear_scale",
     # Render layer

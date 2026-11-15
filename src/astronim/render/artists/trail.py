@@ -101,6 +101,10 @@ class TrailArtist(Artist):
             turn_tol=self.turn_tol,
             max_points=self.max_points,
         )
+        # sample_path works in the system's own units; the view's scale is
+        # linear with a zero-based domain, so it is a pure scalar multiply.
+        if frame.scale is not None:
+            pts = np.asarray(frame.scale.sep(pts), dtype=float)
         if self.relative_to is not None:
             pts = pts + _vec3(frame.pos[sysm.resolve(self.relative_to)])
         ss, pts = ss[act], pts[act]

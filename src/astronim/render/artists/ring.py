@@ -43,8 +43,7 @@ class RingArtist(Artist):
 
     def _build(self, frame):
         r = frame.system.resolve(self.ring)
-        inner = float(frame.system.sep_map(r.inner(0.0)))
-        outer = float(frame.system.sep_map(r.outer(0.0)))
+        inner, outer = self._radii(frame, r)
         self.ann = Annulus(
             inner_radius=inner,
             outer_radius=outer,
@@ -53,6 +52,16 @@ class RingArtist(Artist):
         )
         self.mob.add(self.ann)
         self._built = True
+
+    @staticmethod
+    def _radii(frame, r):
+        """Scene-unit ``(inner, outer)`` radii of the ring."""
+        inner = float(r.inner(0.0))
+        outer = float(r.outer(0.0))
+        if frame.scale is not None:
+            inner = float(frame.scale.sep(inner))
+            outer = float(frame.scale.sep(outer))
+        return inner, outer
 
     def update(self, frame):
         r = frame.system.resolve(self.ring)
@@ -64,8 +73,7 @@ class RingArtist(Artist):
         self.ann.move_to(centre)
         self.ann.set_fill(col, opacity=r.opacity if on else 0.0)
         if self.halo is not None:
-            inner = float(frame.system.sep_map(r.inner(0.0)))
-            outer = float(frame.system.sep_map(r.outer(0.0)))
+            inner, outer = self._radii(frame, r)
             width = outer - inner
             self.halo.set_points(
                 Annulus(

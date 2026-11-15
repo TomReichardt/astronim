@@ -121,7 +121,18 @@ def _vertex_turns(p):
     return np.where((length[:-1] > 1e-9) & (length[1:] > 1e-9), turn, 0.0)
 
 
-def sample_path(system, node, s0, s1, *, n_points=120, relative_to=None, turn_tol=0.08, max_points=900, passes=5):
+def sample_path(
+    system,
+    node,
+    s0,
+    s1,
+    *,
+    n_points=120,
+    relative_to=None,
+    turn_tol=0.08,
+    max_points=900,
+    passes=5,
+):
     """Sample a node's on-screen path so it draws as a smooth curve.
 
     Starts from ``n_points`` samples uniform in progress and repeatedly halves
@@ -129,6 +140,10 @@ def sample_path(system, node, s0, s1, *, n_points=120, relative_to=None, turn_to
     ``turn_tol`` radians.  Circular and gentle orbits cost one evaluation;
     sharp features, such as the fast periapsis passage of a very eccentric
     orbit, get dense samples exactly where they are needed.
+
+    The path is sampled in the system's own units (log-compressed when the
+    system was built with ``log=True``).  Callers that need scene units
+    should map the result through the view's scale.
 
     Parameters
     ----------
