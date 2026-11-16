@@ -57,6 +57,28 @@ decays. Demonstrates a log-interpolated shrinking separation and
 `TimeMap.log_to_end` to zoom in on the final, fastest part of the
 inspiral.
 
+## Mass Transfer
+
+```bash
+uv run python examples/mass_transfer.py --disable_caching
+```
+
+Roche-lobe overflow: a 2 Msun donor sheds 0.5 Msun onto a 1 Msun
+companion, the orbit widens in response, and the donor shrinks and cools
+as it is stripped. This is the reference for the **event** primitives:
+
+- **`Quantity.ramp`** drives the *cumulative* change — the fraction of
+  mass transferred goes 0 → 1 across the episode and then stays at 1.
+- **`Quantity.window`** is the *gate* — 1 while the episode is running
+  and 0 outside it. Use it for rates and visibility, not for cumulative
+  changes (a window returns to 0 afterwards, which would give the mass
+  back).
+- **`Quantity.rate`** recovers the transfer rate from the donor's mass
+  history by central differences, so you never write the rate out by
+  hand.
+- A small custom `Artist` annotates the live rate and hides itself when
+  nothing is being transferred.
+
 ## Custom Artists
 
 ```bash

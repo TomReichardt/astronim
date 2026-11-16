@@ -7,6 +7,7 @@ A Python package for creating beautiful animations of astrophysical systems (bin
 - 🌟 **Binary star orbits** - Visualize two stars orbiting their common center of mass
 - 🔄 **Orbital evolution** - Show changing separation and eccentricity over time
 - 💫 **Mass transfer** - Animate Roche lobe overflow and accretion streams
+- ⏱️ **Events** - Gate any property to an episode with `Quantity.window`, drive cumulative change with `Quantity.ramp`, and derive rates with `Quantity.rate`
 - ⭐ **Stellar evolution** - Track changes in radius, temperature, and luminosity
 - 💥 **Supernovae** - Dramatic core-collapse events
 - 🕳️ **Compact objects** - White dwarfs, neutron stars, and black holes
@@ -359,6 +360,57 @@ register(StreamGroup, lambda node, system: StreamArtist(node))
 `tests/test_extensibility.py` builds a whole new phenomenon this way and
 asserts the framework modules never import it.
 
+## Events: things that happen at a certain time
+
+Most astrophysical stories are *episodes*: mass transfer starts, a star
+goes supernova, a body is captured.  You do not need a separate event
+system for this — an event is just a `Quantity` that is shaped like one,
+and every property in the tree already accepts a `Quantity`.  Three
+primitives cover the cases:
+
+| Primitive | Shape | Use it for |
+| --- | --- | --- |
+| `Quantity.ramp(t0, t1, v0, v1)` | rises then **holds** | cumulative change: how much has happened by now |
+| `Quantity.window(t0, t1)` | on **only** between `t0` and `t1` | a rate, a visibility, "is this happening now?" |
+| `Quantity.step(t0, v0, v1)` | jumps at `t0` | an instantaneous change of regime |
+
+The distinction between `ramp` and `window` is the one that bites: a
+window *returns to its outside value*, so using it for a mass history
+gives the mass back at the end of the episode.  Use `ramp` for anything
+cumulative.
+
+```python
+# A donor that transfers 0.5 Msun between t=3 and t=7.
+done = Quantity.ramp(3.0, 7.0, 0.0, 1.0)          # 0 -> 1, then held
+donor = Body("donor", 2.0 - 0.5 * done)
+accretor = Body("accretor", 1.0 + 0.5 * done)
+
+# The rate is the derivative of the state, not a separate input.
+mdot = donor.props["mass"].rate()                  # Msun / time
+
+# A flare that is only visible during its episode.
+flare = Body("flare", 1.0, opacity=Quantity.window(4.0, 5.0, fade=0.2))
+```
+
+Because the episode is defined once and everything else is derived from
+it, the two stars cannot disagree about how much mass moved, and the
+rate is guaranteed to be consistent with the mass history.
+
+`Quantity.rate()` uses central differences, so it works on any quantity
+— tabulated, analytic, or composed.  Prefer `kind="smooth"` or
+`"pchip"` tables when you intend to differentiate them; a piecewise
+linear table has a piecewise constant derivative.
+
+For a *structural* event — a third body that only exists after a
+merger — use `Switch`, which shows different sub-trees in different
+eras:
+
+```python
+Switch([before, after], [t_merger])
+```
+
+`examples/mass_transfer.py` is the worked example of all of this.
+
 ## How the pieces fit together
 
 The package is organised as a **data pipeline**: you *build* a system,
@@ -464,6 +516,7 @@ set of type-specific attributes.
 | `triple_star.py` | Hierarchical triple (inner binary + eccentric outer star) |
 | `evolving_planets.py` | Evolving star with a planetary system |
 | `inspiralling_binary.py` | Binary spiralling together as the orbit decays |
+| `mass_transfer.py` | Roche-lobe overflow: events, `window`/`ramp`/`rate` |
 | `ring_planet.py` | Planet with concentric rings (`ConcentricGroup`) |
 | `custom_artists.py` | Choosing which artists a view draws |
 | `scaling.py` | Every scaling option, side by side |

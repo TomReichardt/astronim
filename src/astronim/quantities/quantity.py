@@ -238,6 +238,142 @@ class Quantity:
         """
         return cls.interp([t0, t1], [v0, v1], kind=ease, name=name)
 
+    @classmethod
+    def step(cls, t0, v0, v1, name: str = ""):
+        """Jump from ``v0`` to ``v1`` at ``t0`` (held either side).
+
+        The instantaneous-change counterpart of :meth:`ramp`: use it for
+        an event that happens at a definite moment (a supernova, a
+        capture, a change of regime).
+
+        Parameters
+        ----------
+        t0 : float
+            Time of the jump.
+        v0, v1 : float
+            Values before and after ``t0``.
+        name : str, optional
+            Short name for diagnostics.
+
+        Returns
+        -------
+        Quantity
+            The stepped quantity.
+        """
+        v0, v1 = float(v0), float(v1)
+
+        def fn(t):
+            return np.where(np.asarray(t, dtype=float) < t0, v0, v1)
+
+        return cls(fn, name)
+
+    @classmethod
+    def window(cls, t0, t1, *, lo=0.0, hi=1.0, fade=0.0, ease="smooth", name: str = ""):
+        """A gate: ``lo`` outside ``[t0, t1]`` and ``hi`` inside.
+
+        This answers "is this happening *now*?" — a mass-transfer
+        episode, a flare, a body that is only visible for part of the
+        animation.  Multiply it into any other quantity to switch that
+        quantity on for the episode::
+
+            # A donor that only loses mass during the transfer episode.
+            rate = Quantity.window(3.0, 7.0, fade=0.5)
+            mass = donor_mass - 0.5 * rate
+
+        Note that a window *returns to* ``lo`` afterwards, so it is the
+        right shape for a **rate** or a **visibility**, not for a
+        cumulative change.  For "how much has happened by now?" use
+        :meth:`ramp`, which holds its end value::
+
+            # Cumulative fraction transferred: 0 -> 1, then stays at 1.
+            done = Quantity.ramp(3.0, 7.0, 0.0, 1.0)
+            donor_mass = 2.0 - 0.5 * done
+
+        Parameters
+        ----------
+        t0, t1 : float
+            Start and end of the window (``t0 < t1``).
+        lo : float, optional
+            Value outside the window (default 0).
+        hi : float, optional
+            Value inside the window (default 1).
+        fade : float, optional
+            Duration of the eased transition at each edge.  ``0``
+            (default) gives a hard step at ``t0`` and ``t1``.
+        ease : str, optional
+            ``"smooth"`` (default; zero slope at the edges) or
+            ``"linear"``.
+        name : str, optional
+            Short name for diagnostics.
+
+        Returns
+        -------
+        Quantity
+            The windowed quantity.
+
+        Raises
+        ------
+        ValueError
+            If ``t1 <= t0``, ``fade < 0``, ``fade`` is longer than half
+            the window, or ``ease`` is unknown.
+        """
+        t0, t1 = float(t0), float(t1)
+        lo, hi, fade = float(lo), float(hi), float(fade)
+        if t1 <= t0:
+            raise ValueError("window needs t1 > t0")
+        if fade < 0:
+            raise ValueError("fade must be >= 0")
+        if fade > (t1 - t0) / 2.0:
+            raise ValueError("fade must be at most half the window")
+        if ease not in ("smooth", "linear"):
+            raise ValueError("ease must be 'smooth' or 'linear'")
+        ease_fn = _smoothstep if ease == "smooth" else (lambda x: np.clip(x, 0.0, 1.0))
+
+        def fn(t):
+            t = np.asarray(t, dtype=float)
+            if fade == 0.0:
+                return np.where((t >= t0) & (t < t1), hi, lo)
+            up = ease_fn((t - t0) / fade)
+            down = ease_fn((t1 - t) / fade)
+            return lo + (hi - lo) * np.clip(np.minimum(up, down), 0.0, 1.0)
+
+        return cls(fn, name)
+
+    def rate(self, h=None, name: str = ""):
+        """Time derivative ``d/dt`` of this quantity.
+
+        Computed by central differences, so it works for any quantity
+        (tabulated, analytic, or composed) without knowing its domain.
+        This is how you get a *rate* out of a state — e.g. the mass
+        transfer rate from a donor's mass history::
+
+            transfer_rate = donor.props["mass"].rate()
+
+        The step defaults to a small fraction of ``|t|``; pass ``h`` to
+        override it.  A piecewise-linear table has a piecewise-constant
+        derivative, so prefer ``kind="smooth"`` or ``"pchip"`` when you
+        intend to differentiate.
+
+        Parameters
+        ----------
+        h : float or array_like, optional
+            Step size for the central difference.
+        name : str, optional
+            Short name for diagnostics.
+
+        Returns
+        -------
+        Quantity
+            The derivative.
+        """
+
+        def fn(t):
+            t = np.asarray(t, dtype=float)
+            hh = h if h is not None else np.maximum(np.abs(t) * 1e-6, 1e-9)
+            return (self(t + hh) - self(t - hh)) / (2.0 * hh)
+
+        return Quantity(fn, name or f"d({self.name})/dt")
+
     # -- algebra ----------------------------------------------------------
     def map(self, f):
         return Quantity(lambda t: f(self(t)), self.name)
