@@ -14,6 +14,9 @@ This example is the reference for the *event* primitives:
     history (no need to write the rate out by hand),
   * the donor's radius and colour are driven by its own mass, so the
     star visibly shrinks and reddens as it is stripped,
+  * ``StreamArtist`` draws the material flowing from the donor to the
+    accretor, and ``HotspotArtist`` lights up the impact point; both
+    are driven by the same rate, so they appear and fade together,
   * a small custom ``Artist`` annotates the live transfer rate, and
     hides itself when nothing is being transferred.
 
@@ -35,6 +38,8 @@ from astronim.quantities import parse_color
 from astronim.render import (
     Artist,
     ClockArtist,
+    HotspotArtist,
+    StreamArtist,
     SystemView,
     play_progress,
     to_manim_color,
@@ -148,7 +153,25 @@ class MassTransfer(Scene):
 
         view = SystemView(system)
         view.add_artist(ClockArtist(lambda t: f"t = {t / 1e3:.0f} kyr"))
-        view.add_artist(RateArtist(system.find("donor"), transfer_rate(system)))
+
+        # The event itself: a stream of material from the donor to the
+        # accretor, and a glow where it lands.  Both take the same rate,
+        # so they switch on and off together and their brightness tracks
+        # how fast mass is moving.
+        mdot = transfer_rate(system)
+        view.add_artist(
+            StreamArtist(
+                "donor",
+                "accretor",
+                mdot,
+                n_particles=56,
+                cycles=10.0,
+                bow=0.18,
+                color="#ffcf7a",
+            )
+        )
+        view.add_artist(HotspotArtist("accretor", mdot, color="#ffb347", spread=1.1))
+        view.add_artist(RateArtist(system.find("donor"), mdot))
 
         self.add(view)
         self.wait(1)

@@ -76,6 +76,9 @@ as it is stripped. This is the reference for the **event** primitives:
 - **`Quantity.rate`** recovers the transfer rate from the donor's mass
   history by central differences, so you never write the rate out by
   hand.
+- **`StreamArtist`** draws the material flowing from the donor to the
+  accretor and **`HotspotArtist`** lights up the impact point; both are
+  driven by the same rate, so they appear and fade together.
 - A small custom `Artist` annotates the live rate and hides itself when
   nothing is being transferred.
 

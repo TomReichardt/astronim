@@ -19,10 +19,12 @@ plain list for full manual control.
 from .artists import (
     BarycentreArtist,
     ClockArtist,
+    HotspotArtist,
     LabelArtist,
     OrbitGuideArtist,
     RingArtist,
     SphereArtist,
+    StreamArtist,
     TrailArtist,
 )
 from .base import Artist, BillboardArtist, sample_path, to_manim_color
@@ -45,6 +47,8 @@ __all__ = [
     "RingArtist",
     "LabelArtist",
     "ClockArtist",
+    "StreamArtist",
+    "HotspotArtist",
     "SystemView",
     "play_progress",
     "to_manim_color",

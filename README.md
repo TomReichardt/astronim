@@ -289,7 +289,7 @@ astronim/
 │   │   ├── trails.py        #   trails() builder
 │   │   ├── view.py          #   SystemView (owns the Camera), play_progress
 │   │   └── artists/         #   Sphere, Trail, OrbitGuide, Barycentre,
-│   │                         #   Ring, Label, Clock artists
+│   │                         #   Ring, Label, Clock, Stream, Hotspot artists
 │   └── utils/               # Small convenience wrappers
 ├── examples/                 # Example animation scripts
 ├── tests/                   # Unit tests
@@ -339,7 +339,7 @@ edit to `System`.  You need three small pieces and two registrations.
    ```python
    from astronim.render import Artist
 
-   class StreamArtist(Artist):
+   class BeltArtist(Artist):
        def update(self, frame): ...
    ```
 
@@ -350,7 +350,7 @@ from astronim.systems.mechanics import PLACEMENT_MECHANICS
 from astronim.render.registry import register
 
 PLACEMENT_MECHANICS[StreamPlacement] = StreamMechanics
-register(StreamGroup, lambda node, system: StreamArtist(node))
+register(StreamGroup, lambda node, system: BeltArtist(node))
 ```
 
 `System` finds the mechanics by walking the tree's placement types,
@@ -410,6 +410,34 @@ Switch([before, after], [t_merger])
 ```
 
 `examples/mass_transfer.py` is the worked example of all of this.
+
+### Drawing an event
+
+Two artists turn a rate into a picture, so you do not have to write a
+custom `Artist` for the common cases:
+
+| Artist | Draws |
+| --- | --- |
+| `StreamArtist(source, target, rate)` | particles flowing from one node to another |
+| `HotspotArtist(node, rate)` | a soft halo around a node |
+
+Both take the event *rate* (a `Quantity`, e.g. `donor.props["mass"].rate()`)
+and normalise it by its own peak, so they switch on and off with the
+episode and their brightness follows how fast the event is happening:
+
+```python
+from astronim.render import HotspotArtist, StreamArtist
+
+mdot = donor.props["mass"].rate()
+view.add_artist(StreamArtist("donor", "accretor", mdot, bow=0.18))
+view.add_artist(HotspotArtist("accretor", mdot, spread=1.1))
+```
+
+The stream is a quadratic Bezier trimmed to the two bodies' surfaces
+(`bow` sets its sideways bulge), and a particle's position along it is
+the *cumulative integral* of the rate.  That makes both artists
+stateless: any progress value gives the same picture, so scrubbing to an
+arbitrary frame is exact and nothing drifts between frames.
 
 ## How the pieces fit together
 
