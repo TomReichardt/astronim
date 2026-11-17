@@ -1,6 +1,7 @@
 """Tests for the render layer's artist registry and SystemView assembly."""
 
 import numpy as np
+import pytest
 from manim import VGroup
 
 from astronim import Body, Moon, OrbitGroup, Planet, Quantity, Star, System, TimeMap
@@ -181,8 +182,9 @@ class TestStreamArtists:
         assert len(band) == 2 * 40 + 1
         assert np.allclose(band[0], band[-1], atol=1e-9)
 
-    def test_stream_ribbon_widens_toward_the_target(self):
-        # The band is a nozzle: narrow at the source, wide at the target.
+    def test_stream_ribbon_widens_at_the_source_by_default(self):
+        # The band is a wide mouth at the donor narrowing into the
+        # accretor, so it is widest at the source end.
         sys = _transfer_system()
         mdot = sys.find("donor").props["mass"].rate()
         stream = StreamArtist("donor", "accretor", mdot, n_points=40, taper=1.0)
@@ -192,12 +194,37 @@ class TestStreamArtists:
         line = _centreline(_projected(view), "donor", "accretor", stream.bow)
         pts = line.sample(40)
         v = np.linspace(0.0, 1.0, 40)
-        half = stream.width * min(line.r0, line.r2) * v**stream.taper
+        half = stream._half_width(v, line.r0, line.r2)
+        band = _ribbon(pts, half, line.axis)
+        left, right = band[:40], band[40 : 2 * 40][::-1]
+        widths = np.linalg.norm(left - right, axis=1)
+        assert widths[0] > widths[-1]
+        assert np.all(np.diff(widths) < 1e-9)
+
+    def test_stream_ribbon_can_widen_at_the_target(self):
+        # ``wide="target"`` is the mirror image: narrow at the source,
+        # wide at the target.
+        sys = _transfer_system()
+        mdot = sys.find("donor").props["mass"].rate()
+        stream = StreamArtist("donor", "accretor", mdot, n_points=40, taper=1.0, wide="target")
+        view = SystemView(sys, artists=[stream])
+        view.progress.set_value(0.5)
+        view.refresh()
+        line = _centreline(_projected(view), "donor", "accretor", stream.bow)
+        pts = line.sample(40)
+        v = np.linspace(0.0, 1.0, 40)
+        half = stream._half_width(v, line.r0, line.r2)
         band = _ribbon(pts, half, line.axis)
         left, right = band[:40], band[40 : 2 * 40][::-1]
         widths = np.linalg.norm(left - right, axis=1)
         assert widths[0] < widths[-1]
         assert np.all(np.diff(widths) > -1e-9)
+
+    def test_stream_rejects_an_unknown_wide_end(self):
+        sys = _transfer_system()
+        mdot = sys.find("donor").props["mass"].rate()
+        with pytest.raises(ValueError, match="wide must be"):
+            StreamArtist("donor", "accretor", mdot, wide="middle")
 
     def test_stream_ribbon_spans_the_two_bodies(self):
         # The centreline starts on the source's surface and ends on the

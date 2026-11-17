@@ -437,8 +437,10 @@ view.add_artist(HotspotArtist("accretor", mdot, spread=1.1))
 ```
 
 The ribbon is the region between the centreline offset by `+half_width`
-and by `-half_width`, where the half-width grows from zero at the source
-to `width` at the target — a narrow nozzle widening into the accretor.
+and by `-half_width`, where the half-width is `width` at the wide end
+and tapers to a point at the other.  By default the wide end is the
+*source*, so the stream leaves the donor as a broad mouth and narrows
+into the accretor; pass `wide="target"` for the mirror image.
 `layers` nested ribbons give it a soft edge, since manim fills are flat.
 
 Pass the same `bow` (and `shape`) to the ribbon and the particle overlay

@@ -254,9 +254,9 @@ class StreamArtist(Artist):
     The centreline is a cubic Bezier joined to a Cornu spiral (see
     :func:`_bezier_cornu`), trimmed to start and end at the two bodies'
     surfaces.  The ribbon is the region between that centreline offset
-    by ``+half_width`` and by ``-half_width``, where the half-width grows
-    from zero at the source to ``width`` at the target — a narrow nozzle
-    widening into the accretor.
+    by ``+half_width`` and by ``-half_width``, where the half-width is
+    ``width`` at the wide end and tapers to a point at the other — by
+    default a wide mouth at the source narrowing into the target.
 
     ``layers`` nested ribbons are drawn, each narrower and brighter than
     the last.  Manim fills are flat, so this is how the stream gets a
@@ -272,12 +272,15 @@ class StreamArtist(Artist):
         The event rate (e.g. ``donor.props["mass"].rate()``).  Only its
         magnitude matters; it is normalised by its own peak.
     width : float, optional
-        Half-width at the target, as a fraction of the smaller body's
-        radius.
+        Half-width at the wide end, as a fraction of that body's radius.
     taper : float, optional
         Growth exponent of the half-width along the stream.  ``0`` gives
         a parallel-sided band, ``1`` grows linearly, and ``0.5``
-        (default) widens quickly near the source then more gently.
+        (default) widens quickly near the wide end then more gently.
+    wide : str, optional
+        Which end is wide.  ``"source"`` (default) gives a wide mouth at
+        the donor narrowing into the accretor; ``"target"`` is the
+        mirror image.
     layers : int, optional
         Number of nested ribbons (``1`` = a flat band).
     bow : float, optional
@@ -312,6 +315,7 @@ class StreamArtist(Artist):
         *,
         width=0.65,
         taper=0.5,
+        wide="source",
         layers=3,
         bow=0.22,
         shape=None,
@@ -322,8 +326,10 @@ class StreamArtist(Artist):
         z_index=None,
     ):
         super().__init__()
+        if wide not in ("source", "target"):
+            raise ValueError("wide must be 'source' or 'target'")
         self.source, self.target, self.rate = source, target, rate
-        self.width, self.taper = float(width), float(taper)
+        self.width, self.taper, self.wide = float(width), float(taper), wide
         self.layers, self.bow = max(int(layers), 1), float(bow)
         self.shape = {} if shape is None else dict(shape)
         self.opacity, self.threshold = float(opacity), float(threshold)
@@ -336,6 +342,17 @@ class StreamArtist(Artist):
         if z_index is not None:
             self.mob.set_z_index(z_index)
         self._profile = None
+
+    def _half_width(self, v, r0, r2):
+        """Half-width along the stream at normalised positions ``v``.
+
+        ``v`` runs 0 at the source to 1 at the target.  The band is
+        ``width`` times the wide body's radius at the wide end and tapers
+        to a point at the other.
+        """
+        if self.wide == "source":
+            return self.width * r0 * (1.0 - v) ** self.taper
+        return self.width * r2 * v**self.taper
 
     def _hide(self):
         for band in self.bands:
@@ -361,7 +378,7 @@ class StreamArtist(Artist):
             return
         pts = line.sample(self.n_points)
         v = np.linspace(0.0, 1.0, self.n_points)
-        half = self.width * min(line.r0, line.r2) * v**self.taper
+        half = self._half_width(v, line.r0, line.r2)
         for i, band in enumerate(self.bands):
             frac = 1.0 - i / self.layers
             band.set_points_as_corners(_ribbon(pts, half * frac, line.axis))
