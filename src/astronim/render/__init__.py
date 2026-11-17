@@ -25,6 +25,7 @@ from .artists import (
     RingArtist,
     SphereArtist,
     StreamArtist,
+    StreamParticlesArtist,
     TrailArtist,
 )
 from .base import Artist, BillboardArtist, sample_path, to_manim_color
@@ -48,6 +49,7 @@ __all__ = [
     "LabelArtist",
     "ClockArtist",
     "StreamArtist",
+    "StreamParticlesArtist",
     "HotspotArtist",
     "SystemView",
     "play_progress",

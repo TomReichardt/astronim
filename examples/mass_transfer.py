@@ -15,8 +15,10 @@ This example is the reference for the *event* primitives:
   * the donor's radius and colour are driven by its own mass, so the
     star visibly shrinks and reddens as it is stripped,
   * ``StreamArtist`` draws the material flowing from the donor to the
-    accretor, and ``HotspotArtist`` lights up the impact point; both
-    are driven by the same rate, so they appear and fade together,
+    accretor as a filled ribbon, ``StreamParticlesArtist`` overlays
+    particles riding it, and ``HotspotArtist`` lights up the impact
+    point; all three are driven by the same rate, so they appear and
+    fade together,
   * a small custom ``Artist`` annotates the live transfer rate, and
     hides itself when nothing is being transferred.
 
@@ -40,6 +42,7 @@ from astronim.render import (
     ClockArtist,
     HotspotArtist,
     StreamArtist,
+    StreamParticlesArtist,
     SystemView,
     play_progress,
     to_manim_color,
@@ -155,19 +158,37 @@ class MassTransfer(Scene):
         view.add_artist(ClockArtist(lambda t: f"t = {t / 1e3:.0f} kyr"))
 
         # The event itself: a stream of material from the donor to the
-        # accretor, and a glow where it lands.  Both take the same rate,
-        # so they switch on and off together and their brightness tracks
-        # how fast mass is moving.
+        # accretor, and a glow where it lands.  All three take the same
+        # rate, so they switch on and off together and their brightness
+        # tracks how fast mass is moving.
+        #
+        # The stream is a filled ribbon (narrow at the donor, widening
+        # into the accretor) with a few particles riding it for a sense
+        # of motion.  Both use the same ``bow`` so they line up.
         mdot = transfer_rate(system)
         view.add_artist(
             StreamArtist(
                 "donor",
                 "accretor",
                 mdot,
-                n_particles=56,
-                cycles=10.0,
+                width=1.15,
+                taper=0.45,
+                layers=4,
                 bow=0.18,
                 color="#ffcf7a",
+                opacity=0.85,
+            )
+        )
+        view.add_artist(
+            StreamParticlesArtist(
+                "donor",
+                "accretor",
+                mdot,
+                n_particles=36,
+                cycles=10.0,
+                bow=0.18,
+                color="#ffe9bd",
+                particle_size=0.09,
             )
         )
         view.add_artist(HotspotArtist("accretor", mdot, color="#ffb347", spread=1.1))

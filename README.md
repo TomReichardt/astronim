@@ -413,31 +413,46 @@ Switch([before, after], [t_merger])
 
 ### Drawing an event
 
-Two artists turn a rate into a picture, so you do not have to write a
+Three artists turn a rate into a picture, so you do not have to write a
 custom `Artist` for the common cases:
 
 | Artist | Draws |
 | --- | --- |
-| `StreamArtist(source, target, rate)` | particles flowing from one node to another |
+| `StreamArtist(source, target, rate)` | the stream as a filled ribbon between two offset curves |
+| `StreamParticlesArtist(source, target, rate)` | particles riding that ribbon |
 | `HotspotArtist(node, rate)` | a soft halo around a node |
 
-Both take the event *rate* (a `Quantity`, e.g. `donor.props["mass"].rate()`)
-and normalise it by its own peak, so they switch on and off with the
-episode and their brightness follows how fast the event is happening:
+All three take the event *rate* (a `Quantity`, e.g.
+`donor.props["mass"].rate()`) and normalise it by its own peak, so they
+switch on and off with the episode and their brightness follows how fast
+the event is happening:
 
 ```python
-from astronim.render import HotspotArtist, StreamArtist
+from astronim.render import HotspotArtist, StreamArtist, StreamParticlesArtist
 
 mdot = donor.props["mass"].rate()
-view.add_artist(StreamArtist("donor", "accretor", mdot, bow=0.18))
+view.add_artist(StreamArtist("donor", "accretor", mdot, width=1.15, bow=0.18))
+view.add_artist(StreamParticlesArtist("donor", "accretor", mdot, bow=0.18))
 view.add_artist(HotspotArtist("accretor", mdot, spread=1.1))
 ```
 
-The stream is a quadratic Bezier trimmed to the two bodies' surfaces
-(`bow` sets its sideways bulge), and a particle's position along it is
-the *cumulative integral* of the rate.  That makes both artists
-stateless: any progress value gives the same picture, so scrubbing to an
-arbitrary frame is exact and nothing drifts between frames.
+The ribbon is the region between the centreline offset by `+half_width`
+and by `-half_width`, where the half-width grows from zero at the source
+to `width` at the target — a narrow nozzle widening into the accretor.
+`layers` nested ribbons give it a soft edge, since manim fills are flat.
+
+Pass the same `bow` (and `shape`) to the ribbon and the particle overlay
+and the particles ride the ribbon exactly.  A particle's position along
+the stream is the *cumulative integral* of the rate, which makes all
+three artists stateless: any progress value gives the same picture, so
+scrubbing to an arbitrary frame is exact and nothing drifts between
+frames.
+
+The centreline is a cubic Bezier joined to a Cornu spiral, so the stream
+leaves the donor heading at the accretor and curls progressively tighter
+as it arrives.  `shape={"T": ...}` tunes the curl: the total turn is
+roughly `T**2` radians, so `1.2` (default) curls about 90 degrees into
+the target and `2.5` is a full loop.
 
 ## How the pieces fit together
 

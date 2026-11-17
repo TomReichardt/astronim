@@ -10,7 +10,7 @@ from .label import LabelArtist
 from .orbit_guide import OrbitGuideArtist
 from .ring import RingArtist
 from .sphere import SphereArtist
-from .stream import HotspotArtist, StreamArtist
+from .stream import HotspotArtist, StreamArtist, StreamParticlesArtist
 from .trail import TrailArtist
 
 __all__ = [
@@ -22,5 +22,6 @@ __all__ = [
     "LabelArtist",
     "ClockArtist",
     "StreamArtist",
+    "StreamParticlesArtist",
     "HotspotArtist",
 ]

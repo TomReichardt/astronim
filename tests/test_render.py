@@ -12,10 +12,13 @@ from astronim.render import (
     OrbitGuideArtist,
     SphereArtist,
     StreamArtist,
+    StreamParticlesArtist,
     SystemView,
     artists_for,
     register,
 )
+from astronim.render.artists.stream import _centreline, _ribbon
+from astronim.render.base import _vec3
 
 
 class _StubArtist(Artist):
@@ -128,6 +131,18 @@ def _transfer_system():
     return System(g, TimeMap.linear(0.0, 100.0))
 
 
+def _projected(view):
+    """The frame as the artists see it: positions already in scene units."""
+    frame = view.system.evaluate(view.progress.get_value())
+    frame.camera = view.camera
+    s = float(np.asarray(frame.s).reshape(-1)[0])
+    zoom = view.camera.zoom_at(s)
+    frame.pos = {n: view.camera.apply(p, zoom=zoom) for n, p in frame.pos.items()}
+    frame.radius = {b: r * view.body_scale * zoom for b, r in frame.radius.items()}
+    frame.zoom = zoom
+    return frame
+
+
 class TestStreamArtists:
     """The event artists: a stream of material and the glow where it lands."""
 
@@ -139,7 +154,7 @@ class TestStreamArtists:
         for s in (0.0, 0.2, 0.8, 1.0):
             view.progress.set_value(s)
             view.refresh()
-            assert max(float(d.get_fill_opacity()) for d in stream.dots) == 0.0
+            assert max(float(b.get_fill_opacity()) for b in stream.bands) == 0.0
 
     def test_stream_is_visible_during_the_episode(self):
         sys = _transfer_system()
@@ -148,34 +163,96 @@ class TestStreamArtists:
         view = SystemView(sys, artists=[stream])
         view.progress.set_value(0.5)
         view.refresh()
-        assert max(float(d.get_fill_opacity()) for d in stream.dots) > 0.5
+        assert max(float(b.get_fill_opacity()) for b in stream.bands) > 0.3
 
-    def test_stream_particles_lie_between_the_two_bodies(self):
+    def test_stream_ribbon_is_a_closed_band(self):
+        # The ribbon is one closed path: out along one offset curve and
+        # back along the other, so its first and last points coincide.
         sys = _transfer_system()
         mdot = sys.find("donor").props["mass"].rate()
-        stream = StreamArtist("donor", "accretor", mdot, bow=0.0)
+        stream = StreamArtist("donor", "accretor", mdot, n_points=40)
         view = SystemView(sys, artists=[stream])
         view.progress.set_value(0.5)
         view.refresh()
-        frame = sys.evaluate(0.5)
-        p0 = view.camera.apply(frame.pos[sys.find("donor")], zoom=view.camera.zoom_at(0.5))
-        p2 = view.camera.apply(frame.pos[sys.find("accretor")], zoom=view.camera.zoom_at(0.5))
-        lo, hi = np.minimum(p0, p2), np.maximum(p0, p2)
-        for dot in stream.dots:
-            c = dot.get_center()
-            assert np.all(c >= lo - 1e-6) and np.all(c <= hi + 1e-6)
+        line = _centreline(_projected(view), "donor", "accretor", stream.bow)
+        pts = line.sample(40)
+        half = np.full(40, 0.1)
+        band = _ribbon(pts, half, line.axis)
+        assert len(band) == 2 * 40 + 1
+        assert np.allclose(band[0], band[-1], atol=1e-9)
 
-    def test_stream_particles_advance_with_progress(self):
+    def test_stream_ribbon_widens_toward_the_target(self):
+        # The band is a nozzle: narrow at the source, wide at the target.
+        sys = _transfer_system()
+        mdot = sys.find("donor").props["mass"].rate()
+        stream = StreamArtist("donor", "accretor", mdot, n_points=40, taper=1.0)
+        view = SystemView(sys, artists=[stream])
+        view.progress.set_value(0.5)
+        view.refresh()
+        line = _centreline(_projected(view), "donor", "accretor", stream.bow)
+        pts = line.sample(40)
+        v = np.linspace(0.0, 1.0, 40)
+        half = stream.width * min(line.r0, line.r2) * v**stream.taper
+        band = _ribbon(pts, half, line.axis)
+        left, right = band[:40], band[40 : 2 * 40][::-1]
+        widths = np.linalg.norm(left - right, axis=1)
+        assert widths[0] < widths[-1]
+        assert np.all(np.diff(widths) > -1e-9)
+
+    def test_stream_ribbon_spans_the_two_bodies(self):
+        # The centreline starts on the source's surface and ends on the
+        # target's, so the ribbon joins the two stars without overlapping
+        # either of them.
         sys = _transfer_system()
         mdot = sys.find("donor").props["mass"].rate()
         stream = StreamArtist("donor", "accretor", mdot)
         view = SystemView(sys, artists=[stream])
+        view.progress.set_value(0.5)
+        view.refresh()
+        frame = _projected(view)
+        line = _centreline(frame, "donor", "accretor", stream.bow)
+        centre = line.sample(200)
+        p0 = _vec3(frame.pos[sys.find("donor")])
+        p2 = _vec3(frame.pos[sys.find("accretor")])
+        # The trim samples the curve, so allow a little granularity.
+        assert 0.5 * line.r0 <= np.linalg.norm(centre[0] - p0) <= 2.0 * line.r0
+        assert 0.5 * line.r2 <= np.linalg.norm(centre[-1] - p2) <= 2.0 * line.r2
+
+    def test_particles_are_hidden_outside_the_episode(self):
+        sys = _transfer_system()
+        mdot = sys.find("donor").props["mass"].rate()
+        parts = StreamParticlesArtist("donor", "accretor", mdot)
+        view = SystemView(sys, artists=[parts])
+        for s in (0.0, 0.2, 0.8, 1.0):
+            view.progress.set_value(s)
+            view.refresh()
+            assert max(float(d.get_fill_opacity()) for d in parts.dots) == 0.0
+
+    def test_particles_ride_the_ribbon_centreline(self):
+        # Same bow => the particles sit on the ribbon's centreline.
+        sys = _transfer_system()
+        mdot = sys.find("donor").props["mass"].rate()
+        parts = StreamParticlesArtist("donor", "accretor", mdot, bow=0.18)
+        view = SystemView(sys, artists=[parts])
+        view.progress.set_value(0.5)
+        view.refresh()
+        line = _centreline(_projected(view), "donor", "accretor", 0.18)
+        centre = line.sample(400)
+        for dot in parts.dots:
+            c = dot.get_center()
+            assert np.min(np.linalg.norm(centre - c, axis=1)) < 0.05
+
+    def test_particles_advance_with_progress(self):
+        sys = _transfer_system()
+        mdot = sys.find("donor").props["mass"].rate()
+        parts = StreamParticlesArtist("donor", "accretor", mdot)
+        view = SystemView(sys, artists=[parts])
         view.progress.set_value(0.45)
         view.refresh()
-        before = np.array([d.get_center() for d in stream.dots])
+        before = np.array([d.get_center() for d in parts.dots])
         view.progress.set_value(0.46)
         view.refresh()
-        after = np.array([d.get_center() for d in stream.dots])
+        after = np.array([d.get_center() for d in parts.dots])
         assert np.abs(after - before).max() > 1e-4
 
     def test_hotspot_tracks_the_rate(self):
@@ -205,9 +282,11 @@ class TestStreamArtists:
         # A rate that is identically zero must not divide by zero or draw.
         sys = _transfer_system()
         stream = StreamArtist("donor", "accretor", Quantity.constant(0.0))
+        parts = StreamParticlesArtist("donor", "accretor", Quantity.constant(0.0))
         hot = HotspotArtist("accretor", Quantity.constant(0.0))
-        view = SystemView(sys, artists=[stream, hot])
+        view = SystemView(sys, artists=[stream, parts, hot])
         view.progress.set_value(0.5)
         view.refresh()
-        assert max(float(d.get_fill_opacity()) for d in stream.dots) == 0.0
+        assert max(float(b.get_fill_opacity()) for b in stream.bands) == 0.0
+        assert max(float(d.get_fill_opacity()) for d in parts.dots) == 0.0
         assert float(hot.halo.get_fill_opacity()) == 0.0
