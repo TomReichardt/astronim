@@ -79,9 +79,13 @@ as it is stripped. This is the reference for the **event** primitives:
 - **`StreamArtist`** draws the material flowing from the donor to the
   accretor as a filled ribbon that leaves the donor as a broad mouth
   and narrows into the accretor, **`StreamParticlesArtist`** overlays
-  particles riding it, and **`HotspotArtist`** lights up the impact
-  point; all three are driven by the same rate, so they appear and fade
-  together.
+  particles scattered across its width, and **`AccretionDiskArtist`**
+  draws the disk the material settles into; all of them are driven by
+  the same rate, so they appear and fade together.
+- The stream follows a ballistic Roche-lobe trajectory integrated in the
+  corotating frame, so its shape is what the potential actually gives.
+  The disk is sized by the angular momentum the stream arrives with, so
+  a head-on hit leaves a thin ring and a near miss makes a wide disk.
 - A small custom `Artist` annotates the live rate and hides itself when
   nothing is being transferred.
 

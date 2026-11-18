@@ -17,9 +17,9 @@ plain list for full manual control.
 """
 
 from .artists import (
+    AccretionDiskArtist,
     BarycentreArtist,
     ClockArtist,
-    HotspotArtist,
     LabelArtist,
     OrbitGuideArtist,
     RingArtist,
@@ -50,7 +50,7 @@ __all__ = [
     "ClockArtist",
     "StreamArtist",
     "StreamParticlesArtist",
-    "HotspotArtist",
+    "AccretionDiskArtist",
     "SystemView",
     "play_progress",
     "to_manim_color",

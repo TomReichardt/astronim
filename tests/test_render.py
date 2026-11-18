@@ -6,9 +6,9 @@ from manim import VGroup
 
 from astronim import Body, Moon, OrbitGroup, Planet, Quantity, Star, System, TimeMap
 from astronim.render import (
+    AccretionDiskArtist,
     Artist,
     BarycentreArtist,
-    HotspotArtist,
     LabelArtist,
     OrbitGuideArtist,
     SphereArtist,
@@ -144,6 +144,30 @@ def _projected(view):
     return frame
 
 
+def _disk_line(r_acc, q=0.5, with_sep=False):
+    """The stream centreline for a binary with the given accretor radius.
+
+    ``q`` is the accretor-to-donor mass ratio at the midpoint of the
+    episode; the donor starts at 2 solar masses and loses 0.5.  With
+    ``with_sep`` the projected separation is returned too, so callers can
+    work in units of the separation.
+    """
+    done = Quantity.ramp(30.0, 70.0, 0.0, 1.0)
+    donor = Body("donor", 2.0 - 0.5 * done, radius=0.3)
+    accretor = Body("accretor", q * (2.0 - 0.5 * done), radius=r_acc)
+    g = OrbitGroup(donor, accretor, sep=10.0, name="bin")
+    sys = System(g, TimeMap.linear(0.0, 100.0))
+    view = SystemView(sys, artists=[])
+    view.progress.set_value(0.5)
+    view.refresh()
+    frame = _projected(view)
+    line = _centreline(frame, "donor", "accretor")
+    if not with_sep:
+        return line
+    sep = float(np.linalg.norm(_vec3(frame.pos[sys.find("accretor")]) - _vec3(frame.pos[sys.find("donor")])))
+    return line, sep
+
+
 class TestStreamArtists:
     """The event artists: a stream of material and the glow where it lands."""
 
@@ -156,6 +180,19 @@ class TestStreamArtists:
             view.progress.set_value(s)
             view.refresh()
             assert max(float(b.get_fill_opacity()) for b in stream.bands) == 0.0
+
+    def test_event_artists_start_hidden(self):
+        # The first frame is drawn before ``update`` runs, so every artist
+        # must be invisible as constructed.  A dot created opaque would
+        # flash as a big red disc at the origin.
+        sys = _transfer_system()
+        mdot = sys.find("donor").props["mass"].rate()
+        stream = StreamArtist("donor", "accretor", mdot)
+        parts = StreamParticlesArtist("donor", "accretor", mdot)
+        disk = AccretionDiskArtist("donor", "accretor", mdot)
+        assert max(float(b.get_fill_opacity()) for b in stream.bands) == 0.0
+        assert max(float(d.get_fill_opacity()) for d in parts.dots) == 0.0
+        assert max(float(r.get_fill_opacity()) for r in disk.rings) == 0.0
 
     def test_stream_is_visible_during_the_episode(self):
         sys = _transfer_system()
@@ -175,7 +212,7 @@ class TestStreamArtists:
         view = SystemView(sys, artists=[stream])
         view.progress.set_value(0.5)
         view.refresh()
-        line = _centreline(_projected(view), "donor", "accretor", stream.bow)
+        line = _centreline(_projected(view), "donor", "accretor")
         pts = line.sample(40)
         half = np.full(40, 0.1)
         band = _ribbon(pts, half, line.axis)
@@ -191,7 +228,7 @@ class TestStreamArtists:
         view = SystemView(sys, artists=[stream])
         view.progress.set_value(0.5)
         view.refresh()
-        line = _centreline(_projected(view), "donor", "accretor", stream.bow)
+        line = _centreline(_projected(view), "donor", "accretor")
         pts = line.sample(40)
         v = np.linspace(0.0, 1.0, 40)
         half = stream._half_width(v, line.r0, line.r2)
@@ -210,7 +247,7 @@ class TestStreamArtists:
         view = SystemView(sys, artists=[stream])
         view.progress.set_value(0.5)
         view.refresh()
-        line = _centreline(_projected(view), "donor", "accretor", stream.bow)
+        line = _centreline(_projected(view), "donor", "accretor")
         pts = line.sample(40)
         v = np.linspace(0.0, 1.0, 40)
         half = stream._half_width(v, line.r0, line.r2)
@@ -227,9 +264,9 @@ class TestStreamArtists:
             StreamArtist("donor", "accretor", mdot, wide="middle")
 
     def test_stream_ribbon_spans_the_two_bodies(self):
-        # The centreline starts on the source's surface and ends on the
-        # target's, so the ribbon joins the two stars without overlapping
-        # either of them.
+        # The centreline starts at the donor's centre (so the ribbon's flat
+        # cap is hidden inside the star) and ends either on the accretor's
+        # surface or at the first pericentre, but never inside the star.
         sys = _transfer_system()
         mdot = sys.find("donor").props["mass"].rate()
         stream = StreamArtist("donor", "accretor", mdot)
@@ -237,13 +274,83 @@ class TestStreamArtists:
         view.progress.set_value(0.5)
         view.refresh()
         frame = _projected(view)
-        line = _centreline(frame, "donor", "accretor", stream.bow)
+        line = _centreline(frame, "donor", "accretor")
         centre = line.sample(200)
         p0 = _vec3(frame.pos[sys.find("donor")])
         p2 = _vec3(frame.pos[sys.find("accretor")])
-        # The trim samples the curve, so allow a little granularity.
-        assert 0.5 * line.r0 <= np.linalg.norm(centre[0] - p0) <= 2.0 * line.r0
-        assert 0.5 * line.r2 <= np.linalg.norm(centre[-1] - p2) <= 2.0 * line.r2
+        assert np.linalg.norm(centre[0] - p0) < 1e-6
+        assert np.linalg.norm(centre[-1] - p2) >= 0.98 * line.r2
+
+    def test_stream_fades_out_inside_the_disk(self):
+        # The stream is not cut off where it meets the disk: it runs on to
+        # its closest approach and feathers to a point there, so it
+        # dissolves into the disk instead of ending on a flat cap.
+        sys = _transfer_system()
+        mdot = sys.find("donor").props["mass"].rate()
+        stream = StreamArtist("donor", "accretor", mdot)
+        view = SystemView(sys, artists=[stream])
+        view.progress.set_value(0.5)
+        view.refresh()
+        line = _centreline(_projected(view), "donor", "accretor")
+        pts = line.sample(120)
+        fade = line.fade(pts)
+        d = np.linalg.norm(pts - line.centre, axis=1)
+        # Full brightness well outside the disk, nothing at closest approach.
+        assert fade[d > line.disk].min() > 0.99
+        assert fade[-1] < 0.05
+        # And it decreases monotonically as the stream approaches.
+        assert np.all(np.diff(fade) <= 1e-9)
+
+    def test_stream_layers_stop_at_different_depths(self):
+        # Each layer is a single closed path (so the joins are mitred and
+        # the band has no seams) and stops at its own point inside the
+        # disk, which is what feathers the end.
+        sys = _transfer_system()
+        mdot = sys.find("donor").props["mass"].rate()
+        stream = StreamArtist("donor", "accretor", mdot, layers=4)
+        view = SystemView(sys, artists=[stream])
+        view.progress.set_value(0.5)
+        view.refresh()
+        assert len(stream.bands) == 4
+        centre = _vec3(_projected(view).pos[sys.find("accretor")])
+        closest = []
+        for band in stream.bands:
+            assert len(band.points) > 0
+            # A closed ribbon: the path returns to where it started.
+            assert np.linalg.norm(band.points[0] - band.points[-1]) < 1e-6
+            closest.append(float(np.linalg.norm(band.points - centre, axis=1).min()))
+        # The outer (widest) layer runs furthest and the thin bright core
+        # stops short, so the end is feathered rather than cut off square.
+        assert closest == sorted(closest)
+        assert closest[-1] - closest[0] > 0.05
+
+    def test_disk_radius_does_not_depend_on_the_accretor_size(self):
+        # The circularisation radius is set by the stream's angular
+        # momentum, which is a property of the binary.  A bigger accretor
+        # does not make a bigger disk -- it just swallows material that
+        # would have circularised inside it.
+        small = _disk_line(r_acc=0.3)
+        large = _disk_line(r_acc=2.0)
+        assert np.isclose(small.disk, large.disk, rtol=1e-6)
+
+    def test_disk_radius_grows_with_the_mass_ratio(self):
+        # More angular momentum arrives when the accretor is heavier, so
+        # the material settles further out.
+        assert _disk_line(r_acc=0.3, q=1.0).disk > _disk_line(r_acc=0.3, q=0.2).disk
+
+    def test_disk_radius_matches_the_standard_formula(self):
+        # r_circ = b1**4 / m2, with b1 the L1-to-accretor distance, in
+        # units of the separation (Lubow & Shu 1975; Flannery 1975).
+        # For q = 1, b1 = 0.5a, so r_circ = 0.5**4 / 0.5 = 0.125a.
+        line, sep = _disk_line(r_acc=0.3, q=1.0, with_sep=True)
+        assert np.isclose(line.disk / sep, 0.125, rtol=1e-6)
+
+    def test_a_stream_absorbed_by_the_star_leaves_only_a_thin_ring(self):
+        # When the material would circularise inside the accretor it is
+        # swallowed instead, so the disk collapses to a ring at the
+        # surface rather than reaching out to ``disk``.
+        line = _disk_line(r_acc=2.0)
+        assert line.disk < line.r2
 
     def test_particles_are_hidden_outside_the_episode(self):
         sys = _transfer_system()
@@ -255,19 +362,53 @@ class TestStreamArtists:
             view.refresh()
             assert max(float(d.get_fill_opacity()) for d in parts.dots) == 0.0
 
-    def test_particles_ride_the_ribbon_centreline(self):
-        # Same bow => the particles sit on the ribbon's centreline.
+    def test_particles_stay_inside_the_ribbon(self):
+        # The particles scatter across the stream's width, so they are not
+        # all on the centreline -- but none may stray outside the band.
         sys = _transfer_system()
         mdot = sys.find("donor").props["mass"].rate()
-        parts = StreamParticlesArtist("donor", "accretor", mdot, bow=0.18)
+        parts = StreamParticlesArtist("donor", "accretor", mdot)
         view = SystemView(sys, artists=[parts])
         view.progress.set_value(0.5)
         view.refresh()
-        line = _centreline(_projected(view), "donor", "accretor", 0.18)
+        line = _centreline(_projected(view), "donor", "accretor")
         centre = line.sample(400)
         for dot in parts.dots:
             c = dot.get_center()
-            assert np.min(np.linalg.norm(centre - c, axis=1)) < 0.05
+            assert np.min(np.linalg.norm(centre - c, axis=1)) < 0.25
+
+    def test_particles_scatter_across_the_width(self):
+        # A fixed random lateral offset per particle, so the stream reads as
+        # a band of material rather than a single file of dots.
+        sys = _transfer_system()
+        mdot = sys.find("donor").props["mass"].rate()
+        parts = StreamParticlesArtist("donor", "accretor", mdot, n_particles=40)
+        view = SystemView(sys, artists=[parts])
+        view.progress.set_value(0.5)
+        view.refresh()
+        line = _centreline(_projected(view), "donor", "accretor")
+        centre = line.sample(400)
+        # Distance of each dot from the nearest centreline point.
+        off = np.array([np.min(np.linalg.norm(centre - d.get_center(), axis=1)) for d in parts.dots])
+        assert off.max() > 0.02
+        # And the scatter is not all on one side.
+        assert len(np.unique(np.round(parts.lateral, 6))) > 1
+
+    def test_particles_are_sized_off_the_larger_body(self):
+        # Sizing off the smaller body makes the dots sub-pixel whenever the
+        # accretor is compact, which is the usual case for a stream.
+        sys = _transfer_system()
+        mdot = sys.find("donor").props["mass"].rate()
+        parts = StreamParticlesArtist("donor", "accretor", mdot, particle_size=0.09)
+        view = SystemView(sys, artists=[parts])
+        view.progress.set_value(0.5)
+        view.refresh()
+        line = _centreline(_projected(view), "donor", "accretor")
+        assert line.r0 > line.r2
+        expected = 0.09 * line.r0
+        for dot in parts.dots:
+            rad = float(np.linalg.norm(dot.points - dot.get_center(), axis=1).max())
+            assert rad > 0.5 * expected
 
     def test_particles_advance_with_progress(self):
         sys = _transfer_system()
@@ -282,38 +423,63 @@ class TestStreamArtists:
         after = np.array([d.get_center() for d in parts.dots])
         assert np.abs(after - before).max() > 1e-4
 
-    def test_hotspot_tracks_the_rate(self):
-        sys = _transfer_system()
-        mdot = sys.find("donor").props["mass"].rate()
-        hot = HotspotArtist("accretor", mdot)
-        view = SystemView(sys, artists=[hot])
-        view.progress.set_value(0.0)
-        view.refresh()
-        assert float(hot.halo.get_fill_opacity()) == 0.0
-        view.progress.set_value(0.5)
-        view.refresh()
-        assert float(hot.halo.get_fill_opacity()) > 0.3
-
-    def test_hotspot_sits_on_the_accretor(self):
-        sys = _transfer_system()
-        mdot = sys.find("donor").props["mass"].rate()
-        hot = HotspotArtist("accretor", mdot)
-        view = SystemView(sys, artists=[hot])
-        view.progress.set_value(0.5)
-        view.refresh()
-        frame = sys.evaluate(0.5)
-        expected = view.camera.apply(frame.pos[sys.find("accretor")], zoom=view.camera.zoom_at(0.5))
-        assert np.allclose(hot.halo.get_center(), expected, atol=1e-6)
-
     def test_zero_rate_hides_everything(self):
         # A rate that is identically zero must not divide by zero or draw.
         sys = _transfer_system()
         stream = StreamArtist("donor", "accretor", Quantity.constant(0.0))
         parts = StreamParticlesArtist("donor", "accretor", Quantity.constant(0.0))
-        hot = HotspotArtist("accretor", Quantity.constant(0.0))
-        view = SystemView(sys, artists=[stream, parts, hot])
+        disk = AccretionDiskArtist("donor", "accretor", Quantity.constant(0.0))
+        view = SystemView(sys, artists=[stream, parts, disk])
         view.progress.set_value(0.5)
         view.refresh()
         assert max(float(b.get_fill_opacity()) for b in stream.bands) == 0.0
         assert max(float(d.get_fill_opacity()) for d in parts.dots) == 0.0
-        assert float(hot.halo.get_fill_opacity()) == 0.0
+        assert max(float(r.get_fill_opacity()) for r in disk.rings) == 0.0
+
+    def test_disk_is_hidden_outside_the_episode(self):
+        sys = _transfer_system()
+        mdot = sys.find("donor").props["mass"].rate()
+        disk = AccretionDiskArtist("donor", "accretor", mdot)
+        view = SystemView(sys, artists=[disk])
+        for s in (0.0, 0.2, 0.8, 1.0):
+            view.progress.set_value(s)
+            view.refresh()
+            assert max(float(r.get_fill_opacity()) for r in disk.rings) == 0.0
+
+    def test_disk_sits_on_the_accretor(self):
+        sys = _transfer_system()
+        mdot = sys.find("donor").props["mass"].rate()
+        disk = AccretionDiskArtist("donor", "accretor", mdot)
+        view = SystemView(sys, artists=[disk])
+        view.progress.set_value(0.5)
+        view.refresh()
+        frame = sys.evaluate(0.5)
+        expected = view.camera.apply(frame.pos[sys.find("accretor")], zoom=view.camera.zoom_at(0.5))
+        assert np.allclose(disk.rings[0].get_center(), expected, atol=1e-6)
+
+    def test_disk_starts_at_the_accretor_surface(self):
+        # The disk never reaches inside the star: its inner edge is the
+        # accretor's own radius.
+        sys = _transfer_system()
+        mdot = sys.find("donor").props["mass"].rate()
+        disk = AccretionDiskArtist("donor", "accretor", mdot)
+        view = SystemView(sys, artists=[disk])
+        view.progress.set_value(0.5)
+        view.refresh()
+        line = _centreline(_projected(view), "donor", "accretor")
+        centre = disk.rings[0].get_center()
+        radii = np.linalg.norm(disk.rings[0].points - centre, axis=1)
+        assert np.isclose(radii.min(), line.r2, rtol=1e-3)
+
+    def test_disk_fades_outward(self):
+        # Brightest at the inner edge, so the arriving stream blends into
+        # the faint outer rim instead of meeting a hard edge.
+        sys = _transfer_system()
+        mdot = sys.find("donor").props["mass"].rate()
+        disk = AccretionDiskArtist("donor", "accretor", mdot, layers=4)
+        view = SystemView(sys, artists=[disk])
+        view.progress.set_value(0.5)
+        view.refresh()
+        ops = [float(r.get_fill_opacity()) for r in disk.rings]
+        assert ops[0] > ops[-1]
+        assert np.all(np.diff(ops) < 1e-9)

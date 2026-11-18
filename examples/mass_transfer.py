@@ -16,9 +16,9 @@ This example is the reference for the *event* primitives:
     star visibly shrinks and reddens as it is stripped,
   * ``StreamArtist`` draws the material flowing from the donor to the
     accretor as a filled ribbon, ``StreamParticlesArtist`` overlays
-    particles riding it, and ``HotspotArtist`` lights up the impact
-    point; all three are driven by the same rate, so they appear and
-    fade together,
+    particles riding it, and ``AccretionDiskArtist`` draws the disk the
+    material settles into; all of them are driven by the same rate, so
+    they appear and fade together,
   * a small custom ``Artist`` annotates the live transfer rate, and
     hides itself when nothing is being transferred.
 
@@ -38,9 +38,9 @@ from astronim import (
 )
 from astronim.quantities import parse_color
 from astronim.render import (
+    AccretionDiskArtist,
     Artist,
     ClockArtist,
-    HotspotArtist,
     StreamArtist,
     StreamParticlesArtist,
     SystemView,
@@ -57,7 +57,7 @@ T_START = 0.30 * T_END
 T_STOP = 0.70 * T_END
 
 
-M_DONOR_0 = 2.0
+M_DONOR_0 = 1.5
 M_ACCRETOR_0 = 1.0
 M_TRANSFERRED = 0.5  # Msun moved from donor to accretor
 SEP_0 = 1.0  # AU
@@ -93,7 +93,7 @@ def build_system() -> System:
     accretor = Body(
         "accretor",
         accretor_mass,
-        radius=0.20,
+        radius=0.020,
         color=ColorQuantity.blackbody(9000),
     )
 
@@ -158,13 +158,16 @@ class MassTransfer(Scene):
         view.add_artist(ClockArtist(lambda t: f"t = {t / 1e3:.0f} kyr"))
 
         # The event itself: a stream of material from the donor to the
-        # accretor, and a glow where it lands.  All three take the same
-        # rate, so they switch on and off together and their brightness
-        # tracks how fast mass is moving.
+        # accretor, the disk it settles into, and a glow where it lands.
+        # All of them take the same rate, so they switch on and off
+        # together and their brightness tracks how fast mass is moving.
         #
-        # The stream is a filled ribbon (narrow at the donor, widening
-        # into the accretor) with a few particles riding it for a sense
-        # of motion.  Both use the same ``bow`` so they line up.
+        # The stream follows a ballistic Roche-lobe trajectory integrated
+        # in the corotating frame, so its shape is what the potential
+        # actually gives: it leaves through L1 and either hits the
+        # accretor or swings past it.  The disk is sized by the angular
+        # momentum the stream arrives with, so a head-on hit makes a thin
+        # ring and a near miss makes a wide disk -- no tuning needed.
         mdot = transfer_rate(system)
         view.add_artist(
             StreamArtist(
@@ -174,9 +177,9 @@ class MassTransfer(Scene):
                 width=0.85,
                 taper=0.6,
                 layers=4,
-                bow=0.18,
                 color="#ffcf7a",
                 opacity=0.85,
+                z_index=-1,
             )
         )
         view.add_artist(
@@ -186,12 +189,23 @@ class MassTransfer(Scene):
                 mdot,
                 n_particles=36,
                 cycles=10.0,
-                bow=0.18,
-                color="#ffe9bd",
-                particle_size=0.09,
+                color="#ffcf7a",
+                particle_size=0.05,
+                width=0.4,
+                taper=0.6,
+                z_index=-1,
             )
         )
-        view.add_artist(HotspotArtist("accretor", mdot, color="#ffb347", spread=1.1))
+        view.add_artist(
+            AccretionDiskArtist(
+                "donor",
+                "accretor",
+                mdot,
+                color="#ffb347",
+                opacity=0.95,
+                z_index=-1,
+            )
+        )
         view.add_artist(RateArtist(system.find("donor"), mdot))
 
         self.add(view)

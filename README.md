@@ -420,20 +420,20 @@ custom `Artist` for the common cases:
 | --- | --- |
 | `StreamArtist(source, target, rate)` | the stream as a filled ribbon between two offset curves |
 | `StreamParticlesArtist(source, target, rate)` | particles riding that ribbon |
-| `HotspotArtist(node, rate)` | a soft halo around a node |
+| `AccretionDiskArtist(source, target, rate)` | the disk the material settles into |
 
-All three take the event *rate* (a `Quantity`, e.g.
+All of them take the event *rate* (a `Quantity`, e.g.
 `donor.props["mass"].rate()`) and normalise it by its own peak, so they
 switch on and off with the episode and their brightness follows how fast
 the event is happening:
 
 ```python
-from astronim.render import HotspotArtist, StreamArtist, StreamParticlesArtist
+from astronim.render import AccretionDiskArtist, StreamArtist, StreamParticlesArtist
 
 mdot = donor.props["mass"].rate()
-view.add_artist(StreamArtist("donor", "accretor", mdot, width=1.15, bow=0.18))
-view.add_artist(StreamParticlesArtist("donor", "accretor", mdot, bow=0.18))
-view.add_artist(HotspotArtist("accretor", mdot, spread=1.1))
+view.add_artist(StreamArtist("donor", "accretor", mdot, width=1.15, z_index=-1))
+view.add_artist(StreamParticlesArtist("donor", "accretor", mdot, z_index=-1))
+view.add_artist(AccretionDiskArtist("donor", "accretor", mdot, z_index=-1))
 ```
 
 The ribbon is the region between the centreline offset by `+half_width`
@@ -443,18 +443,70 @@ and tapers to a point at the other.  By default the wide end is the
 into the accretor; pass `wide="target"` for the mirror image.
 `layers` nested ribbons give it a soft edge, since manim fills are flat.
 
-Pass the same `bow` (and `shape`) to the ribbon and the particle overlay
-and the particles ride the ribbon exactly.  A particle's position along
-the stream is the *cumulative integral* of the rate, which makes all
-three artists stateless: any progress value gives the same picture, so
-scrubbing to an arbitrary frame is exact and nothing drifts between
-frames.
+The ribbon runs from the source's centre to the target's rather than
+being cut back to their surfaces, so its flat end caps are hidden
+inside the bodies.  Give it a negative `z_index` so it draws behind
+them:
 
-The centreline is a cubic Bezier joined to a Cornu spiral, so the stream
-leaves the donor heading at the accretor and curls progressively tighter
-as it arrives.  `shape={"T": ...}` tunes the curl: the total turn is
-roughly `T**2` radians, so `1.2` (default) curls about 90 degrees into
-the target and `2.5` is a full loop.
+```python
+view.add_artist(StreamArtist("donor", "accretor", mdot, z_index=-1))
+```
+
+Each of the `layers` stops a little short of the one outside it and
+tapers to a point over that last stretch, so the stream feathers out
+into the disk instead of ending on a flat cap.  `trim` sets how much
+shorter each layer is.
+
+`StreamParticlesArtist` scatters its particles across the ribbon's
+width, using a fixed random offset per particle so the scatter is
+identical on every frame.  Pass it the same `width`, `taper` and `wide`
+as the ribbon so the particles stay inside the band, and keep its
+`color` clearly brighter than the ribbon — a particle only a shade
+lighter than the stream it rides is invisible.
+
+A particle's position along the stream is the *cumulative integral* of
+the rate, which makes all of these artists stateless: any progress value
+gives the same picture, so scrubbing to an arbitrary frame is exact and
+nothing drifts between frames.
+
+#### The stream is a real trajectory
+
+The centreline is not a hand-drawn curve.  It is a **ballistic
+Roche-lobe trajectory**, integrated in the corotating frame with the
+Coriolis force included: material leaves the donor through the inner
+Lagrange point `L1` and follows the potential until it reaches the
+disk's outer edge (or the accretor's surface, if the disk would lie
+inside the star).  Nothing is tuned to make it graze — how far it wraps
+is whatever the potential gives, so a compact accretor is swept past by
+a wide arc while a large one is hit almost head-on.
+
+The size of the accretion disk comes from the angular momentum the
+material carries **as it leaves `L1`**, which is the standard result
+(Lubow & Shu 1975; Flannery 1975):
+
+$$r_\text{circ} = \frac{j^2}{G M_\text{acc}} = a\,(1+q)\,\left(\frac{b_1}{a}\right)^4$$
+
+where $b_1$ is the distance from `L1` to the accretor and $q$ is the
+donor-to-accretor mass ratio.  For $q=1$, $b_1 = 0.5a$ and
+$r_\text{circ} = 0.125a$.
+
+This is a property of the *binary* — the mass ratio and the separation —
+and deliberately **not** of the accretor's radius: a bigger star does
+not make a bigger disk, it just swallows the material that would have
+circularised inside it.  So a stream whose $r_\text{circ}$ falls inside
+the star leaves only a thin hot ring at the surface, while one that
+circularises outside it settles into a disk of radius $r_\text{circ}$.
+
+The angular momentum is taken at `L1` rather than further along the
+trajectory because it is *not* conserved in the corotating frame — only
+the Jacobi integral is.  The donor's gravity torques the stream, so $j$
+about the accretor oscillates by tens of percent along the path, and
+sampling it at pericentre would give a value that depends on where the
+integration happened to stop.
+
+`AccretionDiskArtist` draws from the accretor's surface out to
+$r_\text{circ}$, so pass it the same `source`, `target` and `rate` as
+the stream and the two agree.
 
 ## How the pieces fit together
 
