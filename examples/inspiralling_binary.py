@@ -6,10 +6,10 @@ decays.  This demonstrates:
 
   * a ``Group`` whose separation shrinks dramatically (log-interpolated)
     as the orbit decays,
-  * ``TimeMap.log_to_end`` to zoom in on the final, fastest part of the
-    inspiral,
-  * ``view.zoom_to_fit()`` so the shrinking binary keeps a constant size
-    on screen instead of vanishing into a dot.
+  * a plain ``TimeMap.linear`` and a fixed camera, so the inspiral is
+    actually *visible*: ``zoom_to_fit()`` would rescale every frame to
+    keep the binary the same size on screen, which cancels the shrinking
+    orbit exactly.
 
 Run with:  uv run python examples/inspiralling_binary.py --disable_caching
 """
@@ -48,7 +48,8 @@ def build_system() -> System:
     binary = OrbitGroup(star1, star2, sep=a, ecc=0.0, name="binary")
 
     return System(
-        binary, TimeMap.log_to_end(0, T_END, floor=1e4),
+        binary,
+        TimeMap.linear(0, T_END),
         speed=FixedOrbits("binary", 12, gamma=0.5),
     )
 
@@ -60,7 +61,7 @@ class InspirallingBinary(Scene):
         self.camera.background_color = "#0b0d12"
         system = build_system()
 
-        view = SystemView(system).zoom_to_fit()
+        view = SystemView(system)
         view.add_artist(ClockArtist(lambda t: f"t = {t / 1e3:.0f} kyr"))
 
         self.add(view)

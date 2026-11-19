@@ -53,9 +53,10 @@ uv run python examples/inspiralling_binary.py --disable_caching
 ```
 
 Two stars on a circular orbit that slowly spirals together as the orbit
-decays. Demonstrates a log-interpolated shrinking separation and
-`TimeMap.log_to_end` to zoom in on the final, fastest part of the
-inspiral.
+decays. Demonstrates a log-interpolated shrinking separation on a plain
+`TimeMap.linear` with a fixed camera, so the inspiral is actually
+visible — `zoom_to_fit()` would rescale every frame to keep the binary
+the same size on screen, cancelling the shrinking orbit exactly.
 
 ## Mass Transfer
 
@@ -88,6 +89,29 @@ as it is stripped. This is the reference for the **event** primitives:
   a head-on hit leaves a thin ring and a near miss makes a wide disk.
 - A small custom `Artist` annotates the live rate and hides itself when
   nothing is being transferred.
+
+## Gravitational Wave
+
+```bash
+uv run python examples/gravitational_wave.py --disable_caching
+```
+
+Two 1.4 Msun compact objects spiral together and merge, radiating
+gravitational waves. This is the reference for a **transient** event, as
+opposed to the sustained episode in `mass_transfer.py`:
+
+- The separation follows the Newtonian quadrupole inspiral,
+  `a(t) = a0 (1 - t/t_c)**(1/4)`, so the orbit shrinks ever faster and
+  the animation naturally speeds up towards the merger.
+- **`Switch`** swaps the binary for a single remnant at `T_MERGE`, which
+  is how a node disappears from the tree. Every stage is placed at the
+  same centre, so the remnant appears exactly where the binary's centre
+  of mass was.
+- A custom `WavefrontArtist` draws concentric rings radiating from the
+  centre of mass. Their amplitude follows the separation, so the waves
+  brighten as the pair closes in and then decay through the ringdown.
+  It centres on the *root* rather than the binary, because the binary
+  stops existing at the merger but the waves must keep travelling.
 
 ## Custom Artists
 
