@@ -49,18 +49,25 @@ never shows it. The user's verdict on that version was blunt — *"that
 curve in the mass is much too shallow, it was good how it was before
 just the orbits jumped too much."*
 
-So the real requirement is: **keep the honest instantaneous mass drop,
-and stop the bodies from jumping.**
+So the first attempt at a fix was: **keep the honest instantaneous mass
+drop, and stop the bodies from jumping.** That attempt is Proposal 1
+below — and it was reverted, for reasons that turned out to matter more
+than the original problem.
 
 ---
 
-## Proposal 1: `split` on `OrbitGroup`
+## Proposal 1: `split` on `OrbitGroup` — proposed, then reverted
 
-### The change
+This one is worth recording in full, because it was implemented, tested,
+committed, and then deliberately taken back out. The reasoning that
+killed it is more useful than the code was.
 
-One new parameter. `split` is the fraction of the separation given to
-child `a`. `None` (the default) keeps the live-mass behaviour; a number
-pins the bodies instead.
+### What it did
+
+`split` was a new parameter on `OrbitGroup`: the fraction of the
+separation given to child `a`. `None` (the default) kept the live-mass
+behaviour; a number pinned the bodies' distances from the centre
+instead, so a mass change moved the *barycentre* rather than the bodies.
 
 ```python
 # Before: the bodies move when the mass changes.
@@ -70,7 +77,7 @@ binary = OrbitGroup(star, companion, sep=3.0)
 binary = OrbitGroup(star, companion, sep=3.0, split=0.4)
 ```
 
-The implementation is four lines in `OrbitMechanics.elements()`:
+The implementation was four lines in `OrbitMechanics.elements()`:
 
 ```python
 split = getattr(g, "split", None)
@@ -84,93 +91,92 @@ return dict(
 )
 ```
 
-Note that `wb` is now `1 - wa` rather than `ma / M`. When `split` is
-`None` those are identical, so the default path is unchanged; when
-`split` is fixed, `wb` has to be the complement or the two bodies would
-not stay a fixed distance apart.
+`wb` became `1 - wa` rather than `ma / M`. When `split` is `None` those
+are identical, so the default path was unchanged; when `split` is fixed,
+`wb` has to be the complement or the two bodies would not stay a fixed
+distance apart.
 
-`split` goes through `as_quantity`, so it can vary over time — a
-separation that starts mass-weighted and becomes fixed, for instance.
+### Why it was reverted
 
-### Verification
+The visual result was wrong, and the reason is structural rather than
+cosmetic.
 
-The clearest check is the mass-weighted barycentre either side of the
-collapse, with a 15 M☉ star and a 10 M☉ companion at 3 AU:
+With a fixed split, the group's placement centre is pinned and the
+barycentre moves. Inside a single orbit that looks like the barycentre
+revolving around the centre of the screen — which is exactly backwards
+from what the eye expects, and it reads as a bug even when the numbers
+are right.
 
-| `split` | t = 49 | t = 51 | behaviour |
-| --- | --- | --- | --- |
-| `None` | (0, 0) | (0, 0) | barycentre pinned, bodies jump |
-| `0.4` | (0, 0) | (1.427, −0.111) | bodies pinned, barycentre jumps |
+Worse, it breaks nesting. A group's placement centre is what its parent
+sees. If a group's centre is no longer its own barycentre, then a group
+nested inside another group contributes a centre that has nothing to do
+with its contents, and the parent's barycentre is no longer the
+barycentre of the whole subtree. Every level of nesting compounds the
+error. The live-mass split is what makes `pos[group]` mean "the
+barycentre of this subtree" at every level, and that invariant is worth
+more than the honesty of an instantaneous mass drop.
 
-That is exactly the trade, and it is the right one: the barycentre
-moving is the *physically meaningful* consequence of the star losing its
-envelope, and the bodies staying put is what the eye expects.
+The deciding argument was the scope of the library. astronim is an
+animation tool, not a simulation code. It is not going to model the
+ejecta, the kick, the orbit's response to the mass loss, or the
+relaxation to a new equilibrium. Given that, holding the orbit fixed and
+letting the bodies slide is the honest *animation*: it shows the one
+thing the model actually knows (the star got lighter, so the companion
+moved inward) without pretending to know the rest.
 
-### A surprise: `BarycentreArtist` was drawing the wrong thing
+### What replaced it
 
-`BarycentreArtist` marked `frame.pos[group]` — the group's *placement
-centre*. With the default live-mass split, the placement centre and the
-mass-weighted barycentre are the same point, so the artist had always
-looked correct. With a fixed split they part company, and the marker
-stayed pinned at the origin while the real barycentre leapt 1.4 AU away.
-
-The fix was to make the artist compute the mass-weighted centre of the
-group's bodies. That needed `centre_of_mass` to be reachable from an
-artist, which was friction point 4 — so it moved onto `Frame` in the
-same commit:
-
-```python
-# src/astronim/systems/base.py
-@dataclass
-class Frame:
-    ...
-    def centre_of_mass(self, nodes=None):
-        """Mass-weighted mean position of the active bodies."""
-```
-
-`render/view.py` keeps a thin wrapper so existing imports still work.
-
-This is a good example of a change that looks like a one-liner and turns
-out to expose a latent bug. The artist had been *accidentally* correct
-for its whole life.
-
-### The example, rewritten
-
-`core_collapse_binary.py` now uses the honest step:
+The mass drop is now fast but **continuous**, over a window of half a
+percent of the star's life — about 0.15 s of a 30 s animation:
 
 ```python
+T_SHED = T_BOOM - 0.005 * T_END
+
 mass = Quantity.interp(
-    [0.0, T_MS_END, T_RSG, T_BOOM],
-    [M_PROGENITOR, 14.5, 12.0, 12.0],
+    [0.0, T_MS_END, T_SHED, T_BOOM],
+    [M_PROGENITOR, 14.5, 12.0, M_REMNANT],
     kind="pchip",
-).then(T_BOOM, M_REMNANT)
-
-binary = OrbitGroup(star, companion, sep=SEP, split=SPLIT, name="binary")
+)
 ```
 
-Measured across the collapse at the system's own sample resolution, the
-bodies move 0.002 AU per sample — pure orbital motion, no jump. Before
-the change the same measurement showed a lurch of over an AU.
+Over a window that short the slide reads as a jump anyway, so nothing is
+lost visually, and because the mass is continuous the bodies slide
+rather than teleport. Measured across the collapse:
 
-### Tests
+| t (Myr) | M (M☉) | group centre | companion radius |
+| --- | --- | --- | --- |
+| 0.00 | 15.00 | (0, 0) | 1.800 AU |
+| 10.73 | 12.04 | (0, 0) | 1.639 AU |
+| 10.79 | 3.45 | (0, 0) | 0.769 AU |
+| 10.81 | 1.40 | (0, 0) | 0.368 AU |
+| 12.00 | 1.40 | (0, 0) | 0.368 AU |
 
-Six new tests in `tests/test_group.py::TestOrbitSplit`:
+The barycentre never moves. The companion slides 1.80 → 0.37 AU. That is
+the behaviour the user asked for, and it is what the library now
+documents.
 
-- `test_default_split_follows_the_masses` — the default still moves the bodies
-- `test_fixed_split_pins_the_bodies` — the radii from the centre are unchanged
-- `test_fixed_split_moves_the_barycentre` — the barycentre moves by > 1 AU
-- `test_split_sets_the_distance_ratio` — `split=0.4` really is 40/60
-- `test_split_accepts_a_quantity` — a time-varying split works
+### What survived
 
-One of these failed first time, and the failure was instructive. I had
-written `test_fixed_split_pins_the_bodies` to compare *absolute*
-positions either side of the collapse, and it failed with a 0.12 AU
-difference. The bodies are still orbiting, so their absolute positions
-change all the time; the invariant is the *distance from the group
-centre*. The test now compares radii, which is what "pinned" actually
-means.
+Two things from this proposal were kept, because they were improvements
+independent of `split`:
 
----
+- **`Frame.centre_of_mass()`** moved out of `render/view.py` onto
+  `Frame`, where it belongs. `render/view.py` keeps a thin wrapper.
+- **`BarycentreArtist`** briefly computed the mass-weighted centre
+  rather than reading `frame.pos[group]`. With `split` gone the two are
+  identical again, so the artist went back to the simpler form — but the
+  investigation is what surfaced the `centre_of_mass` placement problem.
+
+The six `TestOrbitSplit` tests were removed with the feature.
+
+### The lesson
+
+A parameter that makes one example look better can quietly break an
+invariant that every other example depends on. `pos[group] ==
+barycentre(subtree)` was never written down anywhere; it was true by
+construction, and `split` was the first thing to violate it. The right
+response to "this example needs different behaviour" is sometimes to
+change the example, not the library.
 
 ## Proposal 2: reserve `Switch` for topology
 
@@ -486,7 +492,7 @@ example for no behavioural gain. Left alone.
 
 | | Before | After |
 | --- | --- | --- |
-| Tests | 160 | 219 |
+| Tests | 160 | 214 |
 | New test files | — | `test_color.py`, `test_placements.py`, `test_events.py` |
 | New library modules | — | `placements.py`, `events.py` |
 | `ruff check` | clean | clean |
@@ -496,11 +502,13 @@ Commits, in order:
 
 ```
 4b233d0  Add split to OrbitGroup so mass changes move the barycentre, not the bodies
+         (reverted in the final commit)
 a223adb  Reserve Switch for topology changes; add ColorQuantity.step and .then
 257de71  Promote TablePlacement into the library and add Group.from_table
 baccd6e  Move the anchor onto Camera, let Switch take None stages
 5a75004  Add an Event API and collapse mass_transfer.py onto it
 015f52e  Document split, the anchored camera, table-driven groups and events
+         Revert split; use a fast continuous mass drop instead
 ```
 
 ---
@@ -518,8 +526,27 @@ when a derived quantity misbehaves, look at what it is derived from.
 
 **A default can be correct and still be wrong.** The live-mass split is
 the physically right default. It is also the reason the collapse example
-was wrong for two sessions. The fix was not to change the default but to
-make the alternative expressible in one parameter.
+was wrong for two sessions. The first fix was to make the alternative
+expressible in one parameter — and that turned out to be the wrong fix,
+because it broke an invariant every other example depended on. The
+second fix was to change the example instead.
+
+**An invariant that is true by construction is still an invariant.**
+`pos[group] == barycentre(subtree)` was never written down anywhere. It
+was true because of how the placement worked, and every nested system
+relied on it. `split` was the first thing to violate it, and the
+breakage showed up as "the barycentre revolves around the centre of the
+screen" — a visual symptom of a structural problem. When a change makes
+one example look better and the rest look strange, the invariant is
+telling you something.
+
+**Know what the library is for.** astronim is an animation tool, not a
+simulation code. It does not model ejecta, kicks, or the orbit's
+response to mass loss. Given that, holding the orbit fixed and letting
+the bodies slide is the honest *animation*: it shows the one thing the
+model knows without pretending to know the rest. Reaching for more
+physical fidelity would have meant building a simulation, which is a
+different project.
 
 **Latent bugs hide behind coincidences.** `BarycentreArtist` was correct
 for its entire life because two different quantities happened to be
@@ -530,7 +557,8 @@ was looking, because the artist had never been wrong before.
 absolute positions and failed, because the bodies are still orbiting.
 "Pinned" means the distance from the centre is constant, not that the
 position is. Getting the invariant right is most of the work of writing
-a good test.
+a good test — and in this case the test was right about a feature that
+should not have existed.
 
 **Shared keyword dicts are a trap.** Passing `**kwargs` to several
 constructors looks like it saves repetition, and it does — until the

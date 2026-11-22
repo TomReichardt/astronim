@@ -145,16 +145,25 @@ uv run python examples/core_collapse_binary.py --disable_caching
 
 The same star, now with a 10 Msun companion, so the `Switch` sits
 *inside* an `OrbitGroup` rather than at the root. This is the case where
-the placement question bites: by default the orbit splits the
-separation by **live mass**, so a discontinuous mass drop would make
-both bodies lurch.
+the placement question bites: the orbit divides the separation by
+**live mass**, so the bodies slide inward as the star lightens — the
+companion moves from 1.64 AU to 0.37 AU — while the group's barycentre
+stays exactly where it was.
 
-The orbit is therefore given a fixed `split`, which pins the two
-bodies' distances from the group's centre. The mass can then drop in a
-single honest step — 12 Msun → 1.4 Msun at `T_BOOM` — and what moves is
-the **barycentre**, not the bodies. That is the right reading: the star
-really does lose its envelope in an instant, and the pair's centre of
-mass really does shift.
+That is the design decision this example is built around. The
+barycentre is the group's placement centre and it does not move when the
+masses change; the bodies absorb the whole change. That keeps nested
+systems well behaved — a group's centre is always its own barycentre,
+whatever its children are doing — and it means the camera never has to
+chase anything.
+
+The mass drop is fast but **continuous** rather than instantaneous,
+because a true step would teleport both bodies. Over a window of half a
+percent of the star's life the slide reads as a jump anyway, so nothing
+is lost visually. The orbit's shape is held fixed across the drop (the
+eccentricity and semi-major axis are not recomputed from the new
+masses), which is not what a real supernova does, but it is simple and
+it keeps the animation legible.
 
 ## Core Collapse from a Table
 

@@ -234,36 +234,46 @@ purely in physical units.
 
 An `OrbitGroup` divides the separation between its two children by
 **live mass**, so the group's barycentre stays at the placement centre
-and the bodies move as the masses change.  That is the right default for
-a system whose masses evolve smoothly.
+and the bodies move as the masses change.
 
-It is the wrong default when a mass changes *discontinuously* — a star
-collapsing to a neutron star loses most of its mass in an instant, and
-with a live-mass split both bodies would lurch.  Pass a fixed `split`
-instead, which pins the two bodies' distances from the centre:
+That is deliberate, and it is what keeps nested systems well behaved: a
+group's centre is always its own barycentre, whatever its children are
+doing.  A group nested inside another group therefore contributes a
+well-defined centre to its parent, and the parent's own barycentre is
+unaffected by what happens inside it.
+
+The consequence is that a mass change moves the *bodies*, not the
+centre.  When a star collapses and lightens, its companion slides inward
+to keep the barycentre fixed.  If the mass change is a true step, that
+slide is a teleport — so give the mass a short continuous ramp instead.
+Over a window that is small compared with the animation the slide reads
+as a jump anyway, and nothing teleports.
 
 ```python
-binary = OrbitGroup(star, companion, sep=3.0, split=0.4)
+# Fast but continuous: the bodies slide, the barycentre holds still.
+mass = Quantity.interp(
+    [0.0, T_MS_END, T_SHED, T_BOOM],
+    [15.0, 14.5, 12.0, 1.4],
+    kind="pchip",
+)
 ```
 
-Now the bodies hold still and the **barycentre** is what moves.  That is
-the honest reading: the star really does lose its envelope in an
-instant, and the pair's centre of mass really does shift.
-
-`split` is the fraction of the separation given to child `a`, and it
-accepts a quantity, so it can vary over time.  The default `None` keeps
-the live-mass behaviour.
+The orbit's shape is not recomputed from the new masses — the
+eccentricity and semi-major axis are whatever you declared them to be.
+That is not what a real supernova does, but astronim is an animation
+library rather than a simulation code, and holding the orbit fixed keeps
+the result legible.
 
 ### Anchoring the camera to the barycentre
 
-When the barycentre moves, the natural view is to keep it centred and
-let the camera follow it.  That is a camera property:
+If you *do* want the barycentre centred — for a system whose centre
+drifts, or one placed off-origin — that is a camera property:
 
 ```python
 view = SystemView(system, camera=Camera(anchor=True, ease=0.04))
 ```
 
-The pan is eased rather than snapped, so when the barycentre leaps the
+The pan is eased rather than snapped, so when the barycentre moves the
 camera glides across instead of cutting.  The bodies keep their true
 positions throughout — only the camera moves.
 

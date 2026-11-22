@@ -13,19 +13,28 @@ placement question starts to matter:
     The orbit places the switch node itself, and the switch's stages
     inherit that slot -- so the remnant appears exactly where the
     progenitor was, with no extra machinery,
-  * the orbit is given a fixed ``split``, so the two bodies keep their
-    distances from the group's centre.  Without it the orbit would
-    divide the separation by *live* mass, and the star's mass dropping
-    from 12 Msun to 1.4 Msun in an instant would make both bodies lurch.
-    With a fixed split the bodies hold still and the **barycentre**
-    moves instead -- which is the honest reading: the star really does
-    lose its envelope in an instant, and the pair's centre of mass
-    really does shift.
+  * the progenitor's mass drops **fast but continuously**, over a short
+    window at the collapse.  The orbit divides the separation by live
+    mass, so the bodies slide inward as the star lightens -- the
+    companion moves from 1.64 AU to 0.37 AU -- while the group's
+    barycentre stays exactly where it was.
 
-Because the split is fixed, the mass curve can be honest: it drops in a
-single step at ``T_BOOM`` rather than sliding down over the last sliver
-of the animation.  ``core_collapse_table.py`` shows the same event with
-the positions coming from a table instead of a Kepler solve.
+That last point is the design decision this example is built around.
+The barycentre is the group's placement centre, and it does not move
+when the masses change; the bodies absorb the whole change.  That keeps
+nested systems well behaved -- a group's centre is always its own
+barycentre, whatever its children are doing -- and it means the camera
+never has to chase anything.
+
+The mass drop is continuous rather than instantaneous because a true
+step would teleport both bodies.  Over a window this short the slide
+reads as a jump anyway, so nothing is lost visually.  The orbit's shape
+is held fixed across the drop (the eccentricity and semi-major axis are
+not recomputed from the new masses), which is not what a real
+supernova does, but it is simple and it keeps the animation legible.
+
+``core_collapse_table.py`` shows the alternative, where the positions
+come from a table and the mass can drop however it likes.
 
 Run with:  uv run python examples/core_collapse_binary.py --disable_caching
 """
@@ -59,46 +68,54 @@ T_END = 12.0e6  # yr, the lifetime of a 15 Msun star
 T_MS_END = 0.75 * T_END  # end of core hydrogen burning
 T_RSG = 0.88 * T_END  # envelope fully swollen
 T_BOOM = 0.90 * T_END  # core collapse; the Switch happens here
+# The envelope is ejected over a short window ending at the collapse.
+# Half a percent of the star's life is about 0.15 s of animation: fast
+# enough to read as an explosion, slow enough that the bodies slide
+# rather than teleport.
+T_SHED = T_BOOM - 0.005 * T_END
 
 M_PROGENITOR = 15.0  # Msun
 M_COMPANION = 10.0  # Msun
 M_REMNANT = 1.4  # Msun, the Chandrasekhar mass
 
 SEP = 3.0  # AU
-# The fraction of the separation given to the star.  Fixed, so the
-# bodies hold their distances from the centre and the barycentre moves
-# when the star's mass drops.
-SPLIT = M_COMPANION / (M_PROGENITOR + M_COMPANION)  # 0.4
 
 
 def build_system() -> System:
     """A massive star collapsing beside its companion (no Manim dependency)."""
 
     # 1. The progenitor's mass.  It loses a little to winds over its life,
-    #    then drops to the remnant's mass in a single step at the collapse.
-    #    The step is honest: the envelope really is ejected in an instant
-    #    compared with the star's life.  It is safe because the orbit's
-    #    split is fixed, so the drop does not move the bodies.
+    #    then sheds almost everything as the envelope is ejected.
+    #
+    #    The drop is fast but continuous, and it ends exactly at T_BOOM
+    #    so the mass is continuous across the Switch.  A true step would
+    #    be more honest about the physics, but the orbit divides the
+    #    separation by live mass, so a step would teleport both bodies.
+    #    Over a window this short the slide reads as a jump anyway.
+    #
+    #    The mass split goes as m/(m+M), so the last part of the drop
+    #    moves the bodies furthest: 12 -> 1.4 Msun shifts the companion
+    #    from 1.64 AU to 0.37 AU.  The group's barycentre does not move
+    #    at all -- it is the placement centre, and the bodies absorb the
+    #    whole change.
     mass = Quantity.interp(
-        [0.0, T_MS_END, T_RSG, T_BOOM],
-        [M_PROGENITOR, 14.5, 12.0, 12.0],
+        [0.0, T_MS_END, T_SHED, T_BOOM],
+        [M_PROGENITOR, 14.5, 12.0, M_REMNANT],
         kind="pchip",
         name="mass",
     )
-    wind = mass
-    mass = Quantity(lambda t: np.where(np.asarray(t) < T_BOOM, wind(t), M_REMNANT), name="mass")
 
     # 2. Radius and temperature.  The star swells into a red supergiant,
     #    then shrinks as the envelope is stripped away.
     radius = Quantity.interp(
-        [0.0, T_MS_END, T_RSG, T_BOOM],
-        [0.28, 0.42, 0.60, 0.30],
+        [0.0, T_MS_END, T_RSG, T_SHED, T_BOOM],
+        [0.28, 0.42, 0.60, 0.30, 0.30],
         kind="pchip",
         name="radius",
     )
     teff = Quantity.interp(
-        [0.0, T_MS_END, T_RSG, T_BOOM],
-        [30000.0, 25000.0, 3500.0, 6000.0],
+        [0.0, T_MS_END, T_RSG, T_SHED, T_BOOM],
+        [30000.0, 25000.0, 3500.0, 6000.0, 6000.0],
         kind="pchip",
         name="teff",
     )
@@ -131,7 +148,7 @@ def build_system() -> System:
     #    exactly where the progenitor was.
     star = Switch([progenitor, remnant], [T_BOOM], name="collapse")
 
-    binary = OrbitGroup(star, companion, sep=SEP, split=SPLIT, name="binary")
+    binary = OrbitGroup(star, companion, sep=SEP, name="binary")
 
     return System(
         binary,

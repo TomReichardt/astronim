@@ -48,14 +48,6 @@ class OrbitPlacement(Placement):
         ellipse.  A Quantity makes the orbit precess.
     direction : int, optional
         ``+1`` counter-clockwise, ``-1`` clockwise.
-    split : float or Quantity, optional
-        Fraction of the separation given to child ``a``.  ``None``
-        (default) derives it from the live masses, so the group's
-        barycentre stays at ``c`` and the bodies move when the masses
-        change.  A fixed value pins the two bodies' distances from ``c``
-        instead, so a mass change moves the *barycentre* rather than the
-        bodies -- which is what you want when a star collapses and its
-        mass drops discontinuously.
     """
 
     def __init__(
@@ -66,7 +58,6 @@ class OrbitPlacement(Placement):
         phase: float = 0.0,
         periapsis=0.0,
         direction: int = 1,
-        split=None,
     ):
         if direction not in (1, -1):
             raise ValueError("direction must be +1 or -1")
@@ -75,7 +66,6 @@ class OrbitPlacement(Placement):
         self.phase0 = float(phase)
         self.periapsis = as_quantity(periapsis)
         self.direction = direction
-        self.split = None if split is None else as_quantity(split)
 
     def place(self, group, system, c, active, s, t, pos, act):
         a, b = group.children()
@@ -112,14 +102,6 @@ class OrbitGroup(Group):
         ellipse.  A Quantity makes the orbit precess.
     direction : int, optional
         ``+1`` counter-clockwise, ``-1`` clockwise.
-    split : float or Quantity, optional
-        Fraction of the separation given to child ``a``.  ``None``
-        (default) derives it from the live masses, so the group's
-        barycentre stays at ``c`` and the bodies move when the masses
-        change.  A fixed value pins the two bodies' distances from ``c``
-        instead, so a mass change moves the *barycentre* rather than the
-        bodies -- which is what you want when a star collapses and its
-        mass drops discontinuously.
     name : str, optional
         Name for the group (defaults to ``"(a.name+b.name)"``).
 
@@ -127,6 +109,12 @@ class OrbitGroup(Group):
     -----
     Use :meth:`from_peri_apo` if your simulation gives periapsis and
     apoapsis distances rather than semi-major axis and eccentricity.
+
+    The separation is divided between the two children in proportion to
+    their **live** masses, so the group's barycentre stays at the
+    placement centre and the bodies move as the masses change.  That
+    keeps nested systems well behaved: a group's centre is always its
+    own barycentre, whatever its children are doing.
     """
 
     def __init__(
@@ -139,7 +127,6 @@ class OrbitGroup(Group):
         phase: float = 0.0,
         periapsis=0.0,
         direction: int = 1,
-        split=None,
         name: str | None = None,
     ):
         self.a, self.b = a, b
@@ -148,10 +135,9 @@ class OrbitGroup(Group):
         self.phase0 = float(phase)
         self.periapsis = as_quantity(periapsis)
         self.direction = direction
-        self.split = None if split is None else as_quantity(split)
         super().__init__(
             (a, b),
-            placement=OrbitPlacement(sep, ecc=ecc, phase=phase, periapsis=periapsis, direction=direction, split=split),
+            placement=OrbitPlacement(sep, ecc=ecc, phase=phase, periapsis=periapsis, direction=direction),
             name=name or f"({a.name}+{b.name})",
         )
 

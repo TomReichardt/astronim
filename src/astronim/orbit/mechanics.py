@@ -186,17 +186,11 @@ class OrbitMechanics(Mechanics):
         a = np.asarray(g.sep(t), dtype=float)
         if self.system.log_map is not None:
             a = np.asarray(self.system.log_map(a), dtype=float)
-        # The split is the fraction of the separation given to child a.
-        # By default it follows the live masses, so the barycentre stays
-        # put and the bodies move as the masses change.  A fixed split
-        # pins the bodies instead, so a mass change moves the barycentre.
-        split = getattr(g, "split", None)
-        wa = np.asarray(mb / M, dtype=float) if split is None else np.asarray(split(t), dtype=float)
         return dict(
             a=a,
             e=np.clip(np.asarray(g.ecc(t), dtype=float), 0.0, 0.99),
-            wa=wa,  # a's displacement = wa * relative vector
-            wb=1.0 - wa,  # b's displacement = -wb * relative vector
+            wa=np.asarray(mb / M, dtype=float),  # a's displacement = wa * relative vector
+            wb=np.asarray(ma / M, dtype=float),  # b's displacement = -wb * relative vector
             M=np.asarray(self.mean_anomaly(g, s), dtype=float),
             w=np.asarray(g.periapsis(t), dtype=float),  # argument of periapsis
         )
