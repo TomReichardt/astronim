@@ -230,6 +230,76 @@ cameras without touching the physics.  It also means `System` has no
 dependency on manim's frame size, so it can be inspected and tested
 purely in physical units.
 
+### Who moves when the masses change
+
+An `OrbitGroup` divides the separation between its two children by
+**live mass**, so the group's barycentre stays at the placement centre
+and the bodies move as the masses change.  That is the right default for
+a system whose masses evolve smoothly.
+
+It is the wrong default when a mass changes *discontinuously* — a star
+collapsing to a neutron star loses most of its mass in an instant, and
+with a live-mass split both bodies would lurch.  Pass a fixed `split`
+instead, which pins the two bodies' distances from the centre:
+
+```python
+binary = OrbitGroup(star, companion, sep=3.0, split=0.4)
+```
+
+Now the bodies hold still and the **barycentre** is what moves.  That is
+the honest reading: the star really does lose its envelope in an
+instant, and the pair's centre of mass really does shift.
+
+`split` is the fraction of the separation given to child `a`, and it
+accepts a quantity, so it can vary over time.  The default `None` keeps
+the live-mass behaviour.
+
+### Anchoring the camera to the barycentre
+
+When the barycentre moves, the natural view is to keep it centred and
+let the camera follow it.  That is a camera property:
+
+```python
+view = SystemView(system, camera=Camera(anchor=True, ease=0.04))
+```
+
+The pan is eased rather than snapped, so when the barycentre leaps the
+camera glides across instead of cutting.  The bodies keep their true
+positions throughout — only the camera moves.
+
+The easing is applied to the *masses*, not to the camera position.  The
+barycentre is a mass-weighted mean, so smoothing the mass history
+smooths the barycentre itself, and the camera can then track it exactly.
+Smoothing the camera position directly would leave it permanently
+lagging a barycentre that keeps orbiting, and never settling on it.
+
+### Driving a group from a table
+
+If your positions come from an external N-body code or a
+stellar-evolution history file, you do not need a new node type: a
+`Placement` is just a strategy for positioning a group's children, so
+reading the offsets out of a table is enough.
+
+```python
+from astronim import Group, Table
+
+tab = Table.from_csv("history.csv", time="star_age")
+binary = Group.from_table(
+    tab,
+    {"star": ("star_x", "star_y"), "planet": ("planet_x", "planet_y")},
+)
+```
+
+`TablePlacement` (in `astronim.placements`) is the underlying placement,
+and it is exported from the package root.  The offsets are *added* to the
+group's own position, so a table-driven group can still be nested inside
+an orbiting one.
+
+Because the positions are tabulated independently of the masses, a mass
+can drop in a single row without moving anything — which is exactly what
+a core-collapse history needs.  `examples/core_collapse_table.py` is the
+worked example.
+
 The one exception is `log`, which genuinely is geometry: it changes the
 semi-major axis the Kepler solve sees, so it cannot be applied after the
 fact.  It is therefore a `System` constructor argument, set once, rather
@@ -280,6 +350,8 @@ astronim/
 │   │   ├── kepler.py        #   solve_kepler, true_anomaly
 │   │   └── diagnostics.py   #   check_layout, check_motion
 │   ├── table.py             # Table (CSV/dict -> Quantity timelines)
+│   ├── placements.py        # TablePlacement (drive a group from a table)
+│   ├── events.py            # Event, MassTransfer (process events)
 │   ├── scale.py             # Scale, log_scale, linear_scale, system_extent
 │   ├── render/              # manim rendering layer
 │   │   ├── base.py          #   Artist base, to_manim_color, sample_path
@@ -401,15 +473,53 @@ rate is guaranteed to be consistent with the mass history.
 `"pchip"` tables when you intend to differentiate them; a piecewise
 linear table has a piecewise constant derivative.
 
-For a *structural* event — a third body that only exists after a
-merger — use `Switch`, which shows different sub-trees in different
-eras:
+### Events
+
+An **event** is a plain Python object that owns one physical process and
+supplies everything that process implies: the quantities it changes, the
+rate recovered from them, and the artists that draw it.  Declaring the
+process once means it cannot disagree with itself:
 
 ```python
-Switch([before, after], [t_merger])
+transfer = MassTransfer(donor, accretor, start=T_START, stop=T_STOP, amount=0.5, sep=(1.0, 1.6))
+
+binary = OrbitGroup(donor, accretor, sep=transfer.sep)
+for artist in transfer.artists():
+    view.add_artist(artist)
 ```
 
-`examples/mass_transfer.py` is the worked example of all of this.
+`transfer.done` is the cumulative ramp, `transfer.rate` the transfer
+rate, `transfer.sep` the separation history, and `transfer.artists()`
+the stream, particles and disk.  Events are ordinary objects with
+ordinary constructors — there is no schema, and they compose with the
+rest of the library.
+
+### Structural events
+
+For an event that changes the *topology* of the tree — a merger (two
+bodies become one) or a disruption (one becomes none) — use `Switch`,
+which shows different sub-trees in different eras:
+
+```python
+Switch([before, after], [t_merger])   # a merger
+Switch([star, None], [t_disrupt])     # a disruption; None means "nothing here"
+```
+
+A 1-to-1 replacement is *not* a structural event: it is a property
+change, and belongs in the properties.  Give one body stepped quantities
+instead:
+
+```python
+star = Star(
+    "star",
+    Quantity.step(T_BOOM, 15.0, 1.4),
+    radius=Quantity.interp(knots, radii, kind="pchip").then(T_BOOM, 0.08),
+    color=ColorQuantity.blackbody(teff).then(T_BOOM, "#cfe4ff"),
+)
+```
+
+`examples/mass_transfer.py` is the worked example of the event API, and
+`examples/core_collapse.py` of the stepped-property form.
 
 ### Drawing an event
 

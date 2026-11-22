@@ -66,8 +66,13 @@ uv run python examples/mass_transfer.py --disable_caching
 
 Roche-lobe overflow: a 2 Msun donor sheds 0.5 Msun onto a 1 Msun
 companion, the orbit widens in response, and the donor shrinks and cools
-as it is stripped. This is the reference for the **event** primitives:
+as it is stripped. This is the reference for the **event** API:
 
+- **`MassTransfer`** declares the episode once — donor, accretor, start,
+  stop, amount — and derives everything from it: the two mass histories,
+  the transfer rate, the separation history, and the artists. There is
+  no second place for the episode to be described, so the stream cannot
+  disagree with the masses.
 - **`Quantity.ramp`** drives the *cumulative* change — the fraction of
   mass transferred goes 0 → 1 across the episode and then stays at 1.
 - **`Quantity.window`** is the *gate* — 1 while the episode is running
@@ -121,11 +126,16 @@ uv run python examples/core_collapse.py --disable_caching
 
 A single 15 Msun star runs from the zero-age main sequence through the
 red supergiant phase and collapses to a 1.4 Msun neutron star. This is
-the simplest **one-to-one event**: a `Switch` at the root swaps the
-progenitor for the remnant at `T_BOOM`, and because every stage is
-placed at the same centre the remnant appears exactly where the star
-was. A custom `ShockwaveArtist` fires a flash and three staggered rings
-at the collapse, and a `CaptionArtist` names the current phase.
+the simplest **one-to-one event**, and because nothing about the tree
+changes it needs no `Switch` at all: one `Star` whose mass, radius and
+colour are stepped quantities says the same thing in one node. A custom
+`ShockwaveArtist` fires a flash and three staggered rings at the
+collapse, and a `CaptionArtist` names the current phase.
+
+`Switch` is reserved for events that change the *topology* — a merger
+(two bodies become one) or a disruption (one becomes none). A 1-to-1
+replacement is a property change, and property changes belong in the
+properties.
 
 ## Core Collapse in a Binary
 
@@ -135,11 +145,16 @@ uv run python examples/core_collapse_binary.py --disable_caching
 
 The same star, now with a 10 Msun companion, so the `Switch` sits
 *inside* an `OrbitGroup` rather than at the root. This is the case where
-the placement question bites: the orbit splits the separation by **live
-mass**, so a discontinuous mass drop would make both bodies lurch. The
-example therefore ramps the mass down to the remnant's mass before the
-collapse, which keeps the split continuous and the companion steady —
-at the cost of never showing the true instantaneous ejection.
+the placement question bites: by default the orbit splits the
+separation by **live mass**, so a discontinuous mass drop would make
+both bodies lurch.
+
+The orbit is therefore given a fixed `split`, which pins the two
+bodies' distances from the group's centre. The mass can then drop in a
+single honest step — 12 Msun → 1.4 Msun at `T_BOOM` — and what moves is
+the **barycentre**, not the bodies. That is the right reading: the star
+really does lose its envelope in an instant, and the pair's centre of
+mass really does shift.
 
 ## Core Collapse from a Table
 
@@ -149,8 +164,10 @@ uv run python examples/core_collapse_table.py --disable_caching
 
 The same binary, but the positions come from a **table** instead of a
 Kepler solve — the shape a stellar-evolution history file actually has.
-A small `TablePlacement` reads each child's offset out of the table, so
-no new node type, mechanics or `System` change is needed.
+`Group.from_table` reads each child's offset out of the table, so no new
+node type, mechanics or `System` change is needed. `TablePlacement`
+lives in the library (`astronim.placements`), not in the example, so an
+external N-body dump can use it directly.
 
 Because the positions are tabulated independently of the mass, the mass
 can drop in a single row: 12 Msun → 1.4 Msun in 0.07% of the animation,
@@ -159,11 +176,11 @@ which is derived from the positions and masses rather than stored — it
 leaps from 0.16 AU to 1.43 AU at the collapse and orbits there
 afterwards.
 
-`SystemView(..., anchor=True)` keeps that barycentre at the centre of
-the screen and pans the camera to follow it. The pan is eased rather
-than snapped, so when the barycentre leaps the camera glides across
-instead of cutting. The bodies keep their true positions throughout —
-only the camera moves.
+`SystemView(..., camera=Camera(anchor=True))` keeps that barycentre at
+the centre of the screen and pans the camera to follow it. The pan is
+eased rather than snapped, so when the barycentre leaps the camera
+glides across instead of cutting. The bodies keep their true positions
+throughout — only the camera moves.
 
 This is the honest version of the event: the mass really does vanish in
 an instant, and the visual half handles it with no drama.
