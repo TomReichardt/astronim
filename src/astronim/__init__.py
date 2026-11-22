@@ -9,6 +9,7 @@ __author__ = "Tom Reichardt"
 
 # Robust function-based model
 from .bodies import Body, Moon, Planet, Ring, Star
+from .events import Event, MassTransfer
 from .nodes import Leaf
 from .orbit import (
     G_AU_MSUN_YR,
@@ -80,6 +81,8 @@ __all__ = [
     "blackbody_rgb",
     "Group",
     "TablePlacement",
+    "Event",
+    "MassTransfer",
     "OrbitGroup",
     "ConcentricGroup",
     "Switch",

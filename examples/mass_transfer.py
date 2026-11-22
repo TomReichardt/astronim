@@ -6,12 +6,14 @@ its Roche lobe, so between ``T_START`` and ``T_STOP`` it sheds mass onto
 its companion; the orbit widens in response and the donor shrinks and
 cools as it is stripped.
 
-This example is the reference for the *event* primitives:
+This example is the reference for the *event* API:
 
-  * ``Quantity.window`` gates the transfer episode, so the mass history
-    is flat before and after it and only changes in between,
-  * ``Quantity.rate`` recovers the transfer rate from the donor's mass
-    history (no need to write the rate out by hand),
+  * ``MassTransfer`` declares the episode once -- donor, accretor,
+    start, stop, amount -- and derives everything from it: the two mass
+    histories, the transfer rate, and the artists that draw the stream,
+    the particles riding it, and the disk it settles into.  There is no
+    second place for the episode to be described, so the stream cannot
+    disagree with the masses,
   * the donor's radius and colour are driven by its own mass, so the
     star visibly shrinks and reddens as it is stripped,
   * ``StreamArtist`` draws the material flowing from the donor to the
@@ -31,6 +33,7 @@ from astronim import (
     Body,
     ColorQuantity,
     FixedOrbits,
+    MassTransfer,
     OrbitGroup,
     Quantity,
     System,
@@ -38,11 +41,8 @@ from astronim import (
 )
 from astronim.quantities import parse_color
 from astronim.render import (
-    AccretionDiskArtist,
     Artist,
     ClockArtist,
-    StreamArtist,
-    StreamParticlesArtist,
     SystemView,
     play_progress,
     to_manim_color,
@@ -64,49 +64,40 @@ SEP_0 = 1.0  # AU
 SEP_1 = 1.6  # AU (the orbit widens as mass moves to the lighter star)
 
 
-def build_system() -> System:
+def build_system() -> tuple[System, MassTransfer]:
     """A Roche-lobe-overflow binary (no Manim dependency)."""
-    # 1. The cumulative fraction transferred: 0 before the episode, rising
-    #    to 1 across it, then held at 1.  ``ramp`` is the right shape for
-    #    a *cumulative* change (a window would return to 0 afterwards).
-    done = Quantity.ramp(T_START, T_STOP, 0.0, 1.0, ease="smooth", name="done")
+    # 1. The two stars, at their initial masses.  The event overwrites
+    #    the mass histories, so there is no need to write them here.
+    donor = Body("donor", M_DONOR_0, radius=0.28, color=ColorQuantity.blackbody(5200.0))
+    accretor = Body("accretor", M_ACCRETOR_0, radius=0.020, color=ColorQuantity.blackbody(9000))
 
-    # 2. Mass histories are the initial mass plus/minus the transferred
-    #    fraction.  Defining the transfer once means the two stars cannot
-    #    disagree about how much mass moved.
-    donor_mass = M_DONOR_0 - M_TRANSFERRED * done
-    accretor_mass = M_ACCRETOR_0 + M_TRANSFERRED * done
+    # 2. The episode, declared once.  It supplies the mass histories, the
+    #    rate, and the separation history.
+    transfer = MassTransfer(
+        donor,
+        accretor,
+        start=T_START,
+        stop=T_STOP,
+        amount=M_TRANSFERRED,
+        sep=(SEP_0, SEP_1),
+    )
 
     # 3. The donor's radius and temperature follow its own mass: a
     #    stripped star is smaller and cooler.  (Toy relations, chosen to
     #    read clearly on screen.)
-    stripped = (M_DONOR_0 - donor_mass) / M_TRANSFERRED  # 0 -> 1
-    donor_radius = 0.28 - 0.10 * stripped
-    donor_teff = 5200.0 - 1400.0 * stripped
-
-    donor = Body(
-        "donor",
-        donor_mass,
-        radius=donor_radius,
-        color=ColorQuantity.blackbody(donor_teff),
-    )
-    accretor = Body(
-        "accretor",
-        accretor_mass,
-        radius=0.020,
-        color=ColorQuantity.blackbody(9000),
-    )
+    stripped = (M_DONOR_0 - donor.props["mass"]) / M_TRANSFERRED  # 0 -> 1
+    donor.set("radius", 0.28 - 0.10 * stripped)
+    donor.set("color", ColorQuantity.blackbody(5200.0 - 1400.0 * stripped))
 
     # 4. The orbit widens as mass is transferred to the lighter star.
-    sep = SEP_0 + (SEP_1 - SEP_0) * done
+    binary = OrbitGroup(donor, accretor, sep=transfer.sep, name="binary")
 
-    binary = OrbitGroup(donor, accretor, sep=sep, name="binary")
-
-    return System(
+    system = System(
         binary,
         TimeMap.linear(0, T_END),
         speed=FixedOrbits("binary", 8, gamma=1.0),
     )
+    return system, transfer
 
 
 def transfer_rate(system: System) -> Quantity:
@@ -147,20 +138,21 @@ class RateArtist(Artist):
         self.text.set_opacity(1.0 if bool(frame.active[self.body]) else 0.0)
 
 
-class MassTransfer(Scene):
+class MassTransferScene(Scene):
     """Render Roche-lobe overflow between two stars."""
 
     def construct(self):
         self.camera.background_color = "#0b0d12"
-        system = build_system()
+        system, transfer = build_system()
 
         view = SystemView(system)
         view.add_artist(ClockArtist(lambda t: f"t = {t / 1e3:.0f} kyr"))
 
         # The event itself: a stream of material from the donor to the
-        # accretor, the disk it settles into, and a glow where it lands.
-        # All of them take the same rate, so they switch on and off
-        # together and their brightness tracks how fast mass is moving.
+        # accretor, the disk it settles into, and the particles riding
+        # it.  The event builds all three from its own rate, so they
+        # switch on and off together and their brightness tracks how fast
+        # mass is moving.
         #
         # The stream follows a ballistic Roche-lobe trajectory integrated
         # in the corotating frame, so its shape is what the potential
@@ -168,45 +160,13 @@ class MassTransfer(Scene):
         # accretor or swings past it.  The disk is sized by the angular
         # momentum the stream arrives with, so a head-on hit makes a thin
         # ring and a near miss makes a wide disk -- no tuning needed.
-        mdot = transfer_rate(system)
-        view.add_artist(
-            StreamArtist(
-                "donor",
-                "accretor",
-                mdot,
-                width=0.85,
-                taper=0.6,
-                layers=4,
-                color="#ffcf7a",
-                opacity=0.85,
-                z_index=-1,
-            )
-        )
-        view.add_artist(
-            StreamParticlesArtist(
-                "donor",
-                "accretor",
-                mdot,
-                n_particles=36,
-                cycles=10.0,
-                color="#ffcf7a",
-                particle_size=0.05,
-                width=0.4,
-                taper=0.6,
-                z_index=-1,
-            )
-        )
-        view.add_artist(
-            AccretionDiskArtist(
-                "donor",
-                "accretor",
-                mdot,
-                color="#ffb347",
-                opacity=0.95,
-                z_index=-1,
-            )
-        )
-        view.add_artist(RateArtist(system.find("donor"), mdot))
+        for artist in transfer.artists(
+            stream_kwargs=dict(width=0.85, taper=0.6, layers=4, opacity=0.85),
+            particle_kwargs=dict(n_particles=36, cycles=10.0, particle_size=0.05, width=0.4, taper=0.6),
+            disk_kwargs=dict(opacity=0.95),
+        ):
+            view.add_artist(artist)
+        view.add_artist(RateArtist(system.find("donor"), transfer.rate))
 
         self.add(view)
         self.wait(1)
@@ -215,10 +175,10 @@ class MassTransfer(Scene):
 
 
 if __name__ == "__main__":
-    sysm = build_system()
+    sysm, transfer = build_system()
     print(sysm.tree_str(0.0), "\n")
 
-    mdot = transfer_rate(sysm)
+    mdot = transfer.rate
     print("mass transfer episode:")
     for frac in [0.0, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 1.0]:
         t = frac * T_END
@@ -237,6 +197,6 @@ if __name__ == "__main__":
     config.frame_rate = 30
     config.output_file = "mass_transfer.mp4"
 
-    scene = MassTransfer()
+    scene = MassTransferScene()
     scene.render()
     print(f"✓ Animation saved to: {scene.renderer.file_writer.movie_file_path}")
