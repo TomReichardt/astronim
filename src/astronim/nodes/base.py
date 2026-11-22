@@ -207,6 +207,38 @@ class Group(Node):
         self.placement = placement
         self.name = name or "group(" + "+".join(c.name for c in self._children) + ")"
 
+    @classmethod
+    def from_table(cls, table, mapping, *, name=None):
+        """Build a group whose children are placed by tabulated offsets.
+
+        A convenience wrapper around
+        :class:`~astronim.placements.TablePlacement` for the common case
+        where every child has an ``(x, y)`` column pair in one table::
+
+            group = Group.from_table(
+                tab,
+                {"star": ("star_x", "star_y"), "planet": ("planet_x", "planet_y")},
+            )
+
+        Parameters
+        ----------
+        table : Table
+            The table holding the columns.
+        mapping : dict
+            Node -> ``(x_column, y_column)`` pair of column names.
+        name : str, optional
+            Name for the group.
+
+        Returns
+        -------
+        Group
+            The table-driven group.
+        """
+        from ..placements import TablePlacement
+
+        offsets = {node: (table.quantity(x), table.quantity(y)) for node, (x, y) in mapping.items()}
+        return cls(tuple(mapping), placement=TablePlacement(offsets), name=name)
+
     def children(self):
         """Direct child nodes of this group.
 

@@ -32,6 +32,7 @@ from .orbit import (
 from .orbit import (
     true_anomaly as orbit_true_anomaly,
 )
+from .placements import TablePlacement
 from .quantities import (
     ColorQuantity,
     Quantity,
@@ -78,6 +79,7 @@ __all__ = [
     "parse_color",
     "blackbody_rgb",
     "Group",
+    "TablePlacement",
     "OrbitGroup",
     "ConcentricGroup",
     "Switch",

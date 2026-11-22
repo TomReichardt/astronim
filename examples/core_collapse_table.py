@@ -52,7 +52,6 @@ from astronim import (
     Body,
     ColorQuantity,
     Group,
-    Placement,
     Star,
     Switch,
     System,
@@ -129,34 +128,6 @@ def build_table() -> Table:
     )
 
 
-class TablePlacement(Placement):
-    """Place each child at a tabulated offset from the group's centre.
-
-    This is the whole of the "table-driven" idea: a ``Placement`` is just
-    a strategy for positioning a group's children, so reading the offsets
-    out of a table needs no new node type, no new mechanics, and no
-    changes to ``System``.  The offsets are added to the group's own
-    position, so a table-driven group can still be nested inside an
-    orbiting one.
-
-    Parameters
-    ----------
-    offsets : dict
-        Node -> ``(x, y)`` pair of :class:`~astronim.Quantity` objects.
-    """
-
-    def __init__(self, offsets):
-        self.offsets = dict(offsets)
-
-    def place(self, group, system, c, active, s, t, pos, act):
-        for child in group.children():
-            x, y = self.offsets[child]
-            x = np.asarray(x(t), dtype=float)
-            y = np.asarray(y(t), dtype=float)
-            offset = np.stack([x, y, np.zeros_like(x)], axis=-1)
-            system._place(child, c + offset, active, s, t, pos, act)
-
-
 def build_system() -> System:
     """A massive star collapsing beside its companion (no Manim dependency)."""
     tab = build_table()
@@ -189,14 +160,12 @@ def build_system() -> System:
     # slot, so the remnant appears exactly where the progenitor was.
     star = Switch([progenitor, remnant], [T_BOOM], name="collapse")
 
-    binary = Group(
-        (star, companion),
-        placement=TablePlacement(
-            {
-                star: (tab.quantity("star_x"), tab.quantity("star_y")),
-                companion: (tab.quantity("companion_x"), tab.quantity("companion_y")),
-            }
-        ),
+    binary = Group.from_table(
+        tab,
+        {
+            star: ("star_x", "star_y"),
+            companion: ("companion_x", "companion_y"),
+        },
         name="binary",
     )
 
