@@ -74,6 +74,27 @@ class TestEvents:
         assert np.isclose(q(0.5), 0.0)
         assert np.isclose(q(1.5), 1.0)
 
+    def test_then_follows_the_history_then_jumps(self):
+        q = Quantity.ramp(0.0, 2.0, 0.0, 4.0, ease="linear").then(2.0, 9.0)
+        assert np.isclose(q(1.0), 2.0)
+        assert np.isclose(q(2.0), 9.0)
+        assert np.isclose(q(50.0), 9.0)
+
+    def test_then_is_scalar_safe(self):
+        q = Quantity.constant(1.0).then(5.0, 3.0)
+        assert np.isclose(q(4.0), 1.0)
+        assert np.isclose(q(6.0), 3.0)
+
+    def test_then_keeps_the_name(self):
+        q = Quantity.constant(1.0, name="radius").then(5.0, 3.0)
+        assert q.name == "radius"
+
+    def test_then_matches_step_for_a_constant(self):
+        a = Quantity.constant(2.0).then(3.0, 7.0)
+        b = Quantity.step(3.0, 2.0, 7.0)
+        t = np.linspace(0.0, 6.0, 25)
+        assert np.allclose(a(t), b(t))
+
     def test_window_hard_edges(self):
         w = Quantity.window(1.0, 3.0)
         assert np.allclose(w(np.array([0.0, 0.99])), 0.0)

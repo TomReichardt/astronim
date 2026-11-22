@@ -267,6 +267,38 @@ class Quantity:
 
         return cls(fn, name)
 
+    def then(self, t0, value, name: str = ""):
+        """Follow this quantity, then jump to ``value`` at ``t0``.
+
+        The composable form of :meth:`step`: it lets a quantity describe
+        a whole history and then end in an instantaneous change, without
+        having to write the history twice::
+
+            # A star that evolves, then collapses to a fixed radius.
+            radius = Quantity.interp(knots, values, kind="pchip").then(T_BOOM, 0.08)
+
+        Parameters
+        ----------
+        t0 : float
+            Time of the jump.
+        value : float
+            Value held from ``t0`` onwards.
+        name : str, optional
+            Short name for diagnostics.
+
+        Returns
+        -------
+        Quantity
+            The composed quantity.
+        """
+        value = float(value)
+
+        def fn(t):
+            t = np.asarray(t, dtype=float)
+            return np.where(t < t0, self(t), value)
+
+        return Quantity(fn, name or self.name)
+
     @classmethod
     def window(cls, t0, t1, *, lo=0.0, hi=1.0, fade=0.0, ease="smooth", name: str = ""):
         """A gate: ``lo`` outside ``[t0, t1]`` and ``hi`` inside.

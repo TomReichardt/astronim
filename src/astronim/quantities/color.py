@@ -154,6 +154,66 @@ class ColorQuantity:
         return cls(lambda x: np.stack([c(x) for c in chans], axis=-1))
 
     @classmethod
+    def step(cls, t0, c0, c1):
+        """Jump from colour ``c0`` to colour ``c1`` at ``t0`` (held either side).
+
+        The colour counterpart of :meth:`Quantity.step`: use it for an
+        event that changes a body's appearance at a definite moment (a
+        star collapsing to a neutron star, a body being captured).
+
+        Parameters
+        ----------
+        t0 : float
+            Time of the jump.
+        c0, c1 : colour
+            Colours before and after ``t0``, parsed with
+            :func:`parse_color`.
+
+        Returns
+        -------
+        ColorQuantity
+            The stepped colour quantity.
+        """
+        rgb0, rgb1 = parse_color(c0), parse_color(c1)
+
+        def fn(t):
+            before = (np.asarray(t, dtype=float) < t0)[..., None]
+            return np.where(before, rgb0, rgb1)
+
+        return cls(fn)
+
+    def then(self, t0, color):
+        """Follow this colour, then jump to ``color`` at ``t0``.
+
+        The colour counterpart of :meth:`Quantity.then`: it lets a
+        colour describe a whole history and then end in an instantaneous
+        change, without having to write the history twice::
+
+            # A star that cools as it swells, then becomes a hot remnant.
+            color = ColorQuantity.blackbody(teff).then(T_BOOM, "#cfe4ff")
+
+        Parameters
+        ----------
+        t0 : float
+            Time of the jump.
+        color : colour
+            Colour held from ``t0`` onwards, parsed with
+            :func:`parse_color`.
+
+        Returns
+        -------
+        ColorQuantity
+            The composed colour quantity.
+        """
+        rgb = parse_color(color)
+
+        def fn(t):
+            before = (np.asarray(t, dtype=float) < t0)[..., None]
+            return np.where(before, self(t), rgb)
+
+        return ColorQuantity(fn)
+
+    @classmethod
     def from_scalar(cls, quantity, mapper):
         """Derive a colour from a scalar quantity via a mapper.
 

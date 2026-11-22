@@ -5,14 +5,21 @@ A single 15 Msun star burns through its main sequence, swells into a red
 supergiant, detonates as a core-collapse supernova, and leaves a neutron
 star behind.
 
-This is the simplest possible *one-to-one* event: one body is replaced by
-another, in place.  There is no orbit here, so the replacement is a pure
-``Switch`` with nothing else to get wrong:
+This is the simplest possible *one-to-one* event: one body changes into
+another, in place.  Because nothing about the *tree* changes -- there is
+still exactly one star before and after -- it does not need a
+``Switch`` at all.  A single ``Star`` whose mass, radius and colour are
+stepped quantities says the same thing in one node:
 
-  * stage 0 is the progenitor, whose radius and temperature evolve
-    continuously through the main sequence, the red supergiant phase and
-    the supernova flash,
-  * stage 1 is the neutron star, which appears at the moment of collapse.
+  * the radius and temperature evolve continuously through the main
+    sequence, the red supergiant phase and the supernova flash,
+  * at the moment of collapse the mass drops to the Chandrasekhar mass
+    and the radius and colour jump to the neutron star's.
+
+``Switch`` is reserved for events that change the *topology* -- a merger
+(two bodies become one) or a disruption (one becomes none).  A 1-to-1
+replacement is a property change, and property changes belong in the
+properties.
 
 Because the star sits at the origin and never orbits, the mass drop from
 15 Msun to 1.4 Msun has no positional consequence at all -- there is no
@@ -37,7 +44,6 @@ from astronim import (
     ColorQuantity,
     Quantity,
     Star,
-    Switch,
     System,
     TimeMap,
 )
@@ -66,10 +72,10 @@ M_REMNANT = 1.4  # Msun, the Chandrasekhar mass
 def build_system() -> System:
     """A massive star that collapses to a neutron star (no Manim dependency)."""
 
-    # 1. The progenitor's radius and temperature over its whole life.
-    #    Both are tabulated against simulation time and interpolated with
-    #    pchip, which is monotone between knots -- so the supernova spike
-    #    stays a spike instead of overshooting into a negative radius.
+    # 1. Radius and temperature over the star's whole life.  Both are
+    #    tabulated against simulation time and interpolated with pchip,
+    #    which is monotone between knots -- so the supernova spike stays
+    #    a spike instead of overshooting into a negative radius.
     #
     #    The star barely changes on the main sequence, swells by a factor
     #    of four as it becomes a red supergiant, flares white-hot for a
@@ -80,7 +86,7 @@ def build_system() -> System:
         [0.28, 0.42, 0.95, 1.15, 0.95],
         kind="pchip",
         name="radius",
-    )
+    ).then(T_BOOM, 0.08)
     teff = Quantity.interp(
         knots,
         [30000.0, 25000.0, 3500.0, 20000.0, 3500.0],
@@ -88,28 +94,23 @@ def build_system() -> System:
         name="teff",
     )
 
-    progenitor = Star(
-        "progenitor",
-        M_PROGENITOR,
+    # 2. The mass.  It is essentially constant until the collapse, then
+    #    drops to the Chandrasekhar mass in a single step.  The step is
+    #    honest: the envelope really is ejected in an instant compared
+    #    with the star's life.
+    mass = Quantity.step(T_BOOM, M_PROGENITOR, M_REMNANT, name="mass")
+
+    # 3. One star, one node.  The colour jumps with the radius, so the
+    #    remnant reads as a hot blue point rather than a shrunken
+    #    supergiant.
+    star = Star(
+        "star",
+        mass,
         radius=radius,
-        color=ColorQuantity.blackbody(teff),
+        color=ColorQuantity.blackbody(teff).then(T_BOOM, "#cfe4ff"),
     )
 
-    # 2. The remnant.  It is small and extremely hot, so it reads as a
-    #    neutron star rather than a star.
-    remnant = Star(
-        "remnant",
-        M_REMNANT,
-        radius=0.08,
-        color=ColorQuantity.blackbody(5.0e5),
-    )
-
-    # 3. One body becomes another, in place.  ``Switch`` places every
-    #    stage at the same centre, which for a single star at the origin
-    #    is exactly right.
-    root = Switch([progenitor, remnant], [T_BOOM], name="collapse")
-
-    return System(root, TimeMap.linear(0, T_END))
+    return System(star, TimeMap.linear(0, T_END))
 
 
 def phase_at(t: float) -> str:
@@ -214,8 +215,9 @@ class CaptionArtist(Artist):
 
     Reads the simulation time out of the frame and maps it to a phase
     name, so the caption can never disagree with what the star is doing.
-    The mass is read from the tree, so it follows the ``Switch`` without
-    the caption needing to know when the collapse happens.
+    The mass is read from the tree, so it follows the stepped mass
+    quantity without the caption needing to know when the collapse
+    happens.
     """
 
     def __init__(self, system, *, font_size=26, color="#cfd6e4"):
