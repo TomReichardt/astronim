@@ -44,9 +44,10 @@ class Camera:
         unchanged; larger values magnify.  Pass a callable of the
         animation progress ``s`` to zoom over time (e.g. to keep an
         inspiralling binary the same size on screen).
-    pan : array_like, optional
-        ``(x, y)`` offset in scene units, applied after zoom.
-        Defaults to no offset.
+    pan : array_like or callable, optional
+        ``(x, y)`` offset in scene units, applied after zoom.  Defaults
+        to no offset.  Pass a callable of the animation progress ``s`` to
+        pan over time (e.g. to keep a moving barycentre centred).
 
     Attributes
     ----------
@@ -56,15 +57,15 @@ class Camera:
         The (normalised) up direction.
     zoom : float or callable
         Scene units per system unit, or a callable of ``s``.
-    pan : ndarray
-        ``(x, y)`` offset in scene units.
+    pan : ndarray or callable
+        ``(x, y)`` offset in scene units, or a callable of ``s``.
     """
 
     def __init__(self, direction=(0.0, 0.0, -1.0), up=(0.0, 1.0, 0.0), zoom=1.0, pan=(0.0, 0.0)):
         self.direction = _normalize(np.asarray(direction, dtype=float))
         self.up = _normalize(np.asarray(up, dtype=float))
         self.zoom = zoom
-        self.pan = np.asarray(pan, dtype=float).reshape(2)
+        self.pan = pan if callable(pan) else np.asarray(pan, dtype=float).reshape(2)
 
     def zoom_at(self, s):
         """The zoom in effect at animation progress ``s``.
@@ -84,6 +85,27 @@ class Camera:
             return float(self.zoom)
         s = np.asarray(s, dtype=float)
         return float(self.zoom(float(s))) if s.ndim == 0 else np.asarray(self.zoom(s), dtype=float)
+
+    def pan_at(self, s):
+        """The pan in effect at animation progress ``s``.
+
+        Parameters
+        ----------
+        s : float or array_like
+            Animation progress.  An array gives one ``(x, y)`` offset per
+            value, which is what a trail needs when the pan varies over
+            time.
+
+        Returns
+        -------
+        ndarray
+            ``(2,)`` for scalar ``s``, ``(n, 2)`` for an array.
+        """
+        if not callable(self.pan):
+            return self.pan
+        s = np.asarray(s, dtype=float)
+        out = self.pan(float(s)) if s.ndim == 0 else self.pan(s)
+        return np.asarray(out, dtype=float)
 
     def project(self, pos):
         """Project 3D positions onto the screen plane.
@@ -112,7 +134,7 @@ class Camera:
         y = pos @ screen_up
         return np.stack([x, y], axis=-1)
 
-    def apply(self, pos, zoom=None):
+    def apply(self, pos, zoom=None, pan=None):
         """Project, zoom and pan 3D positions into screen coordinates.
 
         Parameters
@@ -125,6 +147,10 @@ class Camera:
             progress.  An array of shape ``pos.shape[:-1]`` applies a
             different zoom per position, which is what a trail needs when
             the zoom varies over time.
+        pan : array_like, optional
+            ``(2,)`` or ``(..., 2)`` offset to use instead of
+            ``self.pan``.  Required when ``pan`` is a callable, for the
+            same reason as ``zoom``.
 
         Returns
         -------
@@ -134,14 +160,19 @@ class Camera:
         Raises
         ------
         ValueError
-            If ``zoom`` is a callable and no explicit ``zoom`` is given.
+            If ``zoom`` or ``pan`` is a callable and no explicit value is
+            given.
         """
         if zoom is None:
             if callable(self.zoom):
                 raise ValueError("this camera's zoom is a callable; pass zoom=... (see zoom_at)")
             zoom = self.zoom
+        if pan is None:
+            if callable(self.pan):
+                raise ValueError("this camera's pan is a callable; pass pan=... (see pan_at)")
+            pan = self.pan
         zoom = np.asarray(zoom, dtype=float)
         if zoom.ndim > 0:
             zoom = zoom.reshape(zoom.shape + (1,))
-        xy = self.project(pos) * zoom + self.pan
+        xy = self.project(pos) * zoom + np.asarray(pan, dtype=float)
         return np.concatenate([xy, np.zeros(xy.shape[:-1] + (1,))], axis=-1)

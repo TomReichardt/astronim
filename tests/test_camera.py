@@ -240,6 +240,32 @@ class TestScale:
         sys = _binary()
         assert np.isclose(system_extent_at(sys, 0.0), 10.0)
 
+    def test_system_extent_sees_a_custom_placement(self):
+        # A custom Placement can put a body anywhere, and nothing in the
+        # tree records that distance except the evaluated positions.  The
+        # extent must include it, or the auto-fit frames the system as if
+        # the body were still at the origin.
+        from astronim import Group, Placement
+
+        class Offset(Placement):
+            def place(self, group, system, c, active, s, t, pos, act):
+                for i, child in enumerate(group.children()):
+                    off = np.stack([np.full_like(t, 50.0 * (i + 1)), np.zeros_like(t), np.zeros_like(t)], axis=-1)
+                    system._place(child, c + off, active, s, t, pos, act)
+
+        a = Body("a", mass=1.0, radius=0.1)
+        b = Body("b", mass=1.0, radius=0.1)
+        g = Group((a, b), placement=Offset(), name="far")
+        sys = System(g, TimeMap.linear(0.0, 100.0))
+        _, hi = system_extent(sys)
+        assert np.isclose(hi, 100.0)
+
+    def test_system_extent_is_unchanged_for_an_orbit_group(self):
+        # The reach column is additive: for the built-in placements the
+        # separation already dominates, so framing does not shift.
+        _, hi = system_extent(_binary())
+        assert np.isclose(hi, 10.0)
+
 
 def _shrinking(*, log=False):
     """A binary whose separation shrinks 10x over the animation."""
@@ -311,6 +337,86 @@ class TestTimeVaryingZoom:
         sys = _shrinking()
         before = sys.evaluate(0.5).pos[sys.find("a")].copy()
         SystemView(sys).zoom_to_fit()
+        assert np.allclose(sys.evaluate(0.5).pos[sys.find("a")], before)
+
+
+def _collapsing():
+    """A binary at fixed positions whose primary loses most of its mass.
+
+    The bodies do not move, so the barycentre is purely a function of the
+    masses: it sits near the primary while it is heavy, then leaps to the
+    companion when the primary collapses.  That is exactly the case an
+    anchored camera exists for.
+    """
+    from astronim import Group, Placement
+
+    class Fixed(Placement):
+        def place(self, group, system, c, active, s, t, pos, act):
+            for child, x in zip(group.children(), (-4.0, 4.0), strict=True):
+                off = np.stack([np.full_like(t, x), np.zeros_like(t), np.zeros_like(t)], axis=-1)
+                system._place(child, c + off, active, s, t, pos, act)
+
+    a = Body("a", mass=Quantity.interp([0.0, 50.0, 50.0, 100.0], [10.0, 10.0, 1.0, 1.0], kind="step"), radius=0.1)
+    b = Body("b", mass=1.0, radius=0.1)
+    g = Group((a, b), placement=Fixed(), name="bin")
+    return System(g, TimeMap.linear(0.0, 100.0))
+
+
+class TestAnchoredCamera:
+    def test_pan_is_a_callable_when_anchored(self):
+        view = SystemView(_collapsing(), anchor=True)
+        assert callable(view.camera.pan)
+
+    def test_pan_is_static_by_default(self):
+        view = SystemView(_collapsing())
+        assert not callable(view.camera.pan)
+        assert np.allclose(view.camera.pan, [0.0, 0.0])
+
+    def test_anchor_puts_the_barycentre_at_the_origin(self):
+        # The whole point: the centre of mass sits at the centre of the
+        # screen, so the bodies orbit the middle rather than the origin.
+        sys = _collapsing()
+        view = SystemView(sys, anchor=True, anchor_ease=0.0)
+        a, b = sys.find("a"), sys.find("b")
+        for s in [0.0, 0.25, 0.75, 1.0]:
+            f = sys.evaluate(s)
+            z, p = view.camera.zoom_at(s), view.camera.pan_at(s)
+            pa = view.camera.apply(f.pos[a], zoom=z, pan=p)
+            pb = view.camera.apply(f.pos[b], zoom=z, pan=p)
+            ma = float(np.asarray(a.mass_at(f.t)))
+            mb = float(np.asarray(b.mass_at(f.t)))
+            com = (ma * pa + mb * pb) / (ma + mb)
+            assert np.allclose(com[:2], [0.0, 0.0], atol=1e-6)
+
+    def test_anchor_eases_instead_of_snapping(self):
+        # At the mass drop the barycentre jumps; the camera must glide.
+        sys = _collapsing()
+        view = SystemView(sys, anchor=True, anchor_ease=0.2)
+        before = view.camera.pan_at(0.499)
+        after = view.camera.pan_at(0.501)
+        settled = view.camera.pan_at(0.9)
+        assert np.linalg.norm(after - before) < 0.5 * np.linalg.norm(settled - before)
+
+    def test_anchor_ease_zero_snaps(self):
+        sys = _collapsing()
+        view = SystemView(sys, anchor=True, anchor_ease=0.0)
+        assert not np.allclose(view.camera.pan_at(0.499), view.camera.pan_at(0.501))
+
+    def test_anchor_keeps_every_body_in_frame(self):
+        sys = _collapsing()
+        view = SystemView(sys, anchor=True, anchor_ease=0.05)
+        half = min(view.frame) / 2.0
+        for s in np.linspace(0.0, 1.0, 101):
+            f = sys.evaluate(s)
+            z, p = view.camera.zoom_at(s), view.camera.pan_at(s)
+            for n in (sys.find("a"), sys.find("b")):
+                q = view.camera.apply(f.pos[n], zoom=z, pan=p)
+                assert np.hypot(q[0], q[1]) <= half
+
+    def test_anchor_leaves_the_physics_alone(self):
+        sys = _collapsing()
+        before = sys.evaluate(0.5).pos[sys.find("a")].copy()
+        SystemView(sys, anchor=True)
         assert np.allclose(sys.evaluate(0.5).pos[sys.find("a")], before)
 
     def test_zoom_to_fit_returns_the_view(self):

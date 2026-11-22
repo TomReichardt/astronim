@@ -102,11 +102,13 @@ class TrailArtist(Artist):
             max_points=self.max_points,
         )
         # sample_path works in the system's own units; the camera turns
-        # them into screen coordinates.  The zoom may vary over the trail
-        # (a time-varying zoom), so resolve it per sample.
+        # them into screen coordinates.  The zoom and pan may vary over the
+        # trail (a time-varying zoom or an anchored camera), so resolve them
+        # per sample.
         if frame.camera is not None:
             zoom = frame.camera.zoom_at(ss) if callable(frame.camera.zoom) else frame.zoom
-            pts = frame.camera.apply(pts, zoom=zoom)
+            pan = frame.camera.pan_at(ss) if callable(frame.camera.pan) else frame.camera.pan
+            pts = frame.camera.apply(pts, zoom=zoom, pan=pan)
         elif frame.zoom is not None:
             pts = pts * frame.zoom
         if self.relative_to is not None:

@@ -34,7 +34,7 @@ from .trails import trails
 __all__ = ["SystemView", "play_progress"]
 
 
-def _fit_zoom(system, frame, margin, body_scale):
+def _fit_zoom(system, frame, margin, body_scale, *, anchor=False):
     """Zoom that makes the system's largest extent fill ``frame``.
 
     The system's extent is measured in its own units (log-compressed when
@@ -51,6 +51,10 @@ def _fit_zoom(system, frame, margin, body_scale):
         Fraction of the frame half-height the largest extent may occupy.
     body_scale : float
         Factor applied to body radii before measuring.
+    anchor : bool, optional
+        If True, measure each body's distance from the *barycentre*
+        rather than from the origin.  An anchored camera centres the
+        barycentre, so that is the point the frame has to fit around.
 
     Returns
     -------
@@ -59,8 +63,42 @@ def _fit_zoom(system, frame, margin, body_scale):
     """
     width, height = frame
     half = min(width, height) / 2.0 * margin
-    _, hi = system_extent(system, body_scale)
+    if anchor:
+        hi = _anchored_extent(system, body_scale)
+    else:
+        _, hi = system_extent(system, body_scale)
     return half / hi if hi > 0 else 1.0
+
+
+def _anchored_extent(system, body_scale):
+    """Largest distance of any body from the system's barycentre.
+
+    The anchored counterpart of :func:`~astronim.scale.system_extent`:
+    when the camera keeps the barycentre centred, the frame has to fit
+    the bodies *around* that point, not around the origin.
+
+    Parameters
+    ----------
+    system : System
+        The system to measure.
+    body_scale : float
+        Factor applied to body radii before measuring.
+
+    Returns
+    -------
+    float
+        The largest barycentric distance, in the system's own units.
+    """
+    from ..bodies import Body
+
+    frame = system.evaluate(system.s_grid, with_props=False)
+    com = centre_of_mass(frame)
+    hi = 0.0
+    for b in system.nodes_of(Body):
+        d = np.linalg.norm(np.asarray(frame.pos[b], dtype=float) - com, axis=-1)
+        r = np.asarray(b.props["radius"](frame.t), dtype=float) * body_scale
+        hi = max(hi, float(np.max(d + r)))
+    return hi if hi > 0 else 1.0
 
 
 def _fit_zoom_at(system, s, frame, margin, body_scale):
@@ -94,6 +132,130 @@ def _fit_zoom_at(system, s, frame, margin, body_scale):
     hi = system_extent_at(system, system.time_map(s), body_scale)
     zoom = np.where(hi > 0, half / np.where(hi > 0, hi, 1.0), 1.0)
     return float(zoom) if s.ndim == 0 else zoom
+
+
+def centre_of_mass(frame):
+    """Mass-weighted mean position of the active bodies, in system units.
+
+    The barycentre is a *derived* quantity -- nothing in the tree stores
+    it, because it is not a node.  It is computed here from the frame so
+    it stays correct when masses change: a star that loses most of its
+    mass moves the barycentre towards its companion.
+
+    Parameters
+    ----------
+    frame : Frame
+        The evaluated frame.
+
+    Returns
+    -------
+    ndarray
+        ``(..., 3)`` centre of mass, in the system's own units.
+    """
+    from ..bodies import Body
+
+    total = None
+    acc = None
+    for b in frame.system.nodes_of(Body):
+        m = np.asarray(b.mass_at(frame.t), dtype=float)
+        m = np.where(np.asarray(frame.active[b], dtype=bool), m, 0.0)
+        p = np.asarray(frame.pos[b], dtype=float)
+        term = m[..., None] * p
+        acc = term if acc is None else acc + term
+        total = m if total is None else total + m
+    if acc is None:
+        return np.zeros(np.shape(frame.t) + (3,))
+    return acc / np.maximum(total, 1e-30)[..., None]
+
+
+def _ease(values, ease: float, n: int):
+    """One-pole low-pass over a sampled signal.
+
+    Used to ease a *mass* history, not a position: the barycentre is a
+    mass-weighted mean, so smoothing the masses smooths the barycentre
+    while leaving the bodies' true positions untouched.  Smoothing the
+    position directly would lag a moving barycentre and never settle on
+    it.
+
+    Parameters
+    ----------
+    values : ndarray
+        The signal, sampled on a uniform grid.
+    ease : float
+        Fraction of the grid over which to settle.  ``0`` returns the
+        signal unchanged.
+    n : int
+        Number of samples (``len(values)``).
+
+    Returns
+    -------
+    ndarray
+        The eased signal.
+    """
+    values = np.asarray(values, dtype=float)
+    if ease <= 0.0:
+        return values
+    alpha = 1.0 - np.exp(-3.0 / max(ease * (n - 1), 1.0))
+    out = np.empty_like(values)
+    out[0] = values[0]
+    for i in range(1, n):
+        out[i] = out[i - 1] + alpha * (values[i] - out[i - 1])
+    return out
+
+
+def _anchor_pan(system, zoom, *, ease: float, n: int = 2001):
+    """Pan that keeps the system's barycentre centred, easing between moves.
+
+    The barycentre of a system is a *derived* quantity: when a mass
+    changes, it moves.  Pinning it to the centre of the screen is the
+    right way to look at such a system, but snapping the camera to the
+    new position makes the jump read as a glitch.
+
+    The easing is applied to the *masses*, not to the camera: the
+    barycentre is a mass-weighted mean, so easing the mass history makes
+    the barycentre itself move smoothly, and the camera can then track it
+    exactly.  Easing the camera instead would leave it permanently
+    lagging a barycentre that keeps moving.  The bodies keep their true
+    positions throughout -- only the camera moves.
+
+    Parameters
+    ----------
+    system : System
+        The system to follow.
+    zoom : float or callable
+        The zoom in effect, needed because the pan is in scene units.
+    ease : float
+        Fraction of the animation over which the camera settles on a new
+        barycentre.  ``0`` snaps immediately.
+    n : int, optional
+        Number of samples on the pan curve.
+
+    Returns
+    -------
+    callable
+        ``s -> (2,)`` pan in scene units.
+    """
+    from ..bodies import Body
+
+    s_grid = np.linspace(0.0, 1.0, n)
+    frame = system.evaluate(s_grid, with_props=False)
+    acc = np.zeros((n, 3), dtype=float)
+    total = np.zeros(n, dtype=float)
+    for b in system.nodes_of(Body):
+        m = np.asarray(b.mass_at(frame.t), dtype=float)
+        m = np.where(np.asarray(frame.active[b], dtype=bool), m, 0.0)
+        m = _ease(m, ease, n)
+        acc += m[:, None] * np.asarray(frame.pos[b], dtype=float)
+        total += m
+    target = (acc / np.maximum(total, 1e-30)[:, None])[:, :2]
+    z = np.asarray(zoom(s_grid) if callable(zoom) else zoom, dtype=float).reshape(-1, 1)
+    # The pan is added after the zoom, so to put the barycentre at the
+    # origin of the screen it must be the *negative* of its screen position.
+    pan = -target * z
+    return lambda s: np.stack(
+        [np.interp(s, s_grid, pan[:, 0]), np.interp(s, s_grid, pan[:, 1])],
+        axis=-1,
+    )
 
 
 class SystemView(VGroup):
@@ -142,6 +304,17 @@ class SystemView(VGroup):
     margin : float, optional
         Fraction of the frame half-height the largest extent may occupy
         when auto-fitting ``zoom``.
+    anchor : bool, optional
+        If True, keep the system's barycentre at the centre of the screen
+        by panning the camera.  This is the natural view for a system
+        whose barycentre moves -- e.g. one where a star loses most of its
+        mass -- because the bodies then stay put and the camera follows
+        the centre of mass instead.  Defaults to False (the origin is
+        fixed).
+    anchor_ease : float, optional
+        Fraction of the animation over which the camera settles on a new
+        barycentre when ``anchor`` is True.  ``0`` snaps immediately;
+        larger values glide.  Defaults to 0.05.
     **kwargs
         Passed to ``VGroup``.
 
@@ -165,6 +338,8 @@ class SystemView(VGroup):
         frame=DEFAULT_FRAME,
         body_scale: float = 1.0,
         margin: float = 0.9,
+        anchor: bool = False,
+        anchor_ease: float = 0.05,
         **kwargs,
     ):
         super().__init__(**kwargs)
@@ -173,7 +348,9 @@ class SystemView(VGroup):
         self.camera = camera if camera is not None else Camera()
         self.frame = frame
         self.body_scale = float(body_scale)
-        self.camera.zoom = _fit_zoom(system, frame, margin, self.body_scale) if zoom is None else zoom
+        self.camera.zoom = _fit_zoom(system, frame, margin, self.body_scale, anchor=anchor) if zoom is None else zoom
+        if anchor:
+            self.camera.pan = _anchor_pan(system, self.camera.zoom, ease=anchor_ease)
         self.artists = _resolve_artists(system, artists, trails)
         for a in self.artists:  # list order is draw order
             self.add(a.mob)
@@ -259,7 +436,8 @@ class SystemView(VGroup):
         # consistent across positions and radii.
         s = float(np.asarray(frame.s).reshape(-1)[0])
         zoom = self.camera.zoom_at(s)
-        frame.pos = {n: self.camera.apply(p, zoom=zoom) for n, p in frame.pos.items()}
+        pan = self.camera.pan_at(s)
+        frame.pos = {n: self.camera.apply(p, zoom=zoom, pan=pan) for n, p in frame.pos.items()}
         frame.radius = {b: r * self.body_scale * zoom for b, r in frame.radius.items()}
         frame.zoom = zoom
         for a in self.artists:

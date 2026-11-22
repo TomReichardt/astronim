@@ -130,9 +130,17 @@ def linear_scale(lo, hi, *, span: float = 14.0, name: str = ""):
 def _extent_values(system, t, body_scale):
     """All the lengths in a system at time(s) ``t``, as one ``(n_t, n_v)`` array.
 
-    Rows are times, columns are the individual lengths (separations and
-    radii).  Log-compressed systems are measured in their compressed
-    units, so the result matches the units their positions use.
+    Rows are times, columns are the individual lengths (separations,
+    radii, and how far each node actually sits from the root).  Log-
+    compressed systems are measured in their compressed units, so the
+    result matches the units their positions use.
+
+    The reach column is what makes a custom :class:`~astronim.nodes.Placement`
+    visible to the auto-fit: a placement can put a body anywhere, and
+    nothing in the tree records that distance except the evaluated
+    positions themselves.  It is *additive* -- for the built-in
+    placements the separation already dominates, so existing systems keep
+    exactly the extent they had before.
     """
     from .bodies import Body
     from .orbit.group import OrbitGroup
@@ -146,6 +154,13 @@ def _extent_values(system, t, body_scale):
     for b in system.nodes_of(Body):
         r = np.asarray(b.props["radius"](t), dtype=float) * body_scale
         cols.append(np.asarray(log_map(r), dtype=float) if log_map is not None else r)
+    # Where the nodes actually are.  Positions are already in the units
+    # the system's geometry produces, so they are not mapped again.
+    frame = system.evaluate(system.time_map.inverse(t), with_props=False)
+    reach = np.zeros(t.shape, dtype=float)
+    for p in frame.pos.values():
+        reach = np.maximum(reach, np.linalg.norm(np.asarray(p, dtype=float), axis=-1))
+    cols.append(reach)
     if not cols:
         return np.ones((t.size, 1))
     return np.stack([np.broadcast_to(np.asarray(c, dtype=float), t.shape) for c in cols], axis=-1)
