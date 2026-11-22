@@ -113,6 +113,61 @@ opposed to the sustained episode in `mass_transfer.py`:
   It centres on the *root* rather than the binary, because the binary
   stops existing at the merger but the waves must keep travelling.
 
+## Core Collapse
+
+```bash
+uv run python examples/core_collapse.py --disable_caching
+```
+
+A single 15 Msun star runs from the zero-age main sequence through the
+red supergiant phase and collapses to a 1.4 Msun neutron star. This is
+the simplest **one-to-one event**: a `Switch` at the root swaps the
+progenitor for the remnant at `T_BOOM`, and because every stage is
+placed at the same centre the remnant appears exactly where the star
+was. A custom `ShockwaveArtist` fires a flash and three staggered rings
+at the collapse, and a `CaptionArtist` names the current phase.
+
+## Core Collapse in a Binary
+
+```bash
+uv run python examples/core_collapse_binary.py --disable_caching
+```
+
+The same star, now with a 10 Msun companion, so the `Switch` sits
+*inside* an `OrbitGroup` rather than at the root. This is the case where
+the placement question bites: the orbit splits the separation by **live
+mass**, so a discontinuous mass drop would make both bodies lurch. The
+example therefore ramps the mass down to the remnant's mass before the
+collapse, which keeps the split continuous and the companion steady —
+at the cost of never showing the true instantaneous ejection.
+
+## Core Collapse from a Table
+
+```bash
+uv run python examples/core_collapse_table.py --disable_caching
+```
+
+The same binary, but the positions come from a **table** instead of a
+Kepler solve — the shape a stellar-evolution history file actually has.
+A small `TablePlacement` reads each child's offset out of the table, so
+no new node type, mechanics or `System` change is needed.
+
+Because the positions are tabulated independently of the mass, the mass
+can drop in a single row: 12 Msun → 1.4 Msun in 0.07% of the animation,
+with neither body moving. What moves instead is the **barycentre**,
+which is derived from the positions and masses rather than stored — it
+leaps from 0.16 AU to 1.43 AU at the collapse and orbits there
+afterwards.
+
+`SystemView(..., anchor=True)` keeps that barycentre at the centre of
+the screen and pans the camera to follow it. The pan is eased rather
+than snapped, so when the barycentre leaps the camera glides across
+instead of cutting. The bodies keep their true positions throughout —
+only the camera moves.
+
+This is the honest version of the event: the mass really does vanish in
+an instant, and the visual half handles it with no drama.
+
 ## Custom Artists
 
 ```bash
