@@ -88,6 +88,42 @@ class Frame:
     camera: object = None
     zoom: float | None = None
 
+    def centre_of_mass(self, nodes=None):
+        """Mass-weighted mean position of the active bodies.
+
+        The barycentre is a *derived* quantity -- nothing in the tree
+        stores it, because it is not a node.  It is computed from the
+        frame so it stays correct when masses change: a star that loses
+        most of its mass moves the barycentre towards its companion.
+
+        Parameters
+        ----------
+        nodes : iterable of Node, optional
+            Restrict the average to these nodes (default: every body in
+            the system).
+
+        Returns
+        -------
+        ndarray
+            ``(..., 3)`` centre of mass, in the system's own units.
+        """
+        from ..bodies import Body
+
+        if nodes is None:
+            nodes = self.system.nodes_of(Body)
+        total = None
+        acc = None
+        for b in nodes:
+            m = np.asarray(b.mass_at(self.t), dtype=float)
+            m = np.where(np.asarray(self.active[b], dtype=bool), m, 0.0)
+            p = np.asarray(self.pos[b], dtype=float)
+            term = m[..., None] * p
+            acc = term if acc is None else acc + term
+            total = m if total is None else total + m
+        if acc is None:
+            return np.zeros(np.shape(self.t) + (3,))
+        return acc / np.maximum(total, 1e-30)[..., None]
+
 
 # ----------------------------------------------------------------------------
 # System

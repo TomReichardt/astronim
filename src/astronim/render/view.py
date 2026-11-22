@@ -137,10 +137,8 @@ def _fit_zoom_at(system, s, frame, margin, body_scale):
 def centre_of_mass(frame):
     """Mass-weighted mean position of the active bodies, in system units.
 
-    The barycentre is a *derived* quantity -- nothing in the tree stores
-    it, because it is not a node.  It is computed here from the frame so
-    it stays correct when masses change: a star that loses most of its
-    mass moves the barycentre towards its companion.
+    Thin wrapper around :meth:`astronim.systems.base.Frame.centre_of_mass`,
+    kept so existing call sites and imports keep working.
 
     Parameters
     ----------
@@ -152,20 +150,7 @@ def centre_of_mass(frame):
     ndarray
         ``(..., 3)`` centre of mass, in the system's own units.
     """
-    from ..bodies import Body
-
-    total = None
-    acc = None
-    for b in frame.system.nodes_of(Body):
-        m = np.asarray(b.mass_at(frame.t), dtype=float)
-        m = np.where(np.asarray(frame.active[b], dtype=bool), m, 0.0)
-        p = np.asarray(frame.pos[b], dtype=float)
-        term = m[..., None] * p
-        acc = term if acc is None else acc + term
-        total = m if total is None else total + m
-    if acc is None:
-        return np.zeros(np.shape(frame.t) + (3,))
-    return acc / np.maximum(total, 1e-30)[..., None]
+    return frame.centre_of_mass()
 
 
 def _ease(values, ease: float, n: int):
