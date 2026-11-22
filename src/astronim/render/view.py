@@ -290,16 +290,17 @@ class SystemView(VGroup):
         Fraction of the frame half-height the largest extent may occupy
         when auto-fitting ``zoom``.
     anchor : bool, optional
-        If True, keep the system's barycentre at the centre of the screen
-        by panning the camera.  This is the natural view for a system
-        whose barycentre moves -- e.g. one where a star loses most of its
-        mass -- because the bodies then stay put and the camera follows
-        the centre of mass instead.  Defaults to False (the origin is
-        fixed).
+        Deprecated: pass ``Camera(anchor=True)`` instead.  If True, keep
+        the system's barycentre at the centre of the screen by panning
+        the camera.  This is the natural view for a system whose
+        barycentre moves -- e.g. one where a star loses most of its mass
+        -- because the bodies then stay put and the camera follows the
+        centre of mass instead.  Defaults to False (the origin is fixed).
     anchor_ease : float, optional
-        Fraction of the animation over which the camera settles on a new
-        barycentre when ``anchor`` is True.  ``0`` snaps immediately;
-        larger values glide.  Defaults to 0.05.
+        Deprecated: pass ``Camera(ease=...)`` instead.  Fraction of the
+        animation over which the camera settles on a new barycentre when
+        anchoring.  ``0`` snaps immediately; larger values glide.
+        Defaults to 0.05.
     **kwargs
         Passed to ``VGroup``.
 
@@ -323,19 +324,27 @@ class SystemView(VGroup):
         frame=DEFAULT_FRAME,
         body_scale: float = 1.0,
         margin: float = 0.9,
-        anchor: bool = False,
-        anchor_ease: float = 0.05,
+        anchor: bool | None = None,
+        anchor_ease: float | None = None,
         **kwargs,
     ):
         super().__init__(**kwargs)
         self.system = system
         self.progress = ValueTracker(progress)
         self.camera = camera if camera is not None else Camera()
+        # The anchor is a camera property, so it lives on the Camera.  The
+        # keyword arguments are kept as a shim for older call sites.
+        if anchor is not None:
+            self.camera.anchor = bool(anchor)
+        if anchor_ease is not None:
+            self.camera.ease = float(anchor_ease)
         self.frame = frame
         self.body_scale = float(body_scale)
-        self.camera.zoom = _fit_zoom(system, frame, margin, self.body_scale, anchor=anchor) if zoom is None else zoom
-        if anchor:
-            self.camera.pan = _anchor_pan(system, self.camera.zoom, ease=anchor_ease)
+        self.camera.zoom = (
+            _fit_zoom(system, frame, margin, self.body_scale, anchor=self.camera.anchor) if zoom is None else zoom
+        )
+        if self.camera.anchor:
+            self.camera.pan = _anchor_pan(system, self.camera.zoom, ease=self.camera.ease)
         self.artists = _resolve_artists(system, artists, trails)
         for a in self.artists:  # list order is draw order
             self.add(a.mob)

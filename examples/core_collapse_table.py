@@ -61,6 +61,7 @@ from astronim import (
 from astronim.quantities import parse_color
 from astronim.render import (
     Artist,
+    Camera,
     ClockArtist,
     SystemView,
     TrailArtist,
@@ -362,7 +363,7 @@ class CoreCollapseTable(Scene):
         star = system.find("collapse")
         companion = system.find("companion")
 
-        view = SystemView(system, anchor=True, anchor_ease=0.04)
+        view = SystemView(system, camera=Camera(anchor=True, ease=0.04))
         view.add_artist(StarfieldArtist())
         view.add_artist(TrailArtist(star, window=0.14, color="#ffd9a0", width=2.4, opacity=0.9))
         view.add_artist(TrailArtist(companion, window=0.14, width=2.4, opacity=0.9))

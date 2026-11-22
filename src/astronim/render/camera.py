@@ -48,6 +48,19 @@ class Camera:
         ``(x, y)`` offset in scene units, applied after zoom.  Defaults
         to no offset.  Pass a callable of the animation progress ``s`` to
         pan over time (e.g. to keep a moving barycentre centred).
+    anchor : bool, optional
+        If True, keep the system's barycentre at the centre of the screen
+        by panning the camera.  This is the natural view for a system
+        whose barycentre moves -- e.g. one where a star loses most of its
+        mass -- because the bodies then stay put and the camera follows
+        the centre of mass instead.  Defaults to False (the origin is
+        fixed).  The pan is computed by
+        :class:`~astronim.render.view.SystemView`, which is the only
+        thing that knows the system.
+    ease : float, optional
+        Fraction of the animation over which the camera settles on a new
+        barycentre when ``anchor`` is True.  ``0`` snaps immediately;
+        larger values glide.  Defaults to 0.05.
 
     Attributes
     ----------
@@ -59,13 +72,28 @@ class Camera:
         Scene units per system unit, or a callable of ``s``.
     pan : ndarray or callable
         ``(x, y)`` offset in scene units, or a callable of ``s``.
+    anchor : bool
+        Whether the view should keep the barycentre centred.
+    ease : float
+        Easing fraction for the anchored pan.
     """
 
-    def __init__(self, direction=(0.0, 0.0, -1.0), up=(0.0, 1.0, 0.0), zoom=1.0, pan=(0.0, 0.0)):
+    def __init__(
+        self,
+        direction=(0.0, 0.0, -1.0),
+        up=(0.0, 1.0, 0.0),
+        zoom=1.0,
+        pan=(0.0, 0.0),
+        *,
+        anchor: bool = False,
+        ease: float = 0.05,
+    ):
         self.direction = _normalize(np.asarray(direction, dtype=float))
         self.up = _normalize(np.asarray(up, dtype=float))
         self.zoom = zoom
         self.pan = pan if callable(pan) else np.asarray(pan, dtype=float).reshape(2)
+        self.anchor = bool(anchor)
+        self.ease = float(ease)
 
     def zoom_at(self, s):
         """The zoom in effect at animation progress ``s``.

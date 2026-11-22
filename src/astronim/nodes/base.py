@@ -295,10 +295,18 @@ class Switch(Node):
     time).  All stages are placed at the same centre, so give them
     continuous total mass.
 
+    Use this for events that change the *topology* of the tree -- a
+    merger (two bodies become one) or a disruption (one becomes none).
+    A 1-to-1 replacement is a property change, and belongs in the
+    properties: give one body stepped quantities instead (see
+    :meth:`Quantity.step` and :meth:`Quantity.then`).
+
     Parameters
     ----------
-    stages : list of Node
-        The sub-trees to show in each era.
+    stages : list of Node or None
+        The sub-trees to show in each era.  ``None`` means "nothing is
+        here in this era" and is replaced by an empty placeholder group,
+        so a disruption is ``Switch([star, None], [t])``.
     times : list of float
         ``len(stages) - 1`` increasing switch times.
     name : str, optional
@@ -306,7 +314,7 @@ class Switch(Node):
     """
 
     def __init__(self, stages, times, name: str | None = None):
-        self.stages = list(stages)
+        self.stages = [Group((), name=f"{name or 'switch'}[{i}]") if s is None else s for i, s in enumerate(stages)]
         self.times = [float(x) for x in times]
         if len(self.times) != len(self.stages) - 1 or self.times != sorted(self.times):
             raise ValueError("need len(stages)-1 increasing switch times")

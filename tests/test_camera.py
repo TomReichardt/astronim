@@ -364,7 +364,7 @@ def _collapsing():
 
 class TestAnchoredCamera:
     def test_pan_is_a_callable_when_anchored(self):
-        view = SystemView(_collapsing(), anchor=True)
+        view = SystemView(_collapsing(), camera=Camera(anchor=True))
         assert callable(view.camera.pan)
 
     def test_pan_is_static_by_default(self):
@@ -376,7 +376,7 @@ class TestAnchoredCamera:
         # The whole point: the centre of mass sits at the centre of the
         # screen, so the bodies orbit the middle rather than the origin.
         sys = _collapsing()
-        view = SystemView(sys, anchor=True, anchor_ease=0.0)
+        view = SystemView(sys, camera=Camera(anchor=True, ease=0.0))
         a, b = sys.find("a"), sys.find("b")
         for s in [0.0, 0.25, 0.75, 1.0]:
             f = sys.evaluate(s)
@@ -391,7 +391,7 @@ class TestAnchoredCamera:
     def test_anchor_eases_instead_of_snapping(self):
         # At the mass drop the barycentre jumps; the camera must glide.
         sys = _collapsing()
-        view = SystemView(sys, anchor=True, anchor_ease=0.2)
+        view = SystemView(sys, camera=Camera(anchor=True, ease=0.2))
         before = view.camera.pan_at(0.499)
         after = view.camera.pan_at(0.501)
         settled = view.camera.pan_at(0.9)
@@ -399,12 +399,12 @@ class TestAnchoredCamera:
 
     def test_anchor_ease_zero_snaps(self):
         sys = _collapsing()
-        view = SystemView(sys, anchor=True, anchor_ease=0.0)
+        view = SystemView(sys, camera=Camera(anchor=True, ease=0.0))
         assert not np.allclose(view.camera.pan_at(0.499), view.camera.pan_at(0.501))
 
     def test_anchor_keeps_every_body_in_frame(self):
         sys = _collapsing()
-        view = SystemView(sys, anchor=True, anchor_ease=0.05)
+        view = SystemView(sys, camera=Camera(anchor=True, ease=0.05))
         half = min(view.frame) / 2.0
         for s in np.linspace(0.0, 1.0, 101):
             f = sys.evaluate(s)
@@ -416,8 +416,29 @@ class TestAnchoredCamera:
     def test_anchor_leaves_the_physics_alone(self):
         sys = _collapsing()
         before = sys.evaluate(0.5).pos[sys.find("a")].copy()
-        SystemView(sys, anchor=True)
+        SystemView(sys, camera=Camera(anchor=True))
         assert np.allclose(sys.evaluate(0.5).pos[sys.find("a")], before)
+
+    def test_anchor_is_a_camera_property(self):
+        cam = Camera(anchor=True, ease=0.2)
+        assert cam.anchor is True
+        assert np.isclose(cam.ease, 0.2)
+
+    def test_camera_defaults_to_not_anchored(self):
+        cam = Camera()
+        assert cam.anchor is False
+        assert np.isclose(cam.ease, 0.05)
+
+    def test_view_reads_the_anchor_from_the_camera(self):
+        view = SystemView(_collapsing(), camera=Camera(anchor=True, ease=0.0))
+        assert callable(view.camera.pan)
+
+    def test_view_anchor_kwargs_still_work(self):
+        # The old keyword arguments are kept as a shim.
+        view = SystemView(_collapsing(), anchor=True, anchor_ease=0.0)
+        assert view.camera.anchor is True
+        assert np.isclose(view.camera.ease, 0.0)
+        assert callable(view.camera.pan)
 
     def test_zoom_to_fit_returns_the_view(self):
         view = SystemView(_binary())

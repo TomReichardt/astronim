@@ -207,3 +207,31 @@ class TestSwitch:
         b = Body("b")
         sw = Switch([a, b], times=[5.0])
         assert set(sw.walk()) == {sw, a, b}
+
+    def test_none_stage_becomes_an_empty_group(self):
+        # A disruption: the body is there, then it is not.
+        a = Body("a", mass=2.0)
+        sw = Switch([a, None], times=[5.0], name="gone")
+        assert len(sw.stages) == 2
+        assert sw.stages[1].children() == ()
+        assert np.isclose(sw.mass_at(0.0), 2.0)
+        assert np.isclose(sw.mass_at(10.0), 0.0)
+
+    def test_none_stage_is_inactive_after_the_switch(self):
+        a = Body("a")
+        sw = Switch([a, None], times=[5.0])
+        assert sw.stage_active(0, 0.0)
+        assert not sw.stage_active(0, 10.0)
+        assert sw.stage_active(1, 10.0)
+
+    def test_none_first_stage(self):
+        # A body that appears partway through.
+        a = Body("a", mass=3.0)
+        sw = Switch([None, a], times=[5.0])
+        assert np.isclose(sw.mass_at(0.0), 0.0)
+        assert np.isclose(sw.mass_at(10.0), 3.0)
+
+    def test_none_stage_gets_a_unique_name(self):
+        a = Body("a")
+        sw = Switch([a, None], times=[5.0], name="gone")
+        assert sw.stages[1].name == "gone[1]"
