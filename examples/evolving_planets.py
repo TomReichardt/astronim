@@ -65,14 +65,14 @@ def build_system() -> System:
 
     # Five planets of different sizes and colours, on circular orbits.
     planets = [
-        Body(f"planet{i+1}", (i + 1) * 1e-3, radius=r / RSUN_PER_AU, color=c)
+        Body(f"planet{i + 1}", (i + 1) * 1e-3, radius=r / RSUN_PER_AU, color=c)
         for i, (r, c) in enumerate(zip(PLANET_RADII, PLANET_COLORS, strict=False))
     ]
 
     # Nest the planets around the star, innermost first.
     node = star
     for i, (planet, sep) in enumerate(zip(planets, PLANET_SEPS, strict=False)):
-        node = OrbitGroup(node, planet, sep=sep, name=f"orbit{i+1}")
+        node = OrbitGroup(node, planet, sep=sep, name=f"orbit{i + 1}")
 
     # Screen time goes where the star's radius changes fastest.
     time_map = TimeMap.adaptive(0, T_END, [radius], floor=0.3)

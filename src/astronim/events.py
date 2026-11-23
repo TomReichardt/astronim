@@ -437,3 +437,55 @@ class Supernova(Event):
         f1 = m_comp / (self.mass + m_comp)
         shift = (f0 - f1) * rel0
         g.offset = lambda tt: np.where((np.asarray(tt, dtype=float) < self.t)[..., None], 0.0, shift)
+
+    def artists(
+        self,
+        *,
+        shockwave=True,
+        color="#ffe9bd",
+        opacity=0.85,
+        duration=None,
+        max_radius=3.4,
+        z_index=-1,
+    ):
+        """The artists that draw the explosion.
+
+        Parameters
+        ----------
+        shockwave : bool, optional
+            Whether to include the flash and expanding rings.
+        color : str or tuple, optional
+            Colour of the blast.
+        opacity : float, optional
+            Peak opacity.
+        duration : float, optional
+            How long the effect lasts, in simulation time.  Defaults to
+            a tenth of the time from the explosion to the end of the
+            animation.
+        max_radius : float, optional
+            Radius the outermost ring reaches, in scene units.
+        z_index : int or None, optional
+            Draw order (default ``-1``, behind the stars).
+
+        Returns
+        -------
+        list of Artist
+            The artists, in draw order.
+        """
+        from .render.artists import ShockwaveArtist
+
+        if not shockwave:
+            return []
+        if duration is None:
+            duration = 0.1 * max(self.t, 1.0)
+        return [
+            ShockwaveArtist(
+                self.star,
+                t_boom=self.t,
+                duration=duration,
+                color=color,
+                opacity=opacity,
+                max_radius=max_radius,
+                z_index=z_index,
+            )
+        ]

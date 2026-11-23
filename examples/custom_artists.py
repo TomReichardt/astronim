@@ -64,7 +64,8 @@ def build_system() -> System:
     star_planet = OrbitGroup(star, planet_moon, sep=100.0, ecc=0.0, name="planet orbit")
 
     return System(
-        star_planet, TimeMap.linear(0, T_END),
+        star_planet,
+        TimeMap.linear(0, T_END),
         speed=FixedOrbits("planet orbit", 4, gamma=0.5),
     )
 

@@ -5,11 +5,14 @@ Artists are manim-dependent; they read an evaluated
 """
 
 from .barycentre import BarycentreArtist
+from .caption import CaptionArtist
 from .clock import ClockArtist
 from .label import LabelArtist
 from .orbit_guide import OrbitGuideArtist
 from .ring import RingArtist
+from .shockwave import ShockwaveArtist
 from .sphere import SphereArtist
+from .starfield import StarfieldArtist
 from .stream import AccretionDiskArtist, StreamArtist, StreamParticlesArtist
 from .trail import TrailArtist
 
@@ -24,4 +27,7 @@ __all__ = [
     "StreamArtist",
     "StreamParticlesArtist",
     "AccretionDiskArtist",
+    "ShockwaveArtist",
+    "StarfieldArtist",
+    "CaptionArtist",
 ]

@@ -116,3 +116,25 @@ class TestSupernova:
         after = system.evaluate(float(system.s_at(boom.t + 1e-6)))
         for node in (star, comp):
             assert np.allclose(before.pos[node], after.pos[node], atol=1e-3)
+
+
+class TestSupernovaArtists:
+    def test_event_supplies_a_shockwave(self):
+        from astronim import Body, OrbitGroup, Supernova
+        from astronim.render import ShockwaveArtist
+
+        star, comp = Body("star", 15.0), Body("companion", 10.0)
+        binary = OrbitGroup(star, comp, sep=3.0)
+        boom = Supernova(star, binary, t=10.0, mass=1.4)
+        artists = boom.artists()
+        assert len(artists) == 1
+        assert isinstance(artists[0], ShockwaveArtist)
+        assert artists[0].t_boom == pytest.approx(10.0)
+
+    def test_shockwave_can_be_disabled(self):
+        from astronim import Body, OrbitGroup, Supernova
+
+        star, comp = Body("star", 15.0), Body("companion", 10.0)
+        binary = OrbitGroup(star, comp, sep=3.0)
+        boom = Supernova(star, binary, t=10.0, mass=1.4)
+        assert boom.artists(shockwave=False) == []

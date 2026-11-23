@@ -256,10 +256,16 @@ same physical lengths, which is often clearer than the animation.
 
 ```python
 from astronim import (
-    Body, ColorQuantity, OrbitGroup, System, TimeMap, FixedOrbits,
+    Body,
+    ColorQuantity,
+    OrbitGroup,
+    System,
+    TimeMap,
+    FixedOrbits,
 )
 from astronim.render import (
-    SystemView, play_progress,
+    SystemView,
+    play_progress,
 )
 from manim import Scene, config
 
@@ -269,7 +275,8 @@ def build_system():
     planet = Body("planet", 1e-3, radius=0.1, color="#4aa3ff")
     star_planet = OrbitGroup(star, planet, sep=5.0, name="star+planet")
     return System(
-        star_planet, TimeMap.linear(0, 1e9),
+        star_planet,
+        TimeMap.linear(0, 1e9),
         speed=FixedOrbits("star+planet", 6, gamma=1.0),
     )
 

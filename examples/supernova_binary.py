@@ -67,6 +67,12 @@ class SupernovaBinary(Scene):
         view = SystemView(system)
         view.add_artist(ClockArtist(lambda t: f"t = {t:.1f} yr"))
 
+        # The event supplies its own visuals, so the explosion reads as
+        # an explosion rather than as a star quietly changing size.
+        for event in system.events:
+            for artist in event.artists():
+                view.add_artist(artist)
+
         self.add(view)
         self.wait(1)
         play_progress(self, view, to=1.0, run_time=RUN_TIME)

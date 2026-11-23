@@ -39,7 +39,8 @@ def build_system() -> System:
     binary = OrbitGroup(star1, star2, sep=100.0, ecc=0.0, name="binary")
 
     return System(
-        binary, TimeMap.linear(0, T_END),
+        binary,
+        TimeMap.linear(0, T_END),
         speed=FixedOrbits("binary", 10, gamma=1.0),
     )
 
@@ -74,4 +75,3 @@ if __name__ == "__main__":
     scene = BasicBinaryOrbit()
     scene.render()
     print(f"✓ Animation saved to: {scene.renderer.file_writer.movie_file_path}")
-

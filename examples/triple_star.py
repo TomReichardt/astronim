@@ -41,7 +41,8 @@ def build_system() -> System:
     outer = OrbitGroup(inner, star_c, sep=200.0, ecc=0.5, name="outer orbit")
 
     return System(
-        outer, TimeMap.linear(0, T_END),
+        outer,
+        TimeMap.linear(0, T_END),
         speed=FixedOrbits("outer orbit", 12, gamma=0.5),
     )
 
