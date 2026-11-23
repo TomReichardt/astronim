@@ -1,0 +1,144 @@
+#!/usr/bin/env python
+"""Roche-lobe overflow: mass transfer between two stars.
+
+A 2 Msun donor and a 1 Msun accretor on a 1 AU orbit.  The donor fills
+its Roche lobe, so between ``T_START`` and ``T_STOP`` it sheds mass onto
+its companion; the orbit widens in response and the donor shrinks and
+cools as it is stripped.
+
+This example is the reference for the *event* API:
+
+  * ``MassTransfer`` declares the episode once -- donor, accretor,
+    start, stop, amount -- and derives everything from it: the two mass
+    histories, the transfer rate, and the artists that draw the stream,
+    the particles riding it, and the disk it settles into.  There is no
+    second place for the episode to be described, so the stream cannot
+    disagree with the masses,
+  * the donor's radius and colour are driven by its own mass, so the
+    star visibly shrinks and reddens as it is stripped,
+  * ``StreamArtist`` draws the material flowing from the donor to the
+    accretor as a filled ribbon, ``StreamParticlesArtist`` overlays
+    particles riding it, and ``AccretionDiskArtist`` draws the disk the
+    material settles into; all of them are driven by the same rate, so
+    they appear and fade together,
+  * a small custom ``Artist`` annotates the live transfer rate, and
+    hides itself when nothing is being transferred.
+
+Run with:  uv run python examples/common_envelope.py --disable_caching
+"""
+
+import numpy as np
+from manim import Scene, config
+
+from astronim import (
+    Body,
+    ColorQuantity,
+    FixedOrbits,
+    MassTransfer,
+    OrbitGroup,
+    Quantity,
+    System,
+    TimeMap,
+)
+from astronim.render import (
+    ClockArtist,
+    SystemView,
+    play_progress,
+)
+
+RUN_TIME = 30.0
+T_END = 1.0e6  # yr
+
+# The transfer episode: starts 30% of the way in, lasts 40% of the animation.
+# The transfer episode: starts 30% of the way in, lasts 40% of the animation.
+T_START = 0.01 * T_END
+T_STOP = 0.70 * T_END
+
+
+M_DONOR_0 = 0.88
+M_ACCRETOR_0 = 0.6
+M_TRANSFERRED = 0.05  # Msun moved from donor to accretor
+SEP_0 = 218  # Rsun
+SEP_1 = 120  # Rsun
+
+
+def build_system() -> tuple[System, MassTransfer]:
+    """A Roche-lobe-overflow binary (no Manim dependency)."""
+    t = np.array([0, T_START, T_STOP, T_END])
+    a = Quantity.interp(t, [SEP_0, SEP_0 * 0.99, SEP_1, SEP_1 * 0.1], kind="logpchip", name="a")
+    donor = Body("donor", M_DONOR_0, radius=93, color=ColorQuantity.blackbody(2800))
+    accretor = Body("accretor", M_ACCRETOR_0, radius=1, color=ColorQuantity.blackbody(9000))
+
+    transfer = MassTransfer(
+        donor,
+        accretor,
+        start=T_START,
+        stop=T_STOP,
+        amount=M_TRANSFERRED,
+    )
+
+    # 4. The orbit widens as mass is transferred to the lighter star.
+    binary = OrbitGroup(donor, accretor, sep=a, name="binary")
+
+    system = System(
+        binary,
+        TimeMap.linear(0, T_END),
+        speed=FixedOrbits("binary", 8, gamma=1.0),
+    )
+    return system, transfer
+
+
+class CommonEnvelopeScene(Scene):
+    """Render Roche-lobe overflow between two stars."""
+
+    def construct(self):
+        self.camera.background_color = "#0b0d12"
+        system, transfer = build_system()
+
+        view = SystemView(system)
+        view.add_artist(ClockArtist(lambda t: f"t = {t / 1e3:.0f} kyr"))
+
+        for artist in transfer.artists(
+            style=dict(
+                width=0.85,
+                taper=0.6,
+                layers=4,
+                opacity=0.85,
+                n_particles=36,
+                cycles=10.0,
+                particle_size=0.05,
+            )
+        ):
+            view.add_artist(artist)
+
+        self.add(view)
+        play_progress(self, view, to=1.0, run_time=RUN_TIME)
+        self.wait(1)
+
+
+if __name__ == "__main__":
+    sysm, transfer = build_system()
+    print(sysm.tree_str(0.0), "\n")
+
+    mdot = transfer.rate
+    print("mass transfer episode:")
+    for frac in [0.0, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 1.0]:
+        t = frac * T_END
+        d = float(sysm.find("donor").props["mass"](t))
+        a = float(sysm.find("accretor").props["mass"](t))
+        print(
+            f"  t={t / 1e3:6.0f} kyr  donor={d:.3f}  accretor={a:.3f}  "
+            f"total={d + a:.3f}  Ṁ={float(mdot(t)) * 1e6:+7.2f}×10⁻⁶ M☉/yr"
+        )
+
+    sysm.check_motion(RUN_TIME)
+    sysm.check_layout()
+
+    config.pixel_width = 960
+    config.pixel_height = 540
+    config.frame_rate = 30
+    config.output_file = "common_envelope.mp4"
+
+    scene = CommonEnvelopeScene()
+    scene.render()
+    print(f"✓ Animation saved to: {scene.renderer.file_writer.movie_file_path}")

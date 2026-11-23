@@ -9,12 +9,14 @@ from .caption import CaptionArtist
 from .clock import ClockArtist
 from .label import LabelArtist
 from .orbit_guide import OrbitGuideArtist
+from .rate import RateArtist
 from .ring import RingArtist
 from .shockwave import ShockwaveArtist
 from .sphere import SphereArtist
 from .starfield import StarfieldArtist
 from .stream import AccretionDiskArtist, StreamArtist, StreamParticlesArtist
 from .trail import TrailArtist
+from .wavefront import WavefrontArtist
 
 __all__ = [
     "SphereArtist",
@@ -30,4 +32,6 @@ __all__ = [
     "ShockwaveArtist",
     "StarfieldArtist",
     "CaptionArtist",
+    "RateArtist",
+    "WavefrontArtist",
 ]

@@ -27,7 +27,7 @@ This example is the reference for the *event* API:
 Run with:  uv run python examples/mass_transfer.py --disable_caching
 """
 
-from manim import Scene, Text, config
+from manim import Scene, config
 
 from astronim import (
     Body,
@@ -39,13 +39,11 @@ from astronim import (
     System,
     TimeMap,
 )
-from astronim.quantities import parse_color
 from astronim.render import (
-    Artist,
     ClockArtist,
+    RateArtist,
     SystemView,
     play_progress,
-    to_manim_color,
 )
 
 RUN_TIME = 30.0
@@ -105,39 +103,6 @@ def transfer_rate(system: System) -> Quantity:
     return system.find("donor").props["mass"].rate(name="mdot")
 
 
-class RateArtist(Artist):
-    """Annotate the live mass-transfer rate above the donor.
-
-    Hides itself when nothing is being transferred, so the annotation
-    only appears during the episode.  This is the pattern for any
-    event-driven overlay: read the frame, decide whether the event is
-    happening, and set the mobject's opacity accordingly.
-    """
-
-    def __init__(self, body, mdot, *, font_size=22, gap=0.45, color="#ffd27a", threshold=1e-9):
-        super().__init__()
-        self.body, self.mdot = body, mdot
-        self.gap, self.threshold = gap, threshold
-        self.font_size, self.color = font_size, to_manim_color(parse_color(color))
-        self.text = Text("", font_size=font_size, color=self.color)
-        self.mob.add(self.text)
-        self._last = None
-
-    def update(self, frame):
-        value = float(self.mdot(float(frame.t)))
-        if abs(value) < self.threshold:
-            self.text.set_opacity(0.0)
-            return
-        label = f"Ṁ = {abs(value) * 1e6:.1f}×10⁻⁶ M☉/yr"
-        if label != self._last:
-            self._last = label
-            self.text.become(Text(label, font_size=self.font_size, color=self.color))
-        p = frame.pos[self.body]
-        r = max(float(frame.radius[self.body]), 0.03)
-        self.text.move_to([float(p[0]), float(p[1]) + r + self.gap, 0.0])
-        self.text.set_opacity(1.0 if bool(frame.active[self.body]) else 0.0)
-
-
 class MassTransferScene(Scene):
     """Render Roche-lobe overflow between two stars."""
 
@@ -161,9 +126,7 @@ class MassTransferScene(Scene):
         # momentum the stream arrives with, so a head-on hit makes a thin
         # ring and a near miss makes a wide disk -- no tuning needed.
         for artist in transfer.artists(
-            stream_kwargs=dict(width=0.85, taper=0.6, layers=4, opacity=0.85),
-            particle_kwargs=dict(n_particles=36, cycles=10.0, particle_size=0.05, width=0.4, taper=0.6),
-            disk_kwargs=dict(opacity=0.95),
+            style=dict(width=0.85, taper=0.6, layers=4, opacity=0.85, n_particles=36, cycles=10.0, particle_size=0.05)
         ):
             view.add_artist(artist)
         view.add_artist(RateArtist(system.find("donor"), transfer.rate))

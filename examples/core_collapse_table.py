@@ -46,10 +46,9 @@ Run with:  uv run python examples/core_collapse_table.py --disable_caching
 """
 
 import numpy as np
-from manim import DL, DOWN, LEFT, Circle, Scene, Text, VGroup, config
+from manim import Scene, config
 
 from astronim import (
-    Body,
     ColorQuantity,
     Group,
     Star,
@@ -58,15 +57,15 @@ from astronim import (
     Table,
     TimeMap,
 )
-from astronim.quantities import parse_color
 from astronim.render import (
-    Artist,
     Camera,
+    CaptionArtist,
     ClockArtist,
+    ShockwaveArtist,
+    StarfieldArtist,
     SystemView,
     TrailArtist,
     play_progress,
-    to_manim_color,
 )
 
 RUN_TIME = 30.0
@@ -200,159 +199,6 @@ def mass_centre(frame, star, companion):
     return (m1 * p1 + m2 * p2) / max(m1 + m2, 1e-30)
 
 
-class StarfieldArtist(Artist):
-    """A fixed backdrop of faint stars.
-
-    Purely decorative: it gives the frame a sense of depth and makes the
-    dark background read as space rather than as an empty canvas.  The
-    positions are seeded so the field is identical on every render.
-    """
-
-    def __init__(self, *, n=220, seed=7, color="#8fa3c8", z_index=-10):
-        super().__init__()
-        rng = np.random.default_rng(seed)
-        self.dots = VGroup()
-        for _ in range(n):
-            x = rng.uniform(-7.0, 7.0)
-            y = rng.uniform(-4.0, 4.0)
-            r = rng.uniform(0.004, 0.016)
-            op = rng.uniform(0.15, 0.65)
-            dot = Circle(radius=r, stroke_width=0, fill_opacity=op)
-            dot.set_fill(to_manim_color(parse_color(color)), opacity=op)
-            dot.move_to([x, y, 0.0])
-            self.dots.add(dot)
-        self.mob.add(self.dots)
-        if z_index is not None:
-            self.mob.set_z_index(z_index)
-
-    def update(self, frame):
-        pass  # static backdrop
-
-
-class ShockwaveArtist(Artist):
-    """The supernova: a flash plus a set of expanding rings.
-
-    Centred on the star's position rather than the origin, so the blast
-    goes off where the star actually is.  Three rings leave at staggered
-    times, so the front reads as a shell with depth rather than a single
-    hard circle.
-    """
-
-    def __init__(self, body, *, t_boom, duration, color="#ffe9bd", opacity=0.85, z_index=-1):
-        super().__init__()
-        self.body = body
-        self.t_boom = float(t_boom)
-        self.duration = float(duration)
-        self.opacity = float(opacity)
-        self.color = to_manim_color(parse_color(color))
-        self.flash = Circle(radius=1.0, stroke_width=0, fill_opacity=0.0)
-        self.mob.add(self.flash)
-        self.rings = []
-        for _ in range(3):
-            ring = Circle(radius=1.0, stroke_width=3, fill_opacity=0.0)
-            ring.set_stroke(self.color, width=3, opacity=0.0)
-            self.mob.add(ring)
-            self.rings.append(ring)
-        if z_index is not None:
-            self.mob.set_z_index(z_index)
-
-    def update(self, frame):
-        t = float(np.asarray(frame.t).reshape(-1)[0])
-        u = (t - self.t_boom) / self.duration
-        if not (0.0 <= u <= 1.0):
-            self.flash.set_fill(opacity=0.0)
-            for ring in self.rings:
-                ring.set_stroke(opacity=0.0)
-            return
-
-        centre = [float(v) for v in np.asarray(frame.pos[self.body])[:2]] + [0.0]
-
-        # The flash is brief: brightest at the instant of collapse.
-        flash_op = self.opacity * max(0.0, 1.0 - u / 0.25) ** 2
-        self.flash.set_points(Circle(radius=0.55, stroke_width=0, fill_opacity=0.0).points)
-        self.flash.move_to(centre)
-        self.flash.set_fill(self.color, opacity=flash_op)
-
-        # Three rings, each starting a little later than the last.
-        for i, ring in enumerate(self.rings):
-            v = (u - 0.06 * i) / (1.0 - 0.06 * i)
-            if not (0.0 <= v <= 1.0):
-                ring.set_stroke(opacity=0.0)
-                continue
-            radius = 0.20 + 3.4 * v
-            ring.set_points(Circle(radius=radius, stroke_width=3, fill_opacity=0.0).points)
-            ring.move_to(centre)
-            ring.set_stroke(self.color, width=3, opacity=self.opacity * (1.0 - v) ** 1.6)
-
-
-class MassCentreArtist(Artist):
-    """A small marker at the system's centre of mass.
-
-    The barycentre is derived, not stored, so it is computed here from
-    the frame: the mass-weighted mean of the active bodies.  With the
-    camera anchored it sits at the centre of the screen, which is the
-    point -- it is the fixed reference the bodies orbit around.
-    """
-
-    def __init__(self, system, *, radius=0.05, color="#ffd166", opacity=0.9, z_index=3):
-        super().__init__()
-        self.bodies = system.nodes_of(Body)
-        self.color = to_manim_color(parse_color(color))
-        self.opacity = float(opacity)
-        self.dot = Circle(radius=1.0, stroke_width=0, fill_opacity=1.0)
-        self._unit = self.dot.points.copy() * radius
-        self.mob.add(self.dot)
-        if z_index is not None:
-            self.mob.set_z_index(z_index)
-
-    def update(self, frame):
-        acc = np.zeros(3)
-        total = 0.0
-        for b in self.bodies:
-            m = float(np.asarray(b.mass_at(frame.t)))
-            if not bool(frame.active[b]):
-                continue
-            acc += m * np.asarray(frame.pos[b], dtype=float)
-            total += m
-        centre = acc / max(total, 1e-30)
-        self.dot.set_points(self._unit + np.array([centre[0], centre[1], 0.0]))
-        self.dot.set_fill(self.color, opacity=self.opacity)
-
-
-class CaptionArtist(Artist):
-    """Name the phase and the star's mass, lower-left.
-
-    Reads the simulation time out of the frame and maps it to a phase
-    name, so the caption can never disagree with what the star is doing.
-    The mass is read from the star itself, so it follows the table
-    without the caption needing to know its shape.
-    """
-
-    def __init__(self, star, *, font_size=26, color="#cfd6e4"):
-        super().__init__()
-        self.star = star
-        self.font_size = font_size
-        self.color = to_manim_color(parse_color(color))
-        self.phase = Text("", font_size=font_size, color=self.color)
-        self.mass = Text("", font_size=font_size - 6, color=self.color)
-        self.group = VGroup(self.phase, self.mass).arrange(DOWN, aligned_edge=LEFT, buff=0.12)
-        self.group.to_corner(DL).shift([0.6, 0.6, 0.0])
-        self.mob.add(self.group)
-        self._last = None
-
-    def update(self, frame):
-        t = float(np.asarray(frame.t).reshape(-1)[0])
-        mass = float(np.asarray(self.star.mass_at(t)))
-        label = (phase_at(t), f"{mass:.1f} M☉")
-        if label != self._last:
-            self._last = label
-            self.phase.become(Text(label[0], font_size=self.font_size, color=self.color))
-            self.mass.become(Text(label[1], font_size=self.font_size - 6, color=self.color))
-            self.group.arrange(DOWN, aligned_edge=LEFT, buff=0.12)
-            self.group.to_corner(DL).shift([0.6, 0.6, 0.0])
-        self.group.set_opacity(1.0)
-
-
 class CoreCollapseTable(Scene):
     """Render a massive star collapsing beside its companion."""
 
@@ -367,9 +213,8 @@ class CoreCollapseTable(Scene):
         view.add_artist(StarfieldArtist())
         view.add_artist(TrailArtist(star, window=0.14, color="#ffd9a0", width=2.4, opacity=0.9))
         view.add_artist(TrailArtist(companion, window=0.14, width=2.4, opacity=0.9))
-        view.add_artist(MassCentreArtist(system))
         view.add_artist(ClockArtist(lambda t: f"t = {t / 1e6:.2f} Myr"))
-        view.add_artist(CaptionArtist(star))
+        view.add_artist(CaptionArtist(star, phase=phase_at))
         view.add_artist(
             ShockwaveArtist(
                 star,

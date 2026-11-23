@@ -131,6 +131,10 @@ class MassTransfer(Event):
     mass histories, the transfer rate, and the artists that draw the
     stream, the particles riding it, and the disk it settles into.
 
+    The mass histories are **composed** with whatever the stars already
+    had, not written over them, so several episodes can follow one
+    another (or overlap) and each picks up where the last left off.
+
     Parameters
     ----------
     donor : Body
@@ -139,10 +143,15 @@ class MassTransfer(Event):
         The star gaining it.
     start, stop : float
         Simulation times the episode begins and ends.
-    amount : float
-        Mass transferred, in the system's mass unit (positive).
+    amount : float or Quantity
+        Mass transferred, in the system's mass unit.  A float is spread
+        evenly over the episode.  A :class:`~astronim.quantities.Quantity`
+        is the *cumulative* mass transferred as a function of time, which
+        is how you get a rate that varies -- build it with
+        :meth:`Quantity.ramp`, :meth:`Quantity.interp` or any other
+        shape, and the rate is recovered from it.
     ease : str, optional
-        Interpolation kind for the progress curve.
+        Interpolation kind for the progress curve (float ``amount`` only).
     sep : tuple of float, optional
         ``(initial, final)`` orbital separation.  When given, the
         separation is widened linearly in the transferred fraction, which
@@ -153,8 +162,8 @@ class MassTransfer(Event):
     ----------
     donor, accretor : Body
         The two stars.
-    amount : float
-        Mass transferred.
+    amount : Quantity
+        Cumulative mass transferred, 0 -> ``amount``.
     done : Quantity
         Cumulative fraction transferred, 0 -> 1.
     rate : Quantity
@@ -170,22 +179,35 @@ class MassTransfer(Event):
     >>> transfer = MassTransfer(donor, accretor, start=3.0, stop=7.0, amount=0.5)
     >>> float(donor.mass_at(0.0)), float(donor.mass_at(10.0))
     (1.5, 1.0)
+
+    Two episodes in sequence, the second faster than the first:
+
+    >>> from astronim import Quantity
+    >>> first = MassTransfer(donor, accretor, start=0.0, stop=4.0, amount=0.2)
+    >>> second = MassTransfer(donor, accretor, start=6.0, stop=7.0, amount=0.3)
+    >>> float(donor.mass_at(10.0))
+    1.0
     """
 
     def __init__(self, donor, accretor, *, start, stop, amount, ease: str = "smooth", sep=None):
         super().__init__(start, stop, ease=ease)
-        amount = float(amount)
-        if amount <= 0:
-            raise ValueError("amount must be positive")
         self.donor, self.accretor = donor, accretor
-        self.amount = amount
 
-        # The two mass histories are defined together, so they cannot
-        # disagree about how much mass moved.
-        m_donor = as_quantity(donor.props["mass"])(start)
-        m_accretor = as_quantity(accretor.props["mass"])(start)
-        donor.set("mass", m_donor - amount * self.done)
-        accretor.set("mass", m_accretor + amount * self.done)
+        # ``amount`` is either a total (spread over the episode) or a
+        # cumulative history.  Either way it becomes a Quantity, so the
+        # rest of the class only deals with one kind of thing.
+        if isinstance(amount, Quantity):
+            self.amount = amount
+        else:
+            total = float(amount)
+            if total <= 0:
+                raise ValueError("amount must be positive")
+            self.amount = total * self.done
+
+        # Compose with the existing histories rather than replacing them,
+        # so a second episode starts from wherever the first left off.
+        donor.set("mass", as_quantity(donor.props["mass"]) - self.amount)
+        accretor.set("mass", as_quantity(accretor.props["mass"]) + self.amount)
 
         #: Transfer rate, recovered from the donor's history rather than
         #: written out by hand -- so it is always consistent with it.
@@ -195,42 +217,27 @@ class MassTransfer(Event):
         self.sep = None if sep is None else float(sep[0]) + (float(sep[1]) - float(sep[0])) * self.done
 
     def __repr__(self):
-        return (
-            f"MassTransfer({self.donor.name} -> {self.accretor.name}, "
-            f"start={self.start:g}, stop={self.stop:g}, amount={self.amount:g})"
-        )
+        return f"MassTransfer({self.donor.name} -> {self.accretor.name}, start={self.start:g}, stop={self.stop:g})"
 
-    def artists(
-        self,
-        *,
-        stream=True,
-        particles=True,
-        disk=True,
-        color="#ffcf7a",
-        disk_color="#ffb347",
-        z_index=-1,
-        stream_kwargs=None,
-        particle_kwargs=None,
-        disk_kwargs=None,
-    ):
+    def artists(self, *, stream=True, particles=True, disk=True, style=None):
         """The artists that draw the transfer.
 
-        The three artists take different options, so each gets its own
-        keyword dict rather than sharing one -- a shared dict would break
-        as soon as one artist gained an option the others did not have.
+        All three artists share one ``style`` dict.  Each takes the keys
+        it understands and ignores the rest, so you can write the look
+        once instead of maintaining three parallel keyword dicts::
+
+            transfer.artists(style=dict(width=0.85, taper=0.6, opacity=0.85))
 
         Parameters
         ----------
         stream, particles, disk : bool, optional
             Which pieces to include.  All default to True.
-        color : str or tuple, optional
-            Colour of the stream and its particles.
-        disk_color : str or tuple, optional
-            Colour of the accretion disk.
-        z_index : int, optional
-            Draw order for the event artists (they sit behind the stars).
-        stream_kwargs, particle_kwargs, disk_kwargs : dict, optional
-            Extra keyword arguments for each artist.
+        style : dict, optional
+            Shared options for the artists.  Recognised keys include
+            ``color``, ``disk_color``, ``opacity``, ``width``, ``taper``,
+            ``layers``, ``n_particles``, ``cycles``, ``particle_size``,
+            ``threshold`` and ``z_index``.  Keys an artist does not
+            understand are ignored.
 
         Returns
         -------
@@ -239,41 +246,38 @@ class MassTransfer(Event):
         """
         from .render.artists import AccretionDiskArtist, StreamArtist, StreamParticlesArtist
 
+        style = dict(style or {})
+        color = style.pop("color", "#ffcf7a")
+        disk_color = style.pop("disk_color", "#ffb347")
+
         out = []
         if stream:
-            out.append(
-                StreamArtist(
-                    self.donor,
-                    self.accretor,
-                    self.rate,
-                    color=color,
-                    z_index=z_index,
-                    **(stream_kwargs or {}),
-                )
-            )
+            out.append(StreamArtist(self.donor, self.accretor, self.rate, color=color, **_accepts(StreamArtist, style)))
         if particles:
             out.append(
                 StreamParticlesArtist(
-                    self.donor,
-                    self.accretor,
-                    self.rate,
-                    color=color,
-                    z_index=z_index,
-                    **(particle_kwargs or {}),
+                    self.donor, self.accretor, self.rate, color=color, **_accepts(StreamParticlesArtist, style)
                 )
             )
         if disk:
             out.append(
                 AccretionDiskArtist(
-                    self.donor,
-                    self.accretor,
-                    self.rate,
-                    color=disk_color,
-                    z_index=z_index,
-                    **(disk_kwargs or {}),
+                    self.donor, self.accretor, self.rate, color=disk_color, **_accepts(AccretionDiskArtist, style)
                 )
             )
         return out
+
+
+def _accepts(cls, kwargs):
+    """The subset of ``kwargs`` that ``cls.__init__`` actually takes.
+
+    Lets one shared style dict be handed to several artists with
+    different options, without each caller having to split it up.
+    """
+    import inspect
+
+    params = inspect.signature(cls.__init__).parameters
+    return {k: v for k, v in kwargs.items() if k in params}
 
 
 class Supernova(Event):

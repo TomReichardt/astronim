@@ -23,6 +23,7 @@ from .artists import (
     ClockArtist,
     LabelArtist,
     OrbitGuideArtist,
+    RateArtist,
     RingArtist,
     ShockwaveArtist,
     SphereArtist,
@@ -30,6 +31,7 @@ from .artists import (
     StreamArtist,
     StreamParticlesArtist,
     TrailArtist,
+    WavefrontArtist,
 )
 from .base import Artist, BillboardArtist, sample_path, to_manim_color
 from .camera import DEFAULT_FRAME, Camera
@@ -57,6 +59,8 @@ __all__ = [
     "ShockwaveArtist",
     "StarfieldArtist",
     "CaptionArtist",
+    "RateArtist",
+    "WavefrontArtist",
     "SystemView",
     "play_progress",
     "to_manim_color",

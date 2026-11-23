@@ -21,7 +21,7 @@ Run with:  uv run python examples/gravitational_wave.py --disable_caching
 """
 
 import numpy as np
-from manim import Circle, Scene, config
+from manim import Scene, config
 
 from astronim import (
     Body,
@@ -33,15 +33,12 @@ from astronim import (
     System,
     TimeMap,
 )
-from astronim.quantities import parse_color
 from astronim.render import (
-    Artist,
     ClockArtist,
     SystemView,
+    WavefrontArtist,
     play_progress,
-    to_manim_color,
 )
-from astronim.render.base import _vec3
 
 RUN_TIME = 30.0
 T_END = 1.0e6  # yr
@@ -52,6 +49,22 @@ T_MERGE = 0.85 * T_END
 M_STAR = 1.4  # Msun, each
 SEP_0 = 0.5  # AU
 SEP_MIN = 0.02  # AU, floor on the inspiral (see ``sep_fn``)
+
+
+def chirp_amplitude(sep):
+    """Wave amplitude: strongest when the pair is closest, then ringdown.
+
+    The waves brighten as the orbit shrinks and fade once the remnant is
+    left behind, which is what makes the chirp read.
+    """
+
+    def amplitude(t):
+        amp = float(np.clip(1.0 - float(sep(t)) / SEP_0, 0.0, 1.0)) ** 2
+        if t > T_MERGE:
+            amp *= float(np.clip(1.0 - (t - T_MERGE) / (0.10 * T_END), 0.0, 1.0)) ** 2
+        return amp
+
+    return amplitude
 
 
 def build_system() -> System:
@@ -100,62 +113,6 @@ def build_system() -> System:
     )
 
 
-class WavefrontArtist(Artist):
-    """Concentric wavefronts radiating from the binary's centre of mass.
-
-    Gravitational waves leave the system at the speed of light, so a
-    wavefront emitted at time ``t_e`` is a circle of radius
-    ``c (t - t_e)``.  Rather than track individual fronts, this draws a
-    fixed set of rings whose radii advance with time and wrap around, so
-    the pattern is continuous and needs no per-frame state.
-
-    The amplitude follows the separation: the closer the pair, the
-    stronger the wave.  That is what makes the chirp read -- the rings
-    brighten and crowd together as the merger approaches, then fade out
-    once the remnant is left behind.
-    """
-
-    def __init__(self, group, sep, *, n_rings=5, color="#7fd4ff", opacity=0.55, z_index=-2):
-        super().__init__()
-        self.group, self.sep = group, sep
-        self.n_rings = max(int(n_rings), 1)
-        self.opacity = float(opacity)
-        self.color = to_manim_color(parse_color(color))
-        self.rings = [Circle(radius=1.0, stroke_width=3, fill_opacity=0.0) for _ in range(self.n_rings)]
-        for ring in self.rings:
-            ring.set_stroke(self.color, width=3, opacity=0.0)
-            self.mob.add(ring)
-        if z_index is not None:
-            self.mob.set_z_index(z_index)
-
-    def update(self, frame):
-        # Centre on the root, not the binary: the binary stops existing at
-        # the merger, but the waves must keep travelling afterwards.
-        centre = _vec3(frame.pos[frame.system.root])
-        # Amplitude: strongest when the pair is closest, then decaying
-        # after the merger as the remnant rings down.  ``sep`` is in system
-        # units, so normalise by its starting value.
-        t = float(np.asarray(frame.t).reshape(-1)[0])
-        sep = float(self.sep(t))
-        amp = float(np.clip(1.0 - sep / SEP_0, 0.0, 1.0)) ** 2
-        if t > T_MERGE:
-            # Ringdown: the remnant settles, so the waves die away.
-            amp *= float(np.clip(1.0 - (t - T_MERGE) / (0.10 * T_END), 0.0, 1.0)) ** 2
-        if amp <= 1e-3:
-            for ring in self.rings:
-                ring.set_stroke(opacity=0.0)
-            return
-        # Each ring is at a different phase of the same outward march.
-        phase = float(np.asarray(frame.s).reshape(-1)[0])
-        for i, ring in enumerate(self.rings):
-            u = (phase * 3.0 + i / self.n_rings) % 1.0
-            radius = 0.35 + 3.2 * u
-            ring.set_points(Circle(radius=radius, stroke_width=3, fill_opacity=0.0).points)
-            ring.move_to(centre)
-            # Fade out as the front travels, so there is no hard edge.
-            ring.set_stroke(self.color, width=3, opacity=self.opacity * amp * (1.0 - u) ** 1.5)
-
-
 class GravitationalWave(Scene):
     """Render a compact binary inspiral and merger."""
 
@@ -171,8 +128,8 @@ class GravitationalWave(Scene):
         # as well as implied by the shrinking orbit.
         view.add_artist(
             WavefrontArtist(
-                "binary",
-                system.find("binary").sep,
+                system.root,
+                amplitude=chirp_amplitude(system.find("binary").sep),
                 n_rings=5,
                 color="#7fd4ff",
                 opacity=0.55,
