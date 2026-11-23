@@ -9,7 +9,7 @@ __author__ = "Tom Reichardt"
 
 # Robust function-based model
 from .bodies import Body, Moon, Planet, Ring, Star
-from .events import Event, MassTransfer
+from .events import Event, MassTransfer, Supernova
 from .nodes import Leaf
 from .orbit import (
     G_AU_MSUN_YR,
@@ -83,6 +83,7 @@ __all__ = [
     "TablePlacement",
     "Event",
     "MassTransfer",
+    "Supernova",
     "OrbitGroup",
     "ConcentricGroup",
     "Switch",

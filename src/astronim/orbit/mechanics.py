@@ -73,16 +73,31 @@ class OrbitMechanics(Mechanics):
             The system this mechanics is attached to.
         """
         self.system = system
-        gamma = float(getattr(self.speed, "gamma", 1.0))
         self._phase = {}
-        # screen clock integrates the rate over progress, simulation clock over simulation time
-        dx = np.diff(system.s_grid if self.clock == "screen" else system.t_grid)
         for g in system.nodes_of(OrbitGroup):
-            M = np.maximum(g.mass_at(system.t_grid), 1e-30)
-            a = np.maximum(g.sep(system.t_grid), 1e-30)
-            n = np.sqrt(self.G * M / a**3) ** gamma
-            self._phase[g] = np.concatenate([[0.0], np.cumsum(0.5 * (n[1:] + n[:-1]) * dx)])
+            self.recompute_phase(g)
         self.k = float(self.speed.factor(system))
+
+    def recompute_phase(self, group):
+        """Recompute one group's phase grid from its current quantities.
+
+        Called by :meth:`attach` for every group, and again by an event
+        that changes a group's separation part-way through the animation
+        (the mean motion after the event depends on the new separation).
+
+        Parameters
+        ----------
+        group : str or Group
+            The group to recompute.
+        """
+        g = self.system.resolve(group)
+        gamma = float(getattr(self.speed, "gamma", 1.0))
+        # screen clock integrates the rate over progress, simulation clock over simulation time
+        dx = np.diff(self.system.s_grid if self.clock == "screen" else self.system.t_grid)
+        M = np.maximum(g.mass_at(self.system.t_grid), 1e-30)
+        a = np.maximum(g.sep(self.system.t_grid), 1e-30)
+        n = np.sqrt(self.G * M / a**3) ** gamma
+        self._phase[g] = np.concatenate([[0.0], np.cumsum(0.5 * (n[1:] + n[:-1]) * dx)])
 
     # -- phases -----------------------------------------------------------
     def phase_grid(self, group):
@@ -116,7 +131,11 @@ class OrbitMechanics(Mechanics):
             The mean anomaly (accumulated, not wrapped).
         """
         g = self.system.resolve(group)
-        return g.phase0 + self.k * np.interp(s, self.system.s_grid, self._phase[g])
+        M = g.phase0 + self.k * np.interp(s, self.system.s_grid, self._phase[g])
+        jump = getattr(g, "phase_jump", None)
+        if jump is not None:
+            M = M + np.asarray(jump(self.system.time_map(s)), dtype=float)
+        return M
 
     def orbits_completed(self, group, s: float = 1.0) -> float:
         """Number of visual orbits completed by ``group`` by progress ``s``.

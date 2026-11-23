@@ -29,9 +29,16 @@ class Node:
     ----------
     name : str
         Unique name of the node.
+    offset : callable or None
+        Optional ``t -> (..., 3)`` displacement added to this node's
+        centre, and therefore to its whole subtree.  It exists so an
+        event can move a group's barycentre without disturbing the
+        geometry inside it: a mass step translates the pair rigidly, and
+        the translation belongs on the group, not on its children.
     """
 
     name: str
+    offset = None
 
     def mass_at(self, t):
         """Total mass of the subtree at simulation time ``t``.

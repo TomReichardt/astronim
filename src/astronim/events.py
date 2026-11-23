@@ -29,7 +29,7 @@ import numpy as np
 
 from .quantities import Quantity, as_quantity
 
-__all__ = ["Event", "MassTransfer"]
+__all__ = ["Event", "MassTransfer", "Supernova"]
 
 
 class Event:
@@ -274,3 +274,152 @@ class MassTransfer(Event):
                 )
             )
         return out
+
+
+class Supernova(Event):
+    """A star loses mass in an instant, and the orbit responds.
+
+    The pair's orbit is recomputed from the closed-form element update in
+    :func:`~astronim.orbit.massloss.lose_mass`, and the mean anomaly jumps
+    with it, so the bodies stay exactly where they were at the instant of
+    the explosion: the orbit changes shape around them rather than
+    teleporting them onto a new ellipse.
+
+    The barycentre does **not** stay put.  A mass step moves it by
+    ``(f' - f) * rel``, where ``f`` is the changed child's mass fraction
+    and ``rel`` is that child minus its sibling.  That is what the
+    physics does -- the ejecta carry momentum away -- and it is the only
+    one of the three properties (continuous positions, fixed barycentre,
+    Keplerian orbits) that can be dropped without corrupting the orbit or
+    teleporting the bodies.
+
+    Parameters
+    ----------
+    star : Body
+        The star that explodes.
+    group : OrbitGroup
+        The orbit it belongs to.  The other child is the companion.
+    t : float
+        Simulation time of the explosion.
+    mass : float
+        Mass remaining afterwards, in the system's mass unit.
+
+    Attributes
+    ----------
+    star, group : Body, OrbitGroup
+        The two nodes involved.
+    companion : Node
+        The group's other child.
+    t : float
+        Time of the explosion.
+    mass : float
+        Remaining mass.
+    elements : dict or None
+        The post-event elements, filled in by :meth:`attach`.
+
+    Examples
+    --------
+    >>> from astronim import Body, OrbitGroup, Supernova
+    >>> star, companion = Body("star", 15.0), Body("companion", 10.0)
+    >>> binary = OrbitGroup(star, companion, sep=3.0)
+    >>> boom = Supernova(star, binary, t=10.0, mass=1.4)
+    """
+
+    def __init__(self, star, group, *, t, mass):
+        t = float(t)
+        super().__init__(t, t + 1e-6 * max(abs(t), 1.0), ease="linear")
+        self.star, self.group = star, group
+        self.t = t
+        self.mass = float(mass)
+        self.companion = group.b if group.a is star else group.a
+        self.elements = None
+
+        # Capture the pre-event mass now: by the time ``attach`` runs the
+        # quantity below has already been replaced.
+        self.mass_before = float(as_quantity(star.props["mass"])(t))
+        if not self.mass < self.mass_before:
+            raise ValueError("mass must be less than the star's mass at t")
+
+        # A true step.  The bodies would teleport, but the offset below
+        # compensates exactly, so the pair stays put and the barycentre
+        # moves instead.
+        star.set("mass", as_quantity(star.props["mass"]).then(t, self.mass))
+
+    def __repr__(self):
+        return f"Supernova({self.star.name} at t={self.t:g}, mass={self.mass:g})"
+
+    def attach(self, system):
+        """Compute the post-event elements and the mean-anomaly jump.
+
+        Must run after the system's mechanics are attached, because it
+        needs the pre-event orbit at the moment of the explosion.
+
+        Parameters
+        ----------
+        system : System
+            The system the event belongs to.
+        """
+        from .orbit.group import OrbitPlacement
+        from .orbit.kepler import solve_kepler, true_anomaly
+        from .orbit.massloss import lose_mass
+
+        mech = system.mechanics_for(OrbitPlacement)
+        if mech is None:
+            raise ValueError("Supernova needs a system with orbital mechanics")
+        g = self.group
+        s = float(system.s_at(self.t))
+        t = np.asarray(self.t, dtype=float)
+
+        # Pre-event state, from the same code path the animation uses.
+        el = mech.elements(g, s, t)
+        a0 = float(np.asarray(el["a"]))
+        e0 = float(np.asarray(el["e"]))
+        w0 = float(np.asarray(el["w"]))
+        M0 = float(np.asarray(el["M"]))
+        E0 = float(solve_kepler(M0, e0))
+        nu0 = float(true_anomaly(E0, e0))
+
+        m_comp = float(np.asarray(self.companion.mass_at(t)))
+        m_total = self.mass_before + m_comp
+        dm = self.mass_before - self.mass
+
+        new = lose_mass(a0, e0, w0, nu0, m_total, dm)
+        self.elements = new
+
+        # Post-event mean anomaly at the event, from the new true anomaly.
+        e1, nu1 = new["e"], new["nu"]
+        if e1 < 1.0:
+            E1 = 2.0 * np.arctan2(np.sqrt(1.0 - e1) * np.sin(nu1 / 2.0), np.sqrt(1.0 + e1) * np.cos(nu1 / 2.0))
+            M1 = E1 - e1 * np.sin(E1)
+        else:
+            # Hyperbolic: M = e sinh H - H, with tanh(H/2) from nu.
+            H1 = 2.0 * np.arctanh(np.sqrt((e1 - 1.0) / (e1 + 1.0)) * np.tan(nu1 / 2.0))
+            M1 = e1 * np.sinh(H1) - H1
+
+        # The orbit's shape changes at the same instant.  ``then`` keeps
+        # whatever history the group already had before the event.
+        if new["bound"]:
+            g.sep = g.sep.then(self.t, new["a"])
+        g.ecc = g.ecc.then(self.t, min(new["e"], 0.99))
+        g.periapsis = g.periapsis.then(self.t, new["w"])
+
+        # The mean motion after the event depends on the new separation,
+        # so the phase grid has to be rebuilt before the jump is measured
+        # against it.
+        mech.recompute_phase(g)
+
+        # The jump keeps the mean anomaly continuous in position: the
+        # accumulated phase carries on from M1, not from whatever the new
+        # grid happens to give at the event.
+        accumulated = g.phase0 + mech.k * float(np.interp(s, system.s_grid, mech.phase_grid(g)))
+        g.phase_jump = Quantity.step(self.t, 0.0, float(M1) - accumulated)
+
+        # The barycentre moves.  A mass step translates the pair by
+        # (f' - f) * rel, so the group's centre has to move by the same
+        # amount or the bodies teleport.  Ramp it with the mass so the
+        # translation is continuous too.
+        rel0 = np.asarray(mech.rel_vector(g, el), dtype=float)
+        f0 = m_comp / m_total
+        f1 = m_comp / (self.mass + m_comp)
+        shift = (f0 - f1) * rel0
+        g.offset = lambda tt: np.where((np.asarray(tt, dtype=float) < self.t)[..., None], 0.0, shift)

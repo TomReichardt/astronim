@@ -157,6 +157,11 @@ class System:
         auto-detected ones for placement types not already covered.
     n_samples : int, optional
         Number of samples on the internal progress grid.
+    events : sequence of Event, optional
+        Events that need the assembled system to work out what they do
+        (e.g. :class:`~astronim.events.Supernova`, which has to read the
+        pre-event orbit).  Each is attached after the mechanics are, in
+        the order given.
     log : bool, optional
         If True, compress the semi-major axis logarithmically before the
         Kepler solve, so orbits spanning orders of magnitude all get
@@ -188,6 +193,7 @@ class System:
         speed=None,
         mechanics=None,
         n_samples: int = 20001,
+        events=None,
         log: bool = False,
     ):
         self.root, self.time_map = root, time_map
@@ -230,6 +236,12 @@ class System:
                     m.speed = self.speed
         for m in self.mechanics.values():
             m.attach(self)
+
+        # Events that need the assembled system (they read the pre-event
+        # orbit, so they must run after the mechanics are attached).
+        self.events = list(events or ())
+        for e in self.events:
+            e.attach(self)
 
         # Log compression is geometry, not rendering: it changes the
         # semi-major axis the Kepler solve sees.  Build the map once, from
@@ -367,6 +379,7 @@ class System:
         pos, act : dict
             Output dicts, filled in place.
         """
+        c = c + self._offset(node, t)
         pos[node], act[node] = c, active
         if isinstance(node, Switch):
             for i, st in enumerate(node.stages):
@@ -374,9 +387,15 @@ class System:
         else:
             node.place_children(self, c, active, s, t, pos, act)
 
+    def _offset(self, node, t):
+        """Displacement of ``node``'s centre at time ``t`` (zeros if none)."""
+        off = getattr(node, "offset", None)
+        if off is None:
+            return 0.0
+        return np.asarray(off(t), dtype=float)
+
     def evaluate(self, s, *, with_props: bool = True) -> Frame:
         """Evaluate the system at progress ``s``.
-
         Positions are in physical units, except that the semi-major axis
         is log-compressed when the system was built with ``log=True``.
         Radii are always physical; mapping them to scene units is the

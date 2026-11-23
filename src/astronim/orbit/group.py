@@ -115,6 +115,12 @@ class OrbitGroup(Group):
     placement centre and the bodies move as the masses change.  That
     keeps nested systems well behaved: a group's centre is always its
     own barycentre, whatever its children are doing.
+
+    :attr:`phase_jump` is added to the mean anomaly.  It exists so an
+    event can change the orbit's shape without teleporting the bodies:
+    when ``sep``, ``ecc`` or ``periapsis`` jump, the mean anomaly has to
+    jump with them to keep the current position on the new ellipse.  See
+    :class:`~astronim.events.Supernova`.
     """
 
     def __init__(
@@ -135,6 +141,10 @@ class OrbitGroup(Group):
         self.phase0 = float(phase)
         self.periapsis = as_quantity(periapsis)
         self.direction = direction
+        #: Extra mean anomaly, added on top of the accumulated phase.  An
+        #: event sets this to keep the bodies in place when the orbit's
+        #: shape changes (see :class:`~astronim.events.Supernova`).
+        self.phase_jump = as_quantity(0.0)
         super().__init__(
             (a, b),
             placement=OrbitPlacement(sep, ecc=ecc, phase=phase, periapsis=periapsis, direction=direction),
