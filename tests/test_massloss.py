@@ -98,3 +98,21 @@ class TestSupernova:
         binary = OrbitGroup(star, comp, sep=3.0)
         with pytest.raises(ValueError):
             Supernova(star, binary, t=10.0, mass=20.0)
+
+    def test_unbound_keeps_periapsis(self):
+        # A loss big enough to unbind cannot be drawn as an ellipse, so
+        # the fallback keeps the periapsis distance exact.
+        system, star, comp, boom = self._system(mass=1.4, t=4.0)
+        assert not boom.elements["bound"]
+        q = boom.elements["q"]
+        a = float(np.asarray(system.find("binary").sep(boom.t + 1.0)))
+        e = float(np.asarray(system.find("binary").ecc(boom.t + 1.0)))
+        assert e == pytest.approx(0.99)
+        assert a * (1.0 - e) == pytest.approx(q, rel=1e-6)
+
+    def test_unbound_positions_still_continuous(self):
+        system, star, comp, boom = self._system(mass=1.4, t=4.0)
+        before = system.evaluate(float(system.s_at(boom.t - 1e-6)))
+        after = system.evaluate(float(system.s_at(boom.t + 1e-6)))
+        for node in (star, comp):
+            assert np.allclose(before.pos[node], after.pos[node], atol=1e-3)

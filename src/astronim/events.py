@@ -386,22 +386,36 @@ class Supernova(Event):
         new = lose_mass(a0, e0, w0, nu0, m_total, dm)
         self.elements = new
 
-        # Post-event mean anomaly at the event, from the new true anomaly.
-        e1, nu1 = new["e"], new["nu"]
-        if e1 < 1.0:
-            E1 = 2.0 * np.arctan2(np.sqrt(1.0 - e1) * np.sin(nu1 / 2.0), np.sqrt(1.0 + e1) * np.cos(nu1 / 2.0))
-            M1 = E1 - e1 * np.sin(E1)
+        # What the elliptic solver can actually draw.  An unbound orbit
+        # cannot be represented, so it is approximated by a very
+        # eccentric ellipse that keeps the periapsis distance exact --
+        # the companion still swings in to the same place and then
+        # recedes, which reads correctly even though it never escapes.
+        if new["bound"]:
+            a_draw, e_draw = new["a"], new["e"]
         else:
-            # Hyperbolic: M = e sinh H - H, with tanh(H/2) from nu.
-            H1 = 2.0 * np.arctanh(np.sqrt((e1 - 1.0) / (e1 + 1.0)) * np.tan(nu1 / 2.0))
-            M1 = e1 * np.sinh(H1) - H1
+            e_draw = 0.99
+            a_draw = new["q"] / (1.0 - e_draw)
+
+        # Post-event mean anomaly at the event.  The true anomaly has to
+        # be re-solved for the drawn ellipse, because changing ``e``
+        # changes the radius at a given angle.  The periapsis direction
+        # is then shifted to compensate, so both ``r`` and ``theta`` are
+        # preserved and the position is continuous.
+        r_event = new["p"] / (1.0 + new["e"] * np.cos(new["nu"]))
+        cos_nu = (a_draw * (1.0 - e_draw**2) / r_event - 1.0) / e_draw
+        nu_draw = np.sign(new["nu"]) * np.arccos(np.clip(cos_nu, -1.0, 1.0))
+        w_draw = new["w"] + new["nu"] - nu_draw
+        E1 = 2.0 * np.arctan2(
+            np.sqrt(1.0 - e_draw) * np.sin(nu_draw / 2.0), np.sqrt(1.0 + e_draw) * np.cos(nu_draw / 2.0)
+        )
+        M1 = E1 - e_draw * np.sin(E1)
 
         # The orbit's shape changes at the same instant.  ``then`` keeps
         # whatever history the group already had before the event.
-        if new["bound"]:
-            g.sep = g.sep.then(self.t, new["a"])
-        g.ecc = g.ecc.then(self.t, min(new["e"], 0.99))
-        g.periapsis = g.periapsis.then(self.t, new["w"])
+        g.sep = g.sep.then(self.t, a_draw)
+        g.ecc = g.ecc.then(self.t, e_draw)
+        g.periapsis = g.periapsis.then(self.t, w_draw)
 
         # The mean motion after the event depends on the new separation,
         # so the phase grid has to be rebuilt before the jump is measured
