@@ -77,7 +77,6 @@ def build_system() -> tuple[System, MassTransfer]:
         amount=M_TRANSFERRED,
     )
 
-    # 4. The orbit widens as mass is transferred to the lighter star.
     binary = OrbitGroup(donor, accretor, sep=a, name="binary")
 
     system = System(

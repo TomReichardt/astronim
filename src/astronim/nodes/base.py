@@ -119,6 +119,34 @@ class Node:
         """
         return ""
 
+    def artists(self, system):
+        """The artists that draw this node.
+
+        This is the node's counterpart to
+        :meth:`~astronim.events.Event.artists`: a node says how it looks,
+        the same way an event does.  Override it in a subclass to change
+        the default look, and call ``super().artists(system)`` to extend
+        it rather than replace it.
+
+        The import is deliberately inside the method.  The tree is
+        physics and the artists are manim, so importing at module level
+        would make every physics module depend on the renderer; doing it
+        here keeps the dependency one-way and lazy, exactly as
+        :mod:`astronim.events` does.
+
+        Parameters
+        ----------
+        system : System
+            The system being drawn.  Most nodes ignore it, but an artist
+            that needs the whole tree (a trail, a guide) can use it.
+
+        Returns
+        -------
+        list of Artist
+            The artists, in draw order.  Empty by default.
+        """
+        return []
+
     def __repr__(self):
         return f"{type(self).__name__}({self.name!r})"
 
@@ -156,6 +184,26 @@ class Leaf(Node):
             The mass(es).
         """
         raise NotImplementedError
+
+    def artists(self, system):
+        """A leaf is named by default.
+
+        Subclasses that draw something more (a body, a ring) override
+        this; a leaf that is purely a label keeps the default.
+
+        Parameters
+        ----------
+        system : System
+            The system being drawn.
+
+        Returns
+        -------
+        list of Artist
+            A single :class:`~astronim.render.LabelArtist`.
+        """
+        from ..render.artists import LabelArtist
+
+        return [LabelArtist(self)]
 
 
 class Placement:

@@ -1,14 +1,23 @@
-"""Registry mapping node classes to artist factories.
+"""Registry for overriding a node's artists from outside the class.
 
-This mirrors the :data:`~astronim.systems.mechanics.PLACEMENT_MECHANICS`
-registry: instead of hard-coding which artists a ``System`` needs, the
-render layer looks up artist *factories* by node class.  Subclass a node
-(``Body``, ``Leaf``, ``Group``, ...) and register artist factories for
-your custom type; ``SystemView`` then auto-builds the right artists.
+A node declares its own look with :meth:`~astronim.nodes.Node.artists`,
+so the common case needs nothing here.  This registry exists for the two
+cases a method cannot cover:
 
-A factory is a callable ``factory(node, system) -> Artist | list[Artist]``.
-``artists_for`` walks ``type(node).__mro__`` so a subclass inherits its
-base class's artists unless it registers its own.
+* a node type you do not own (a third-party class), and
+* a node you want to draw differently *without* subclassing it.
+
+An explicit registration wins over the node's own method, so
+``register(Star, factory)`` replaces what ``Star.artists`` would have
+returned.  A factory is a callable ``factory(node, system) -> Artist |
+list[Artist]``; ``artists_for`` walks ``type(node).__mro__`` so a
+subclass inherits its base class's registration unless it registers its
+own.
+
+See Also
+--------
+astronim.nodes.Node.artists
+    The default, and the place to look first.
 """
 
 __all__ = ["ARTIST_REGISTRY", "register", "artists_for"]
@@ -21,10 +30,12 @@ ARTIST_REGISTRY = {}
 def register(node_type, *factories):
     """Register artist factories for a node class.
 
+    An explicit registration takes precedence over the node's own
+    :meth:`~astronim.nodes.Node.artists` method.
+
     Idempotent: registering the same factory for the same node class
     more than once is a no-op (the factory is only added the first
-    time), so calling :func:`~astronim.render.defaults.register_defaults`
-    repeatedly is safe.
+    time).
 
     Parameters
     ----------

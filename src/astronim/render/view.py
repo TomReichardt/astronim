@@ -13,11 +13,11 @@ the physics.
 
 Artists can be supplied in three ways:
 
-* ``artists=None`` (default): auto-built from the
-  :data:`~astronim.render.registry.ARTIST_REGISTRY` by walking the
-  system's nodes, plus trails (unless ``trails=False``).
+* ``artists=None`` (default): each node supplies its own, via
+  :meth:`~astronim.nodes.Node.artists`, plus trails (unless
+  ``trails=False``).
 * ``artists={node: [artist, ...]}``: a dict keyed by node — those
-  nodes use the given artists, the rest are auto-built (plus trails
+  nodes use the given artists, the rest supply their own (plus trails
   unless ``trails=False``).
 * ``artists=[artist, ...]``: a plain list — full manual control (no
   auto trails).
@@ -255,10 +255,10 @@ class SystemView(VGroup):
     artists : iterable of Artist, dict, or None, optional
         How to choose the artists:
 
-        * ``None`` (default): auto-build from the artist registry by
-          walking the system's nodes.
+        * ``None`` (default): each node supplies its own, via
+          :meth:`~astronim.nodes.Node.artists`.
         * a dict ``{node: [artist, ...]}``: use the given artists for
-          those nodes, auto-build the rest.
+          those nodes, let the rest supply their own.
         * a list of ``Artist``: use exactly those (full manual control).
     trails : bool or dict, optional
         Whether to add trails to the auto-built artists.  ``True``
@@ -469,7 +469,7 @@ def _resolve_artists(system, artists, trails):
             if node in overrides:
                 out.extend(overrides[node])
             else:
-                out.extend(artists_for(node, system))
+                out.extend(_node_artists(node, system))
         out += _trails_for(system, trails)
         return out
     return list(artists)
@@ -484,14 +484,37 @@ def _trails_for(system, trails_arg):
     return trails(system, **trails_arg)
 
 
-def _auto_artists(system):
-    """Auto-build artists for every node from the registry."""
-    from .defaults import register_defaults
+def _node_artists(node, system):
+    """The artists for one node: an explicit registration, else its method.
 
-    register_defaults()
+    A node declares its own look with :meth:`~astronim.nodes.Node.artists`.
+    That is the default.  An explicit :func:`~astronim.render.register`
+    wins over it, so a node type you do not own -- or one you want to
+    draw differently without subclassing -- can still be overridden.
+
+    Parameters
+    ----------
+    node : Node
+        The node to build artists for.
+    system : System
+        The system being drawn.
+
+    Returns
+    -------
+    list of Artist
+        The artists for ``node``.
+    """
+    registered = artists_for(node, system)
+    if registered:
+        return registered
+    return list(node.artists(system))
+
+
+def _auto_artists(system):
+    """Auto-build artists for every node."""
     out = []
     for node in system.nodes:
-        out.extend(artists_for(node, system))
+        out.extend(_node_artists(node, system))
     return out
 
 

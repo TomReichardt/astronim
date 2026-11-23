@@ -123,6 +123,78 @@ class TestRegistry:
         assert len(moon_spheres) == 1 and moon_spheres[0].glow == 0
 
 
+class TestNodeArtists:
+    """A node declares its own look; the registry is only an override."""
+
+    def test_body_supplies_its_own_artists(self):
+        body = Body("b", mass=1.0)
+        artists = body.artists(None)
+        assert any(isinstance(a, SphereArtist) for a in artists)
+        assert any(isinstance(a, LabelArtist) for a in artists)
+
+    def test_star_overrides_body_with_a_glow(self):
+        star = Star("s", mass=1.0)
+        spheres = [a for a in star.artists(None) if isinstance(a, SphereArtist)]
+        assert len(spheres) == 1 and spheres[0].glow > 0
+
+    def test_orbit_group_supplies_a_guide(self):
+        g = OrbitGroup(Body("a"), Body("b"), sep=10.0, name="bin")
+        artists = g.artists(None)
+        assert any(isinstance(a, OrbitGuideArtist) for a in artists)
+        assert any(isinstance(a, BarycentreArtist) for a in artists)
+
+    def test_plain_node_supplies_nothing(self):
+        from astronim.nodes import Node
+
+        assert Node().artists(None) == []
+
+    def test_subclass_can_extend_rather_than_replace(self):
+        class Loud(Body):
+            def artists(self, system):
+                return super().artists(system) + [_StubArtist(self, system)]
+
+        loud = Loud("loud", mass=1.0)
+        artists = loud.artists(None)
+        assert any(isinstance(a, SphereArtist) for a in artists)
+        assert any(isinstance(a, _StubArtist) for a in artists)
+
+    def test_registration_beats_the_method(self):
+        # An explicit registration wins over the node's own artists(), so
+        # a type you do not own can still be redrawn.
+        class Quiet(Body):
+            pass
+
+        register(Quiet, lambda node, system: _StubArtist(node, system))
+        quiet = Quiet("quiet", mass=1.0)
+        g = OrbitGroup(quiet, Body("b"), sep=10.0, name="bin")
+        sys = System(g, TimeMap.linear(0.0, 100.0))
+        view = SystemView(sys)
+        stubs = [x for x in view.artists if isinstance(x, _StubArtist)]
+        assert len(stubs) == 1 and stubs[0].node is quiet
+        assert not any(isinstance(x, SphereArtist) and getattr(x, "body", None) is quiet for x in view.artists)
+
+    def test_physics_modules_do_not_import_the_renderer_at_module_level(self):
+        # The artists() methods import lazily, so the tree stays free of
+        # manim.  A module-level import would make every physics module
+        # depend on the renderer.
+        import ast
+        import pathlib
+
+        root = pathlib.Path(__file__).resolve().parents[1] / "src" / "astronim"
+        for pkg in ("nodes", "bodies", "orbit", "systems"):
+            for f in (root / pkg).rglob("*.py"):
+                tree = ast.parse(f.read_text())
+                for node in tree.body:
+                    mods = []
+                    if isinstance(node, ast.ImportFrom) and node.module:
+                        mods = [node.module]
+                    elif isinstance(node, ast.Import):
+                        mods = [a.name for a in node.names]
+                    for m in mods:
+                        assert "render" not in m, f"{f.name} imports {m} at module level"
+                        assert m.split(".")[0] != "manim", f"{f.name} imports manim at module level"
+
+
 def _transfer_system():
     """A binary whose donor loses mass only in the middle of the animation."""
     done = Quantity.ramp(30.0, 70.0, 0.0, 1.0)

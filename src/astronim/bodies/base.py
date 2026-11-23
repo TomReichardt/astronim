@@ -95,25 +95,60 @@ class Body(Leaf):
         """
         return self.props["mass"](t)
 
+    def artists(self, system):
+        """A body is a disc plus its name.
+
+        Parameters
+        ----------
+        system : System
+            The system being drawn.
+
+        Returns
+        -------
+        list of Artist
+            A :class:`~astronim.render.SphereArtist` and a
+            :class:`~astronim.render.LabelArtist`.
+        """
+        from ..render.artists import LabelArtist, SphereArtist
+
+        return [SphereArtist(self), LabelArtist(self)]
+
     def __repr__(self):
         return f"Body({self.name!r})"
 
 
 class Star(Body):
-    """A star: a :class:`Body` that is drawn with a glow by default.
+    """A star: a :class:`Body` drawn with a soft halo.
 
-    Subclassing lets the render layer give stars a different default
-    look (a soft halo) from planets and moons, which are drawn as plain
-    discs.
+    The halo is the only difference from a plain body, so it is
+    expressed as one extra keyword rather than a separate artist class.
     """
+
+    def artists(self, system):
+        """A star is a glowing disc plus its name.
+
+        Parameters
+        ----------
+        system : System
+            The system being drawn.
+
+        Returns
+        -------
+        list of Artist
+            A glowing :class:`~astronim.render.SphereArtist` and a
+            :class:`~astronim.render.LabelArtist`.
+        """
+        from ..render.artists import LabelArtist, SphereArtist
+
+        return [SphereArtist(self, glow=0.4), LabelArtist(self)]
 
 
 class Planet(Body):
-    """A planet: a :class:`Body` drawn as a plain disc by default."""
+    """A planet: a :class:`Body` drawn as a plain disc."""
 
 
 class Moon(Body):
-    """A moon: a :class:`Body` drawn as a plain disc by default."""
+    """A moon: a :class:`Body` drawn as a plain disc."""
 
 
 class Ring(Leaf):
@@ -159,3 +194,20 @@ class Ring(Leaf):
             Zeros.
         """
         return np.zeros_like(np.asarray(t, dtype=float))
+
+    def artists(self, system):
+        """A ring is a filled annulus with a soft halo.
+
+        Parameters
+        ----------
+        system : System
+            The system being drawn.
+
+        Returns
+        -------
+        list of Artist
+            A :class:`~astronim.render.RingArtist`.
+        """
+        from ..render.artists import RingArtist
+
+        return [RingArtist(self, glow=0.5)]
