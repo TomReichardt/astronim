@@ -54,7 +54,7 @@ class BreathingGroup(Group):
     def __init__(self, children, *, name=None):
         super().__init__(children, placement=BreathingPlacement(), name=name)
 
-    def artists(self, system):
+    def build_artists(self):
         """Draw each child as a dot.
 
         Declaring the look on the class is the whole "installation"

@@ -197,7 +197,10 @@ class SystemView(VGroup):
         frame.radius = {b: r * self.body_scale * zoom for b, r in frame.radius.items()}
         frame.zoom = zoom
         for a in self.artists:
-            a.update(frame)
+            if a.shown(frame):
+                a.update(frame)
+            else:
+                a.mob.set_opacity(0.0)
         return self
 
     def add_artist(self, artist):

@@ -3,7 +3,7 @@
 from manim import Annulus
 
 from ...quantities import parse_color
-from ..base import Artist, _vec3, to_manim_color
+from ..base import Artist, _vec3, resolve, to_manim_color
 
 __all__ = ["RingArtist"]
 
@@ -31,15 +31,15 @@ class RingArtist(Artist):
         Relative size of a soft halo (0 = none).
     """
 
+    role = "ring"
+
     def __init__(self, ring, *, glow=0.0):
         super().__init__()
         self.ring = ring
         self.glow = float(glow)
         self._built = False
-        self.halo = None
-        if glow > 0:
-            self.halo = Annulus(inner_radius=1.0, outer_radius=1.0, fill_opacity=0.0, stroke_width=0)
-            self.mob.add(self.halo)
+        self.halo = Annulus(inner_radius=1.0, outer_radius=1.0, fill_opacity=0.0, stroke_width=0)
+        self.mob.add(self.halo)
 
     def _build(self, frame):
         r = frame.system.resolve(self.ring)
@@ -72,16 +72,19 @@ class RingArtist(Artist):
         col = to_manim_color(parse_color(r.color))
         self.ann.move_to(centre)
         self.ann.set_fill(col, opacity=r.opacity if on else 0.0)
-        if self.halo is not None:
+        glow = float(resolve(self.glow, frame))
+        if glow > 0:
             inner, outer = self._radii(frame, r)
             width = outer - inner
             self.halo.set_points(
                 Annulus(
-                    inner_radius=inner - self.glow * width,
-                    outer_radius=outer + self.glow * width,
+                    inner_radius=inner - glow * width,
+                    outer_radius=outer + glow * width,
                     fill_opacity=0.0,
                     stroke_width=0,
                 ).points
             )
             self.halo.move_to(centre)
             self.halo.set_fill(col, opacity=0.22 * r.opacity if on else 0.0)
+        else:
+            self.halo.set_fill(opacity=0.0)

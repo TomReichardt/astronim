@@ -5,7 +5,7 @@ from manim import VMobject
 
 from ...orbit.group import OrbitPlacement
 from ...quantities import parse_color
-from ..base import Artist, to_manim_color
+from ..base import Artist, resolve, to_manim_color
 
 __all__ = ["OrbitGuideArtist"]
 
@@ -27,11 +27,13 @@ class OrbitGuideArtist(Artist):
         Stroke opacity.
     """
 
+    role = "guide"
+
     def __init__(self, group, *, n=160, color="grey", width=1.0, opacity=0.35):
         super().__init__()
         self.group, self.n = group, n
         self.curves = (VMobject(), VMobject())
-        self.col, self.width, self.opacity = to_manim_color(parse_color(color)), width, opacity
+        self.color, self.width, self.opacity = color, width, opacity
         for c in self.curves:
             self.mob.add(c)
 
@@ -41,10 +43,13 @@ class OrbitGuideArtist(Artist):
         mech = frame.system.mechanics_for(OrbitPlacement)
         # more vertices for eccentric ellipses, whose periapsis end curves tightly
         e = float(mech.orbit_state(g, float(frame.s))["e"])
-        n = int(self.n / np.sqrt(1.0 - e * e))
+        n = int(resolve(self.n, frame) / np.sqrt(1.0 - e * e))
+        col = to_manim_color(parse_color(resolve(self.color, frame)))
+        width = resolve(self.width, frame)
+        opacity = resolve(self.opacity, frame)
         for curve, pts in zip(self.curves, mech.orbit_curve(g, float(frame.s), n), strict=False):
             # orbit_curve works in the system's own units; the frame maps
             # them to screen coordinates.  The whole curve is drawn at the
             # current instant, so one zoom and one pan apply to all of it.
             curve.set_points_as_corners(frame.to_screen(pts))
-            curve.set_stroke(self.col, width=self.width, opacity=self.opacity if on else 0.0)
+            curve.set_stroke(col, width=width, opacity=opacity if on else 0.0)

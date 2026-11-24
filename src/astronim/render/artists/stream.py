@@ -390,6 +390,8 @@ class StreamArtist(Artist):
         Manim z-index for the ribbon.
     """
 
+    role = "stream"
+
     def __init__(
         self,
         source,
@@ -541,6 +543,8 @@ class StreamParticlesArtist(Artist):
         Manim z-index for the particles.
     """
 
+    role = "particles"
+
     def __init__(
         self,
         source,
@@ -663,6 +667,8 @@ class AccretionDiskArtist(Artist):
     z_index : int, optional
         Manim z-index for the disk.
     """
+
+    role = "disk"
 
     def __init__(
         self,

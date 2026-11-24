@@ -698,42 +698,69 @@ to inspect the artist list, or to work out a zoom before animating.
 ### Choosing artists
 
 By default `SystemView` asks each node for its artists, via
-`Node.artists(system)`.  A `Body` draws itself as a sphere plus a label,
-an `OrbitGroup` as an orbit guide, a barycentre marker and its
-children's trails, and a `Ring` as a ring.  Every one of those is
-configured the same way: through the node's `style` dict.
+`Node.artists`.  A `Body` draws itself as a sphere plus a label, an
+`OrbitGroup` as an orbit guide, a barycentre marker and its children's
+trails, and a `Ring` as a ring.  Every one of those is an ordinary
+object whose look lives in its own attributes.
 
 #### Styling a node
 
-Give the node a `style` dict.  Each artist takes the keys it understands
-and ignores the rest, so one dict styles a whole node:
+Each artist keeps its look in its own attributes, so restyling is just
+setting one:
 
 ```python
-star = Star("sun", mass=2e30, style=dict(glow=0.9, font_size=28, color="#ffd27a"))
-planet = Body("earth", mass=6e24, style=dict(radius_scale=1.5))
-orbit = OrbitGroup(star, planet, sep=1.5e11, name="orbit",
-                   style=dict(color="#4aa3ff", width=2.0))
+star = Star("sun", mass=2e30)
+star.artist("sphere").glow = 0.9
+star.artist("label").font_size = 28
+star.artist("label").color = "#ffd27a"
+
+planet = Body("earth", mass=6e24)
+planet.artist("sphere").radius_scale = 1.5
+
+orbit = OrbitGroup(star, planet, sep=1.5e11, name="orbit")
+orbit.artist("guide").color = "#4aa3ff"
+orbit.artist("guide").width = 2.0
 ```
 
-`style` is set at construction or assigned later — `system.find("moon").style = dict(artists=[])`
-hides a node without subclassing it.  The `artists` key replaces the
-node's artists outright; every other key is passed to whichever artist
-accepts it.
+`node.artist(role)` returns the first artist with that role — `"sphere"`,
+`"label"`, `"ring"`, `"guide"`, `"barycentre"`, `"trail"`.  It is a
+lookup, not a key, so a node may have several artists with the same role
+and they stay independent:
+
+```python
+star.artists = [SphereArtist(star, glow=0.9), SphereArtist(star, glow=0.2)]
+```
+
+`node.drop("label")` removes every artist with that role, and
+`node.artists = []` removes them all.
+
+#### Time-varying style
+
+Any attribute may be a `Quantity` (or any callable `t -> value`), so the
+look can follow the physics:
+
+```python
+star.artist("sphere").glow = Quantity.ramp(0.0, 1e6, 0.2, 1.0)
+star.artist("label").visible = Quantity.window(2e5, 8e5, fade=0.2)
+```
+
+`visible` is resolved every frame, so an artist can fade in and out.
 
 #### Trails
 
-An `OrbitGroup` draws its children's trails, so they are styled like
-everything else — on the group:
+An `OrbitGroup` draws one trail per child, so there are two trail
+artists on each group:
 
 ```python
-orbit = OrbitGroup(star, planet, sep=1.5e11, name="orbit",
-                   style=dict(frame="parent", orbits=1.0, width=3.0))
+orbit = OrbitGroup(star, planet, sep=1.5e11, name="orbit")
+for trail in (a for a in orbit.artists if a.role == "trail"):
+    trail.relative_to = orbit   # draw relative to the group's barycentre
+    trail.orbits = (orbit, 1.0)  # cover the last visual orbit
+    trail.width = 3.0
 ```
 
-`trails=False` drops them.  `frame="parent"` draws each trail relative
-to the group's barycentre, so a nested orbit closes on itself instead of
-spiralling across the screen.  `orbits`, `width` and `opacity` go to
-each `TrailArtist`.
+`relative_to` makes a nested orbit close on itself instead of spiralling
+across the screen.  `orbit.drop("trail")` removes them.
 
 Trails belong to the group rather than to the child because a trail
 covers the last few *visual orbits of that group*, which only the group
@@ -749,13 +776,13 @@ rest supply their own.
 Add extra artists (e.g. a clock) with ``view.add_artist(artist)``.
 
 To draw a custom node type, subclass a node (e.g. `Body`) and override
-`artists`:
+`build_artists`:
 
 ```python
 from astronim.render import Artist
 
 class Star(Body):
-    def artists(self, system):
+    def build_artists(self):
         return [StarArtist(self)]
 
 class StarArtist(Artist):
@@ -765,8 +792,8 @@ class StarArtist(Artist):
         # ... build your mobject ...
 ```
 
-Overriding `artists` **replaces** the inherited set; call
-`super().artists(system)` to extend it instead.
+Overriding `build_artists` **replaces** the inherited set; call
+`super().build_artists()` to extend it instead.
 
 The key idea: **`System` is the only thing that knows about time and
 space.**  It owns the `TimeMap` and the `Mechanics` (which own the speed

@@ -3,7 +3,7 @@
 from manim import UP, Text
 
 from ...quantities import parse_color
-from ..base import Artist, _vec3, to_manim_color
+from ..base import Artist, _vec3, resolve, to_manim_color
 
 __all__ = ["LabelArtist"]
 
@@ -25,14 +25,23 @@ class LabelArtist(Artist):
         Text colour.
     """
 
+    role = "label"
+
     def __init__(self, body, text=None, *, font_size=20, gap=0.12, color="white"):
         super().__init__()
         self.body, self.gap = body, gap
+        self.font_size = font_size
+        self.color = color
         self.text = Text(text or body.name, font_size=font_size, color=to_manim_color(parse_color(color)))
         self.mob.add(self.text)
 
     def update(self, frame):
         p = _vec3(frame.pos[self.body])
         r = max(float(frame.radius[self.body]), 0.03)
-        self.text.move_to(p + UP * (r + self.gap + self.text.height / 2))
+        gap = float(resolve(self.gap, frame))
+        size = resolve(self.font_size, frame)
+        if size != self.text.font_size:
+            self.text.font_size = size
+        self.text.set_color(to_manim_color(parse_color(resolve(self.color, frame))))
+        self.text.move_to(p + UP * (r + gap + self.text.height / 2))
         self.text.set_opacity(1.0 if bool(frame.active[self.body]) else 0.0)

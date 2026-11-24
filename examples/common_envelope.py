@@ -97,17 +97,14 @@ class CommonEnvelopeScene(Scene):
         view = SystemView(system)
         view.add_artist(ClockArtist(unit="kyr"))
 
-        for artist in transfer.artists(
-            style=dict(
-                width=0.85,
-                taper=0.6,
-                layers=4,
-                opacity=0.85,
-                n_particles=36,
-                cycles=10.0,
-                particle_size=0.05,
-            )
-        ):
+        transfer.artist("stream").width = 0.85
+        transfer.artist("stream").taper = 0.6
+        transfer.artist("stream").layers = 4
+        transfer.artist("stream").opacity = 0.85
+        transfer.artist("particles").n_particles = 36
+        transfer.artist("particles").cycles = 10.0
+        transfer.artist("particles").particle_size = 0.05
+        for artist in transfer.artists:
             view.add_artist(artist)
 
         self.add(view)

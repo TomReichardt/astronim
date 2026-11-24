@@ -205,12 +205,13 @@ draws, each rendered to its own file:
 
 - **Defaults** — `SystemView(system)` asks each node for its artists
   (spheres, labels, orbit guides, barycentre markers, trails, rings).
-- **Styling nodes** — `Star("sun", style=dict(glow=0.9, font_size=28))`.
-  One dict per node; each artist takes the keys it understands.
-- **Styling guides** — `OrbitGroup(..., style=dict(color="#4aa3ff", width=2.0))`
-  restyles the orbit guide and barycentre marker together.
-- **Parent-frame trails** — `OrbitGroup(..., style=dict(frame="parent"))`
-  draws each trail relative to the group's barycentre.
+- **Styling nodes** — `star.artist("sphere").glow = 0.9` and
+  `star.artist("label").font_size = 28`.  Each artist owns its look, so
+  they are styled one at a time.
+- **Styling guides** — `orbit.artist("guide").color = "#4aa3ff"` restyles
+  the orbit guide without touching the barycentre marker.
+- **Parent-frame trails** — `trail.relative_to = orbit` draws each trail
+  relative to the group's barycentre.
 - **A custom artist** — subclass `Artist` and pass a list to
   `SystemView(system, artists=[...])` for full manual control.
 

@@ -11,7 +11,7 @@ import numpy as np
 from manim import Circle
 
 from ...quantities import parse_color
-from ..base import Artist, to_manim_color
+from ..base import Artist, resolve, to_manim_color
 
 __all__ = ["ShockwaveArtist"]
 
@@ -47,6 +47,8 @@ class ShockwaveArtist(Artist):
         stars.
     """
 
+    role = "shockwave"
+
     def __init__(
         self,
         body,
@@ -63,18 +65,17 @@ class ShockwaveArtist(Artist):
         super().__init__()
         self.body = body
         self.t_boom = float(t_boom)
-        self.duration = float(duration)
-        self.opacity = float(opacity)
-        self.flash_radius = float(flash_radius)
-        self.max_radius = float(max_radius)
-        self.color = to_manim_color(parse_color(color))
+        self.duration = duration
+        self.opacity = opacity
+        self.flash_radius = flash_radius
+        self.max_radius = max_radius
+        self.color = color
 
         self.flash = Circle(radius=1.0, stroke_width=0, fill_opacity=0.0)
         self.mob.add(self.flash)
         self.rings = []
         for _ in range(int(rings)):
             ring = Circle(radius=1.0, stroke_width=3, fill_opacity=0.0)
-            ring.set_stroke(self.color, width=3, opacity=0.0)
             self.mob.add(ring)
             self.rings.append(ring)
         if z_index is not None:
@@ -89,7 +90,11 @@ class ShockwaveArtist(Artist):
             The evaluated frame.
         """
         t = float(np.asarray(frame.t).reshape(-1)[0])
-        u = (t - self.t_boom) / self.duration
+        duration = float(resolve(self.duration, frame))
+        opacity = float(resolve(self.opacity, frame))
+        max_radius = float(resolve(self.max_radius, frame))
+        col = to_manim_color(parse_color(resolve(self.color, frame)))
+        u = (t - self.t_boom) / duration
         if not (0.0 <= u <= 1.0):
             self.flash.set_fill(opacity=0.0)
             for ring in self.rings:
@@ -99,10 +104,10 @@ class ShockwaveArtist(Artist):
         centre = [float(v) for v in np.asarray(frame.pos[self.body])[:2]] + [0.0]
 
         # The flash is brief: brightest at the instant of the event.
-        flash_op = self.opacity * max(0.0, 1.0 - u / 0.25) ** 2
+        flash_op = opacity * max(0.0, 1.0 - u / 0.25) ** 2
         self.flash.set_points(Circle(radius=self.flash_radius, stroke_width=0, fill_opacity=0.0).points)
         self.flash.move_to(centre)
-        self.flash.set_fill(self.color, opacity=flash_op)
+        self.flash.set_fill(col, opacity=flash_op)
 
         # The rings leave at staggered times.
         for i, ring in enumerate(self.rings):
@@ -111,7 +116,7 @@ class ShockwaveArtist(Artist):
             if not (0.0 <= v <= 1.0):
                 ring.set_stroke(opacity=0.0)
                 continue
-            radius = 0.20 + (self.max_radius - 0.20) * v
+            radius = 0.20 + (max_radius - 0.20) * v
             ring.set_points(Circle(radius=radius, stroke_width=3, fill_opacity=0.0).points)
             ring.move_to(centre)
-            ring.set_stroke(self.color, width=3, opacity=self.opacity * (1.0 - v) ** 1.6)
+            ring.set_stroke(col, width=3, opacity=opacity * (1.0 - v) ** 1.6)

@@ -58,6 +58,7 @@ class Event:
             raise ValueError("stop must be greater than start")
         self.start, self.stop = start, stop
         self.ease = ease
+        self._artists = None
         #: Cumulative progress: 0 before :attr:`start`, 1 from
         #: :attr:`stop` onwards.
         self.done = Quantity.ramp(start, stop, 0.0, 1.0, ease=ease, name="done")
@@ -108,20 +109,82 @@ class Event:
         """
         return Quantity.window(self.start, self.stop, fade=fade, ease=ease, name="window")
 
-    def artists(self, *args, **kwargs):
-        """Artists that draw this event.
+    def build_artists(self):
+        """Build this event's default artists.
 
-        Parameters
-        ----------
-        *args, **kwargs
-            Event-specific.
+        Override this in a subclass to change the default look, and call
+        ``super().build_artists()`` to extend it rather than replace it.
+
+        Returns
+        -------
+        list of Artist
+            The artists, in draw order.  Empty by default.
+        """
+        return []
+
+    @property
+    def artists(self):
+        """The artists that draw this event, in draw order.
+
+        Built once from :meth:`build_artists` and cached, so it can be
+        inspected and edited in place::
+
+            transfer.artist("stream").width = 0.85
+            transfer.drop("disk")
+
+        Assigning a new list replaces the artists outright.
 
         Returns
         -------
         list of Artist
             The artists, in draw order.
         """
-        return []
+        if self._artists is None:
+            self._artists = list(self.build_artists())
+        return self._artists
+
+    @artists.setter
+    def artists(self, value):
+        self._artists = list(value)
+
+    def artist(self, role):
+        """The first artist with the given role.
+
+        Parameters
+        ----------
+        role : str
+            The role to look for (``"stream"``, ``"disk"``, ...).
+
+        Returns
+        -------
+        Artist
+            The first matching artist.
+
+        Raises
+        ------
+        KeyError
+            If no artist has that role.
+        """
+        for a in self.artists:
+            if a.role == role:
+                return a
+        raise KeyError(f"{self!r} has no artist with role {role!r}")
+
+    def drop(self, *roles):
+        """Remove every artist with any of the given roles.
+
+        Parameters
+        ----------
+        *roles : str
+            Roles to remove.
+
+        Returns
+        -------
+        Event
+            ``self``, for chaining.
+        """
+        self.artists = [a for a in self.artists if a.role not in roles]
+        return self
 
 
 class MassTransfer(Event):
@@ -219,54 +282,23 @@ class MassTransfer(Event):
     def __repr__(self):
         return f"MassTransfer({self.donor.name} -> {self.accretor.name}, start={self.start:g}, stop={self.stop:g})"
 
-    def artists(self, *, stream=True, particles=True, disk=True, style=None):
+    def build_artists(self):
         """The artists that draw the transfer.
-
-        All three artists share one ``style`` dict.  Each takes the keys
-        it understands and ignores the rest, so you can write the look
-        once instead of maintaining three parallel keyword dicts::
-
-            transfer.artists(style=dict(width=0.85, taper=0.6, opacity=0.85))
-
-        Parameters
-        ----------
-        stream, particles, disk : bool, optional
-            Which pieces to include.  All default to True.
-        style : dict, optional
-            Shared options for the artists.  Recognised keys include
-            ``color``, ``disk_color``, ``opacity``, ``width``, ``taper``,
-            ``layers``, ``n_particles``, ``cycles``, ``particle_size``,
-            ``threshold`` and ``z_index``.  Keys an artist does not
-            understand are ignored.
 
         Returns
         -------
         list of Artist
-            The artists, in draw order.
+            A :class:`~astronim.render.StreamArtist`, a
+            :class:`~astronim.render.StreamParticlesArtist` and an
+            :class:`~astronim.render.AccretionDiskArtist`, in draw order.
         """
         from .render.artists import AccretionDiskArtist, StreamArtist, StreamParticlesArtist
-        from .render.base import accepts
 
-        style = dict(style or {})
-        color = style.pop("color", "#ffcf7a")
-        disk_color = style.pop("disk_color", "#ffb347")
-
-        out = []
-        if stream:
-            out.append(StreamArtist(self.donor, self.accretor, self.rate, color=color, **accepts(StreamArtist, style)))
-        if particles:
-            out.append(
-                StreamParticlesArtist(
-                    self.donor, self.accretor, self.rate, color=color, **accepts(StreamParticlesArtist, style)
-                )
-            )
-        if disk:
-            out.append(
-                AccretionDiskArtist(
-                    self.donor, self.accretor, self.rate, color=disk_color, **accepts(AccretionDiskArtist, style)
-                )
-            )
-        return out
+        return [
+            StreamArtist(self.donor, self.accretor, self.rate),
+            StreamParticlesArtist(self.donor, self.accretor, self.rate),
+            AccretionDiskArtist(self.donor, self.accretor, self.rate, color="#ffb347"),
+        ]
 
 
 class Supernova(Event):
@@ -431,54 +463,21 @@ class Supernova(Event):
         shift = (f0 - f1) * rel0
         g.offset = lambda tt: np.where((np.asarray(tt, dtype=float) < self.t)[..., None], 0.0, shift)
 
-    def artists(
-        self,
-        *,
-        shockwave=True,
-        color="#ffe9bd",
-        opacity=0.85,
-        duration=None,
-        max_radius=3.4,
-        z_index=-1,
-    ):
+    def build_artists(self):
         """The artists that draw the explosion.
-
-        Parameters
-        ----------
-        shockwave : bool, optional
-            Whether to include the flash and expanding rings.
-        color : str or tuple, optional
-            Colour of the blast.
-        opacity : float, optional
-            Peak opacity.
-        duration : float, optional
-            How long the effect lasts, in simulation time.  Defaults to
-            a tenth of the time from the explosion to the end of the
-            animation.
-        max_radius : float, optional
-            Radius the outermost ring reaches, in scene units.
-        z_index : int or None, optional
-            Draw order (default ``-1``, behind the stars).
 
         Returns
         -------
         list of Artist
-            The artists, in draw order.
+            A :class:`~astronim.render.ShockwaveArtist`.
         """
         from .render.artists import ShockwaveArtist
 
-        if not shockwave:
-            return []
-        if duration is None:
-            duration = 0.1 * max(self.t, 1.0)
         return [
             ShockwaveArtist(
                 self.star,
                 t_boom=self.t,
-                duration=duration,
-                color=color,
-                opacity=opacity,
-                max_radius=max_radius,
-                z_index=z_index,
+                duration=0.1 * max(self.t, 1.0),
+                z_index=-1,
             )
         ]

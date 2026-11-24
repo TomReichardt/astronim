@@ -8,10 +8,10 @@ This is the second step of building a visualisation:
 4. render it (:class:`~astronim.render.view.SystemView`).
 
 The rule is simple: **a node says how it looks**.  ``SystemView`` asks
-every node for its artists via :meth:`~astronim.nodes.Node.artists`, and
-a node's ``style`` dict customises them.  Nothing here needs to know
-what a ``Body`` or an ``OrbitGroup`` is -- trails, guides, labels and
-event visuals all arrive the same way.
+every node for its artists via :attr:`~astronim.nodes.Node.artists`, and
+each artist's own attributes say how it is drawn.  Nothing here needs to
+know what a ``Body`` or an ``OrbitGroup`` is -- trails, guides, labels
+and event visuals all arrive the same way.
 
 The ``artists=`` argument to ``SystemView`` is an escape hatch for the
 cases where the node cannot say: a dict overrides individual nodes, and
@@ -46,21 +46,6 @@ def assemble(system, artists=None):
     if isinstance(artists, dict):
         out = []
         for node in system.nodes:
-            out.extend(artists[node] if node in artists else node.artists(system))
+            out.extend(artists.get(node, node.artists))
         return out
-    return _from_nodes(system)
-
-
-def _from_nodes(system):
-    """Every node's own artists, honouring a ``style["artists"]`` override.
-
-    A node's ``style`` may carry an ``artists`` key, which replaces the
-    artists the node would otherwise build.  That is how a node is
-    hidden (``style=dict(artists=[])``) or given a hand-built set
-    without subclassing it.
-    """
-    out = []
-    for node in system.nodes:
-        override = node.style.get("artists")
-        out.extend(override if override is not None else node.artists(system))
-    return out
+    return [a for node in system.nodes for a in node.artists]

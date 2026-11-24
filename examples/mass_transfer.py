@@ -119,9 +119,16 @@ class MassTransferScene(Scene):
         # accretor or swings past it.  The disk is sized by the angular
         # momentum the stream arrives with, so a head-on hit makes a thin
         # ring and a near miss makes a wide disk -- no tuning needed.
-        for artist in transfer.artists(
-            style=dict(width=0.85, taper=0.6, layers=4, opacity=0.85, n_particles=36, cycles=10.0, particle_size=0.05)
-        ):
+        #
+        # Each artist owns its own look, so they are styled one at a time.
+        transfer.artist("stream").width = 0.85
+        transfer.artist("stream").taper = 0.6
+        transfer.artist("stream").layers = 4
+        transfer.artist("stream").opacity = 0.85
+        transfer.artist("particles").n_particles = 36
+        transfer.artist("particles").cycles = 10.0
+        transfer.artist("particles").particle_size = 0.05
+        for artist in transfer.artists:
             view.add_artist(artist)
         view.add_artist(RateArtist(system.find("donor"), transfer.rate))
 

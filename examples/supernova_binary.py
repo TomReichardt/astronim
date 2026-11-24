@@ -70,7 +70,7 @@ class SupernovaBinary(Scene):
         # The event supplies its own visuals, so the explosion reads as
         # an explosion rather than as a star quietly changing size.
         for event in system.events:
-            for artist in event.artists():
+            for artist in event.artists:
                 view.add_artist(artist)
 
         self.add(view)

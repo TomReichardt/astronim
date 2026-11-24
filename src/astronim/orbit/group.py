@@ -134,7 +134,6 @@ class OrbitGroup(Group):
         periapsis=0.0,
         direction: int = 1,
         name: str | None = None,
-        style=None,
     ):
         self.a, self.b = a, b
         self.sep = as_quantity(sep)
@@ -150,30 +149,20 @@ class OrbitGroup(Group):
             (a, b),
             placement=OrbitPlacement(sep, ecc=ecc, phase=phase, periapsis=periapsis, direction=direction),
             name=name or f"({a.name}+{b.name})",
-            style=style,
         )
 
     def describe(self, t) -> str:
         """Show the semi-major axis and eccentricity in :func:`tree_str`."""
         return f"  a={float(self.sep(t)):.4g} e={float(self.ecc(t)):.2f}"
 
-    def artists(self, system):
+    def build_artists(self):
         """An orbit is drawn as its path, its barycentre, and its children's trails.
-
-        :attr:`~astronim.nodes.Node.style` is split between the artists,
-        so ``OrbitGroup(..., style=dict(color="#4aa3ff"))`` colours the
-        guide, the marker and the trails together.
 
         The trails belong here rather than to the children because a
         trail is a property of the *orbit*: it covers the last few
         visual orbits of this group, which only the group knows.  A
         child that is itself a group contributes its own trails in turn,
         so nesting works without anything having to walk the tree.
-
-        Parameters
-        ----------
-        system : System
-            The system being drawn.
 
         Returns
         -------
@@ -183,30 +172,9 @@ class OrbitGroup(Group):
             :class:`~astronim.render.TrailArtist` per child.
         """
         from ..render.artists import BarycentreArtist, OrbitGuideArtist, TrailArtist
-        from ..render.base import accepts
 
-        style = dict(self.style)
-        # ``trails`` is a switch, not an artist option: False drops them.
-        want_trails = style.pop("trails", True)
-        # ``frame`` and ``orbits`` describe the trail, not the guide.
-        trail_frame = style.pop("frame", "lab")
-        trail_orbits = style.pop("orbits", 0.85)
-
-        out = [
-            OrbitGuideArtist(self, **accepts(OrbitGuideArtist, style)),
-            BarycentreArtist(self, **accepts(BarycentreArtist, style)),
-        ]
-        if want_trails:
-            trail_style = accepts(TrailArtist, style)
-            for child in (self.a, self.b):
-                out.append(
-                    TrailArtist(
-                        child,
-                        relative_to=self if trail_frame == "parent" else None,
-                        orbits=(self, trail_orbits),
-                        **trail_style,
-                    )
-                )
+        out = [OrbitGuideArtist(self), BarycentreArtist(self)]
+        out.extend(TrailArtist(child, orbits=(self, 0.85)) for child in (self.a, self.b))
         return out
 
     @classmethod
@@ -261,16 +229,13 @@ class ConcentricGroup(Group):
         :class:`~astronim.bodies.Ring` nodes.
     name : str, optional
         Name for the group.
-    style : dict, optional
-        Keyword arguments for this group's artists, as on any other node.
     """
 
-    def __init__(self, children, *, name=None, style=None):
+    def __init__(self, children, *, name=None):
         super().__init__(
             tuple(children),
             placement=ConcentricPlacement(),
             name=name or "concentric(" + "+".join(c.name for c in children) + ")",
-            style=style,
         )
 
 

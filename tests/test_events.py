@@ -45,7 +45,7 @@ class TestEvent:
         assert np.isclose(w(5.0), 0.0)
 
     def test_base_has_no_artists(self):
-        assert Event(0.0, 1.0).artists() == []
+        assert Event(0.0, 1.0).artists == []
 
     def test_repr(self):
         assert "Event" in repr(Event(0.0, 1.0))
@@ -115,13 +115,16 @@ class TestMassTransfer:
     def test_artists_can_be_selected(self):
         donor, accretor = self._pair()
         tr = MassTransfer(donor, accretor, start=3.0, stop=7.0, amount=0.5)
-        assert len(tr.artists()) == 3
-        assert len(tr.artists(stream=False)) == 2
-        assert len(tr.artists(stream=False, particles=False)) == 1
-        assert tr.artists(stream=False, particles=False, disk=False) == []
+        assert len(tr.artists) == 3
+        tr.drop("stream")
+        assert len(tr.artists) == 2
+        tr.drop("particles")
+        assert len(tr.artists) == 1
+        tr.drop("disk")
+        assert tr.artists == []
 
     def test_artists_are_driven_by_the_event_rate(self):
         donor, accretor = self._pair()
         tr = MassTransfer(donor, accretor, start=3.0, stop=7.0, amount=0.5)
-        for artist in tr.artists():
+        for artist in tr.artists:
             assert artist.rate is tr.rate

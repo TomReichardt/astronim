@@ -35,22 +35,107 @@ class Node:
         event can move a group's barycentre without disturbing the
         geometry inside it: a mass step translates the pair rigidly, and
         the translation belongs on the group, not on its children.
-    style : dict
-        Keyword arguments for this node's artists.  Each artist takes the
-        keys it understands and ignores the rest, so one dict styles the
-        whole node: ``Star("s", style=dict(glow=0.9, font_size=28))``
-        gives the glow to the sphere and the font size to the label.
-        Empty by default.
+    artists : list of Artist
+        The artists that draw this node, in draw order.  Built on first
+        access from :meth:`build_artists` and cached, so it can be
+        inspected and edited in place::
+
+            star.artist("sphere").glow = 0.9
+            star.artists = [Flare(star)]
+
+        Assigning a new list replaces the artists outright.
     """
 
     name: str
     offset = None
-    style: dict = {}
 
-    def __init__(self, *, style=None):
-        # A fresh dict per instance: a class-level default would be shared
-        # by every node and mutated through one of them.
-        self.style = dict(style or {})
+    def __init__(self):
+        self._artists = None
+
+    @property
+    def artists(self):
+        """The artists that draw this node, in draw order.
+
+        Built once from :meth:`build_artists` and cached.  Edit the list
+        (or an artist's attributes) to restyle the node, or assign a new
+        list to replace the artists outright.
+
+        Returns
+        -------
+        list of Artist
+            The artists, in draw order.
+        """
+        if self._artists is None:
+            self._artists = list(self.build_artists())
+        return self._artists
+
+    @artists.setter
+    def artists(self, value):
+        self._artists = list(value)
+
+    def build_artists(self):
+        """Build this node's default artists.
+
+        Override this in a subclass to change the default look, and call
+        ``super().build_artists()`` to extend it rather than replace it.
+        The result is cached in :attr:`artists`, so this runs once per
+        node unless the cache is cleared.
+
+        The import is deliberately inside the method.  The tree is
+        physics and the artists are manim, so importing at module level
+        would make every physics module depend on the renderer; doing it
+        here keeps the dependency one-way and lazy, exactly as
+        :mod:`astronim.events` does.
+
+        Returns
+        -------
+        list of Artist
+            The artists, in draw order.  Empty by default.
+        """
+        return []
+
+    def artist(self, role):
+        """The first artist with the given role.
+
+        A convenience for restyling, not a key: several artists may share
+        a role, and this returns the first.  Use :attr:`artists` directly
+        when you need all of them.
+
+        Parameters
+        ----------
+        role : str
+            The role to look for (``"sphere"``, ``"label"``, ...).
+
+        Returns
+        -------
+        Artist
+            The first matching artist.
+
+        Raises
+        ------
+        KeyError
+            If no artist has that role.
+        """
+        for a in self.artists:
+            if a.role == role:
+                return a
+        raise KeyError(f"{self.name!r} has no artist with role {role!r}")
+
+    def drop(self, *roles):
+        """Remove every artist with any of the given roles.
+
+        Parameters
+        ----------
+        *roles : str
+            Roles to remove (``"label"``, ``"trail"``, ...).
+
+        Returns
+        -------
+        Node
+            ``self``, for chaining.
+        """
+        self.artists = [a for a in self.artists if a.role not in roles]
+        return self
 
     def mass_at(self, t):
         """Total mass of the subtree at simulation time ``t``.
@@ -131,40 +216,6 @@ class Node:
         """
         return ""
 
-    def artists(self, system):
-        """The artists that draw this node.
-
-        This is the node's counterpart to
-        :meth:`~astronim.events.Event.artists`: a node says how it looks,
-        the same way an event does.  Override it in a subclass to change
-        the default look, and call ``super().artists(system)`` to extend
-        it rather than replace it.
-
-        The default returns nothing.  Subclasses build their artists and
-        pass :attr:`style` through, so a node can be restyled without
-        subclassing it::
-
-            star = Star("star", style=dict(glow=0.9))
-
-        The import is deliberately inside the method.  The tree is
-        physics and the artists are manim, so importing at module level
-        would make every physics module depend on the renderer; doing it
-        here keeps the dependency one-way and lazy, exactly as
-        :mod:`astronim.events` does.
-
-        Parameters
-        ----------
-        system : System
-            The system being drawn.  Most nodes ignore it, but an artist
-            that needs the whole tree (a trail, a guide) can use it.
-
-        Returns
-        -------
-        list of Artist
-            The artists, in draw order.  Empty by default.
-        """
-        return []
-
     def __repr__(self):
         return f"{type(self).__name__}({self.name!r})"
 
@@ -203,16 +254,11 @@ class Leaf(Node):
         """
         raise NotImplementedError
 
-    def artists(self, system):
+    def build_artists(self):
         """A leaf is named by default.
 
         Subclasses that draw something more (a body, a ring) override
         this; a leaf that is purely a label keeps the default.
-
-        Parameters
-        ----------
-        system : System
-            The system being drawn.
 
         Returns
         -------
@@ -220,9 +266,8 @@ class Leaf(Node):
             A single :class:`~astronim.render.LabelArtist`.
         """
         from ..render.artists import LabelArtist
-        from ..render.base import accepts
 
-        return [LabelArtist(self, **accepts(LabelArtist, self.style))]
+        return [LabelArtist(self)]
 
 
 class Placement:
@@ -276,14 +321,14 @@ class Group(Node):
         The placement strategy.
     """
 
-    def __init__(self, children, *, placement=None, name=None, style=None):
-        super().__init__(style=style)
+    def __init__(self, children, *, placement=None, name=None):
+        super().__init__()
         self._children = tuple(children)
         self.placement = placement
         self.name = name or "group(" + "+".join(c.name for c in self._children) + ")"
 
     @classmethod
-    def from_table(cls, table, mapping, *, name=None, style=None):
+    def from_table(cls, table, mapping, *, name=None):
         """Build a group whose children are placed by tabulated offsets.
 
         A convenience wrapper around
@@ -303,8 +348,6 @@ class Group(Node):
             Node -> ``(x_column, y_column)`` pair of column names.
         name : str, optional
             Name for the group.
-        style : dict, optional
-            Keyword arguments for this group's artists.
 
         Returns
         -------
@@ -314,7 +357,7 @@ class Group(Node):
         from ..placements import TablePlacement
 
         offsets = {node: (table.quantity(x), table.quantity(y)) for node, (x, y) in mapping.items()}
-        return cls(tuple(mapping), placement=TablePlacement(offsets), name=name, style=style)
+        return cls(tuple(mapping), placement=TablePlacement(offsets), name=name)
 
     def children(self):
         """Direct child nodes of this group.
@@ -390,8 +433,8 @@ class Switch(Node):
         Name for the switch.
     """
 
-    def __init__(self, stages, times, name: str | None = None, *, style=None):
-        super().__init__(style=style)
+    def __init__(self, stages, times, name: str | None = None):
+        super().__init__()
         self.stages = [Group((), name=f"{name or 'switch'}[{i}]") if s is None else s for i, s in enumerate(stages)]
         self.times = [float(x) for x in times]
         if len(self.times) != len(self.stages) - 1 or self.times != sorted(self.times):

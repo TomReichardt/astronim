@@ -5,25 +5,29 @@ A star–planet–moon system is used so the reference frames genuinely
 differ: the moon orbits the planet, and the planet–moon pair orbits the
 star.  That makes the choice of trail frame meaningful.
 
-Every artist takes keyword arguments that change how it draws, and a
-node carries them in its ``style`` dict.  One dict styles the whole
-node: each artist takes the keys it understands and ignores the rest,
-so ``Star("s", style=dict(glow=0.9, font_size=28))`` gives the glow to
-the sphere and the font size to the label.
+Every node builds its own artists, and each artist keeps its look in its
+own attributes.  So restyling is just setting an attribute::
+
+    star.artist("sphere").glow = 0.9
+    star.artist("label").font_size = 28
+
+Because the look lives on the artist rather than in a dict, a node can
+have two artists of the same kind and style them differently, and any
+attribute may be a :class:`~astronim.quantities.Quantity` so the look
+can follow the physics.
 
 This example walks through the options, one scene per idea:
 
 1. **Defaults** — ``SystemView(system)`` asks each node for its artists
    and draws them as they come.
-2. **Styling a node** — pass ``style=`` to the node itself.  Here the
+2. **Styling a node** — set attributes on the node's artists.  Here the
    star gets a bigger halo and a custom label, and the moon loses its
    artists entirely.
-3. **Styling the guides** — an ``OrbitGroup``'s ``style`` reaches its
-   orbit guide and barycentre marker (colour, width, opacity, size).
-4. **Trails** — an ``OrbitGroup`` draws its children's trails, so the
-   same ``style`` dict configures them: ``trails=False`` drops them,
-   and ``frame="parent"`` draws each trail relative to the group's
-   barycentre, so the moon's trail closes around the planet.
+3. **Styling the guides** — an ``OrbitGroup``'s guide and barycentre
+   marker are separate artists, so each is styled on its own.
+4. **Trails** — an ``OrbitGroup`` draws its children's trails, one
+   artist per child.  ``frame="parent"`` draws each trail relative to
+   the group's barycentre, so the moon's trail closes around the planet.
 5. **A custom artist** — subclass :class:`~astronim.render.Artist` and
    override ``update`` to draw something the library does not have.
 
@@ -54,15 +58,13 @@ RUN_TIME = 15.0
 T_END = 1e6  # yr
 
 
-def build_system(*, styled: bool = False) -> System:
+def build_system() -> System:
     """A star–planet–moon system (no Manim dependency).
 
     The moon orbits the planet, and the planet–moon pair orbits the
-    star, so each level has its own reference frame.  With ``styled``
-    the nodes carry their own look, so the scene needs no artist dict.
+    star, so each level has its own reference frame.
     """
-    star_style = dict(glow=0.9, radius_scale=1.2, text="primary", font_size=28, color="#ffd27a")
-    star = Star("star", 1.0, radius=0.5, color=ColorQuantity.blackbody(6000), style=star_style if styled else None)
+    star = Star("star", 1.0, radius=0.5, color=ColorQuantity.blackbody(6000))
     planet = Planet("planet", 0.001, radius=0.15, color=ColorQuantity.blackbody(3000))
     moon = Moon("moon", 1e-5, radius=0.05, color=ColorQuantity.blackbody(2000))
 
@@ -86,6 +88,8 @@ class Halo(Artist):
     called once per frame with the evaluated ``Frame``, so anything the
     frame knows about is available here.
     """
+
+    role = "halo"
 
     def __init__(self, body, *, color="#ffd27a", width=2.0, scale=2.2):
         super().__init__()
@@ -114,19 +118,27 @@ class Defaults(Scene):
 
 
 class StyleNodes(Scene):
-    """Style a node by giving it a ``style`` dict.
+    """Style a node by setting attributes on its artists.
 
-    ``SphereArtist`` takes ``glow``, ``radius_scale``, ``min_radius`` and
-    ``z_index``; ``LabelArtist`` takes ``text``, ``font_size``, ``gap``
-    and ``color``.  One dict covers both — each artist takes what it
-    understands.  ``style=dict(artists=[])`` removes a node's artists
-    entirely.
+    ``SphereArtist`` has ``glow``, ``radius_scale``, ``min_radius`` and
+    ``z_index``; ``LabelArtist`` has ``text``, ``font_size``, ``gap`` and
+    ``color``.  ``node.artist(role)`` finds the one you mean, and
+    ``node.drop(role)`` removes it.
     """
 
     def construct(self):
         self.camera.background_color = "#0b0d12"
-        system = build_system(styled=True)
-        system.find("moon").style = dict(artists=[])
+        system = build_system()
+
+        star = system.find("star")
+        star.artist("sphere").glow = 0.9
+        star.artist("sphere").radius_scale = 1.2
+        star.artist("label").font_size = 28
+        star.artist("label").color = "#ffd27a"
+
+        # A node with no artists at all.
+        system.find("moon").artists = []
+
         view = SystemView(system)
         view.add_artist(ClockArtist(unit="kyr"))
         self.add(view)
@@ -136,19 +148,30 @@ class StyleNodes(Scene):
 
 
 class StyleGuides(Scene):
-    """An ``OrbitGroup``'s ``style`` reaches its guide and marker.
+    """An ``OrbitGroup``'s guide and marker are separate artists.
 
-    ``OrbitGuideArtist`` takes ``color``, ``width``, ``opacity`` and
-    ``n`` (how many points sample the ellipse); ``BarycentreArtist``
-    takes ``radius``, ``color`` and ``opacity``.  One dict on the group
-    styles both.
+    ``OrbitGuideArtist`` has ``color``, ``width``, ``opacity`` and ``n``
+    (how many points sample the ellipse); ``BarycentreArtist`` has
+    ``radius``, ``color`` and ``opacity``.  Styling one leaves the other
+    alone.
     """
 
     def construct(self):
         self.camera.background_color = "#0b0d12"
         system = build_system()
-        system.find("planet orbit").style = dict(color="#4aa3ff", width=2.0, opacity=0.6, radius=0.06)
-        system.find("moon orbit").style = dict(color="#ff9a4a", width=1.5, opacity=0.8, radius=0.04)
+
+        planet_orbit = system.find("planet orbit")
+        planet_orbit.artist("guide").color = "#4aa3ff"
+        planet_orbit.artist("guide").width = 2.0
+        planet_orbit.artist("guide").opacity = 0.6
+        planet_orbit.artist("barycentre").radius = 0.06
+
+        moon_orbit = system.find("moon orbit")
+        moon_orbit.artist("guide").color = "#ff9a4a"
+        moon_orbit.artist("guide").width = 1.5
+        moon_orbit.artist("guide").opacity = 0.8
+        moon_orbit.artist("barycentre").radius = 0.04
+
         view = SystemView(system)
         view.add_artist(ClockArtist(unit="kyr"))
         self.add(view)
@@ -160,17 +183,23 @@ class StyleGuides(Scene):
 class Trails(Scene):
     """Trails are an orbit's artists, styled like everything else.
 
-    An ``OrbitGroup`` draws its children's trails, so ``style`` on the
-    group configures them: ``trails=False`` drops them, ``frame`` picks
-    the reference frame (``"lab"`` or ``"parent"``), and ``orbits``,
-    ``width`` and ``opacity`` are passed to each
-    :class:`~astronim.render.TrailArtist`.
+    An ``OrbitGroup`` draws one trail per child, so there are two trail
+    artists on each group.  ``frame="parent"`` draws a trail relative to
+    the group's barycentre, so a nested orbit closes on itself instead
+    of spiralling across the screen.
     """
 
     def construct(self):
         self.camera.background_color = "#0b0d12"
         system = build_system()
-        system.find("moon orbit").style = dict(frame="parent", orbits=1.0, width=3.0, opacity=0.9)
+
+        moon_orbit = system.find("moon orbit")
+        for trail in (a for a in moon_orbit.artists if a.role == "trail"):
+            trail.relative_to = moon_orbit
+            trail.orbits = (moon_orbit, 1.0)
+            trail.width = 3.0
+            trail.opacity = 0.9
+
         view = SystemView(system)
         view.add_artist(ClockArtist(unit="kyr"))
         self.add(view)

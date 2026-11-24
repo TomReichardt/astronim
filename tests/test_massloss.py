@@ -126,7 +126,7 @@ class TestSupernovaArtists:
         star, comp = Body("star", 15.0), Body("companion", 10.0)
         binary = OrbitGroup(star, comp, sep=3.0)
         boom = Supernova(star, binary, t=10.0, mass=1.4)
-        artists = boom.artists()
+        artists = boom.artists
         assert len(artists) == 1
         assert isinstance(artists[0], ShockwaveArtist)
         assert artists[0].t_boom == pytest.approx(10.0)
@@ -137,4 +137,5 @@ class TestSupernovaArtists:
         star, comp = Body("star", 15.0), Body("companion", 10.0)
         binary = OrbitGroup(star, comp, sep=3.0)
         boom = Supernova(star, binary, t=10.0, mass=1.4)
-        assert boom.artists(shockwave=False) == []
+        boom.drop("shockwave")
+        assert boom.artists == []

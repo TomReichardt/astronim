@@ -5,7 +5,7 @@ from manim import VMobject
 
 from ...orbit.group import OrbitPlacement
 from ...quantities import parse_color
-from ..base import Artist, _vec3, sample_path, to_manim_color
+from ..base import Artist, _vec3, resolve, sample_path, to_manim_color
 
 __all__ = ["TrailArtist"]
 
@@ -47,6 +47,8 @@ class TrailArtist(Artist):
         Maximum number of samples.
     """
 
+    role = "trail"
+
     def __init__(
         self,
         node,
@@ -74,7 +76,7 @@ class TrailArtist(Artist):
 
     def _colour(self, frame):
         if self.color is not None:
-            return to_manim_color(parse_color(self.color))
+            return to_manim_color(parse_color(resolve(self.color, frame)))
         props = frame.props.get(self.node)
         if props is not None:
             return to_manim_color(props["color"])
@@ -110,6 +112,8 @@ class TrailArtist(Artist):
             pts = pts + _vec3(frame.pos[sysm.resolve(self.relative_to)])
         ss, pts = ss[act], pts[act]
         col = self._colour(frame)
+        width = resolve(self.width, frame)
+        opacity = resolve(self.opacity, frame)
         n_seg = len(self.segments)
         if len(pts) < 2:
             for sg in self.segments:
@@ -124,4 +128,4 @@ class TrailArtist(Artist):
                 sg.clear_points()
                 continue
             sg.set_points_as_corners(chunk)
-            sg.set_stroke(col, width=self.width, opacity=self.opacity * (i + 1) / n_seg)
+            sg.set_stroke(col, width=width, opacity=opacity * (i + 1) / n_seg)

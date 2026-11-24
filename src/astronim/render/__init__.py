@@ -42,7 +42,7 @@ from .artists import (
     WavefrontArtist,
 )
 from .assembly import assemble
-from .base import Artist, BillboardArtist, accepts, sample_path, to_manim_color
+from .base import Artist, BillboardArtist, resolve, sample_path, to_manim_color
 from .camera import DEFAULT_FRAME, Camera
 from .framing import anchor_pan, fit_zoom, fit_zoom_at
 from .view import SystemView, play_progress
@@ -60,7 +60,7 @@ __all__ = [
     "BillboardArtist",
     "Camera",
     "DEFAULT_FRAME",
-    "accepts",
+    "resolve",
     "sample_path",
     "to_manim_color",
     # Concrete artists

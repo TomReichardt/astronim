@@ -4,8 +4,13 @@
 a :class:`~astronim.systems.base.System`.  ``to_manim_color`` and
 ``_vec3`` are small helpers shared by the artists; ``sample_path``
 samples a node's on-screen path so it can be drawn as a smooth curve;
-``accepts`` filters a node's ``style`` dict down to the keys an artist
-understands.
+``resolve`` turns a style attribute into a value for one frame.
+
+An artist's look lives in its own attributes, so two artists of the same
+class on one node are styled independently.  Any attribute may be a
+plain value, a :class:`~astronim.quantities.Quantity`, or any callable
+``t -> value``; :func:`resolve` evaluates those per frame, so the look
+can follow the physics.
 
 :class:`BillboardArtist` is an :class:`Artist` whose mobject always
 faces the camera (a "billboard"), so flat shapes like discs and labels
@@ -15,38 +20,37 @@ stay readable from any viewing angle.
 import numpy as np
 from manim import UP, ManimColor, VGroup
 
-__all__ = ["Artist", "BillboardArtist", "to_manim_color", "sample_path", "accepts"]
+__all__ = ["Artist", "BillboardArtist", "to_manim_color", "sample_path", "resolve"]
 
 
-def accepts(cls, kwargs):
-    """The subset of ``kwargs`` that ``cls.__init__`` actually takes.
+def resolve(value, frame):
+    """Resolve a style attribute for one frame.
 
-    Lets one shared style dict be handed to several artists with
-    different options, without each caller having to split it up.  A
-    node's ``style`` is written once and each artist takes the keys it
-    understands::
+    A style attribute is either a plain value or something time-varying:
+    a :class:`~astronim.quantities.Quantity`, a
+    :class:`~astronim.quantities.ColorQuantity`, or any callable
+    ``t -> value``.  Callables are evaluated at the frame's simulation
+    time, so an artist's look can follow the physics::
 
-        star = Star("star", style=dict(glow=0.9, font_size=28))
-
-    ``SphereArtist`` takes ``glow`` and ignores ``font_size``;
-    ``LabelArtist`` takes ``font_size`` and ignores ``glow``.
+        star.artist("sphere").glow = Quantity.linear(0.2, 1.0)
 
     Parameters
     ----------
-    cls : type
-        The artist class.
-    kwargs : dict
-        Candidate keyword arguments.
+    value : object
+        The attribute value.
+    frame : Frame
+        The frame being drawn.
 
     Returns
     -------
-    dict
-        The keys ``cls.__init__`` accepts.
+    object
+        ``value`` itself if it is not callable, otherwise its value at
+        the frame's simulation time.
     """
-    import inspect
-
-    params = inspect.signature(cls.__init__).parameters
-    return {k: v for k, v in kwargs.items() if k in params}
+    if callable(value):
+        t = float(np.asarray(frame.t).reshape(-1)[0])
+        return value(t)
+    return value
 
 
 def to_manim_color(rgb):
@@ -75,14 +79,50 @@ class Artist:
 
     ``self.mob`` is what gets added to the scene.
 
+    An artist's look lives in its own attributes, so two artists of the
+    same class on one node are styled independently::
+
+        star.artists = [SphereArtist(star, glow=0.9), SphereArtist(star, glow=0.2)]
+
+    Any attribute may be a plain value or something time-varying (a
+    :class:`~astronim.quantities.Quantity` or a callable ``t -> value``);
+    :func:`resolve` evaluates those per frame.
+
     Attributes
     ----------
     mob : VGroup
         The mobject added to the scene.
+    role : str
+        What this artist draws (``"sphere"``, ``"label"``, ``"guide"``,
+        ...).  Only used to look an artist up with
+        :meth:`~astronim.nodes.Node.artist`; it is not a key, so several
+        artists may share one.
+    visible : bool, Quantity, or callable
+        Whether to draw this artist.  May be time-varying, so an artist
+        can fade in or out with the physics.
     """
+
+    #: What this artist draws.  Subclasses override it.
+    role = "artist"
 
     def __init__(self):
         self.mob = VGroup()
+        self.visible = True
+
+    def shown(self, frame):
+        """Whether this artist should be drawn for ``frame``.
+
+        Parameters
+        ----------
+        frame : Frame
+            The evaluated frame.
+
+        Returns
+        -------
+        bool
+            ``visible`` resolved for this frame.
+        """
+        return bool(resolve(self.visible, frame))
 
     def update(self, frame):
         """Redraw this artist from a frame.

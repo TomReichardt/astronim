@@ -68,10 +68,10 @@ class TestAssembly:
         assert any(isinstance(x, SphereArtist) for x in view.artists)
 
     def test_custom_subclass_replaces_inherited(self):
-        # Overriding artists() in a subclass replaces the inherited set.
+        # Overriding build_artists() in a subclass replaces the inherited set.
         class Quiet(Body):
-            def artists(self, system):
-                return [_StubArtist(self, system)]
+            def build_artists(self):
+                return [_StubArtist(self, None)]
 
         a = Quiet("a", mass=2.0)
         b = Body("b", mass=1.0)
@@ -114,72 +114,97 @@ class TestNodeArtists:
 
     def test_body_supplies_its_own_artists(self):
         body = Body("b", mass=1.0)
-        artists = body.artists(None)
+        artists = body.artists
         assert any(isinstance(a, SphereArtist) for a in artists)
         assert any(isinstance(a, LabelArtist) for a in artists)
 
-    def test_style_reaches_the_artist_that_understands_it(self):
-        # One dict styles the whole node: each artist takes its own keys.
-        star = Star("s", mass=1.0, style=dict(glow=0.9, font_size=28))
-        artists = star.artists(None)
-        sphere = next(a for a in artists if isinstance(a, SphereArtist))
-        label = next(a for a in artists if isinstance(a, LabelArtist))
-        assert sphere.glow == 0.9
-        assert label.text.font_size == 28
+    def test_artists_are_cached(self):
+        # The list is built once, so it can be edited in place.
+        body = Body("b", mass=1.0)
+        assert body.artists is body.artists
 
-    def test_style_overrides_the_class_default(self):
-        # Star's default glow is 0.4; a style entry replaces it.
-        assert Star("a", mass=1.0).artists(None)[0].glow == 0.4
-        assert Star("b", mass=1.0, style=dict(glow=0.9)).artists(None)[0].glow == 0.9
+    def test_artist_looks_up_by_role(self):
+        star = Star("s", mass=1.0)
+        assert isinstance(star.artist("sphere"), SphereArtist)
+        assert isinstance(star.artist("label"), LabelArtist)
+        with pytest.raises(KeyError):
+            star.artist("nope")
 
-    def test_style_is_per_instance(self):
-        # A class-level default dict would be shared and mutated.
-        a, b = Star("a"), Star("b", style=dict(glow=1.0))
-        assert a.style == {}
-        assert b.style == {"glow": 1.0}
+    def test_restyling_one_artist_leaves_the_other_alone(self):
+        # Each artist owns its attributes, so nothing is guessed.
+        star = Star("s", mass=1.0)
+        star.artist("sphere").glow = 0.9
+        star.artist("label").font_size = 28
+        assert star.artist("sphere").glow == 0.9
+        assert star.artist("label").font_size == 28
 
-    def test_style_artists_key_replaces_the_artists(self):
-        # ``style=dict(artists=[])`` hides a node without subclassing it.
-        star = Star("s", mass=1.0, style=dict(artists=[]))
-        g = OrbitGroup(star, Body("b"), sep=10.0, name="bin")
-        sys = System(g, TimeMap.linear(0.0, 100.0))
-        view = SystemView(sys)
-        assert not any(isinstance(x, SphereArtist) and getattr(x, "body", None) is star for x in view.artists)
+    def test_two_artists_of_the_same_class_are_independent(self):
+        # The reason style is not a dict: a node may have two of a kind.
+        star = Star("s", mass=1.0)
+        star.artists = [SphereArtist(star, glow=0.9), SphereArtist(star, glow=0.2)]
+        assert [a.glow for a in star.artists] == [0.9, 0.2]
 
-    def test_group_style_reaches_guide_and_marker(self):
-        g = OrbitGroup(Body("a"), Body("b"), sep=10.0, name="bin", style=dict(color="#4aa3ff", width=2.0, opacity=0.6))
-        artists = g.artists(None)
-        guide = next(a for a in artists if isinstance(a, OrbitGuideArtist))
-        marker = next(a for a in artists if isinstance(a, BarycentreArtist))
-        # Both artists store the parsed colour as ``col``.
-        assert guide.col == marker.col
-        assert guide.width == 2.0
-        assert guide.opacity == 0.6
-        assert marker.opacity == 0.6
+    def test_assigning_artists_replaces_them(self):
+        star = Star("s", mass=1.0)
+        star.artists = []
+        assert star.artists == []
+
+    def test_drop_removes_every_artist_with_that_role(self):
+        star = Star("s", mass=1.0)
+        star.drop("label")
+        assert not any(isinstance(a, LabelArtist) for a in star.artists)
+        assert any(isinstance(a, SphereArtist) for a in star.artists)
+
+    def test_style_attributes_may_be_quantities(self):
+        # A time-varying look: the attribute is resolved per frame.
+        from astronim.render.base import resolve
+
+        star = Star("s", mass=1.0)
+        star.artist("sphere").glow = Quantity.ramp(0.0, 100.0, 0.2, 1.0)
+        sys = System(OrbitGroup(star, Body("b"), sep=10.0, name="bin"), TimeMap.linear(0.0, 100.0))
+        assert np.isclose(resolve(star.artist("sphere").glow, sys.evaluate(0.0)), 0.2)
+        assert np.isclose(resolve(star.artist("sphere").glow, sys.evaluate(1.0)), 1.0)
+
+    def test_visible_may_be_a_quantity(self):
+        # An artist can fade in with the physics.
+        star = Star("s", mass=1.0)
+        star.artist("label").visible = Quantity.ramp(0.0, 100.0, 0.0, 1.0)
+        sys = System(OrbitGroup(star, Body("b"), sep=10.0, name="bin"), TimeMap.linear(0.0, 100.0))
+        assert not star.artist("label").shown(sys.evaluate(0.0))
+        assert star.artist("label").shown(sys.evaluate(1.0))
+
+    def test_group_artists_are_styled_individually(self):
+        g = OrbitGroup(Body("a"), Body("b"), sep=10.0, name="bin")
+        g.artist("guide").width = 2.0
+        g.artist("guide").opacity = 0.6
+        g.artist("barycentre").opacity = 0.6
+        assert g.artist("guide").width == 2.0
+        assert g.artist("guide").opacity == 0.6
+        assert g.artist("barycentre").opacity == 0.6
 
     def test_star_overrides_body_with_a_glow(self):
         star = Star("s", mass=1.0)
-        spheres = [a for a in star.artists(None) if isinstance(a, SphereArtist)]
+        spheres = [a for a in star.artists if isinstance(a, SphereArtist)]
         assert len(spheres) == 1 and spheres[0].glow > 0
 
     def test_orbit_group_supplies_a_guide(self):
         g = OrbitGroup(Body("a"), Body("b"), sep=10.0, name="bin")
-        artists = g.artists(None)
+        artists = g.artists
         assert any(isinstance(a, OrbitGuideArtist) for a in artists)
         assert any(isinstance(a, BarycentreArtist) for a in artists)
 
     def test_plain_node_supplies_nothing(self):
         from astronim.nodes import Node
 
-        assert Node().artists(None) == []
+        assert Node().artists == []
 
     def test_subclass_can_extend_rather_than_replace(self):
         class Loud(Body):
-            def artists(self, system):
-                return super().artists(system) + [_StubArtist(self, system)]
+            def build_artists(self):
+                return super().build_artists() + [_StubArtist(self, None)]
 
         loud = Loud("loud", mass=1.0)
-        artists = loud.artists(None)
+        artists = loud.artists
         assert any(isinstance(a, SphereArtist) for a in artists)
         assert any(isinstance(a, _StubArtist) for a in artists)
 
@@ -589,17 +614,21 @@ class TestPipeline:
 
         sys = _binary()
         assert any(isinstance(a, TrailArtist) for a in assemble(sys))
-        sys.find("bin").style = dict(trails=False)
+        sys.find("bin").drop("trail")
         assert not any(isinstance(a, TrailArtist) for a in assemble(sys))
 
     def test_trail_style_reaches_the_trail(self):
         from astronim.render import TrailArtist, assemble
 
         sys = _binary()
-        sys.find("bin").style = dict(frame="parent", orbits=1.0, width=3.0)
+        bin_ = sys.find("bin")
         trail = next(a for a in assemble(sys) if isinstance(a, TrailArtist))
-        assert trail.relative_to is sys.find("bin")
-        assert trail.orbits == (sys.find("bin"), 1.0)
+        trail.relative_to = bin_
+        trail.orbits = (bin_, 1.0)
+        trail.width = 3.0
+        trail = next(a for a in assemble(sys) if isinstance(a, TrailArtist))
+        assert trail.relative_to is bin_
+        assert trail.orbits == (bin_, 1.0)
         assert trail.width == 3.0
 
     def test_fit_zoom_is_a_plain_function(self):
