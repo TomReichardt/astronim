@@ -35,7 +35,6 @@ from astronim import (
     FixedOrbits,
     MassTransfer,
     OrbitGroup,
-    Quantity,
     System,
     TimeMap,
 )
@@ -98,11 +97,6 @@ def build_system() -> tuple[System, MassTransfer]:
     return system, transfer
 
 
-def transfer_rate(system: System) -> Quantity:
-    """Mass transfer rate (Msun/yr), recovered from the donor's history."""
-    return system.find("donor").props["mass"].rate(name="mdot")
-
-
 class MassTransferScene(Scene):
     """Render Roche-lobe overflow between two stars."""
 
@@ -111,7 +105,7 @@ class MassTransferScene(Scene):
         system, transfer = build_system()
 
         view = SystemView(system)
-        view.add_artist(ClockArtist(lambda t: f"t = {t / 1e3:.0f} kyr"))
+        view.add_artist(ClockArtist(unit="kyr"))
 
         # The event itself: a stream of material from the donor to the
         # accretor, the disk it settles into, and the particles riding

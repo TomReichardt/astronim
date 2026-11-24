@@ -92,7 +92,7 @@ class EvolvingPlanets(Scene):
         # past ~1 AU it visibly engulfs the inner planet.  ``body_scale``
         # exaggerates the bodies a little so the planets stay visible.
         view = SystemView(system, body_scale=3.0)
-        view.add_artist(ClockArtist(lambda t: f"t = {t / 1e9:.2f} Gyr"))
+        view.add_artist(ClockArtist(unit="Gyr"))
 
         self.add(view)
         self.wait(1)

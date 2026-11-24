@@ -678,18 +678,35 @@ can use the earlier stages without manim.
 
 ### Choosing artists
 
-`SystemView` builds its artists in one of three ways:
+By default `SystemView` asks each node for its artists, via
+`Node.artists(system)`.  A `Body` draws itself as a sphere plus a label,
+an `OrbitGroup` as an orbit guide plus a barycentre marker, and a `Ring`
+as a ring.  Trails are added by default (pass `trails=False` to disable,
+or a dict of keyword arguments to :func:`~astronim.render.trails.trails`
+to configure them).
 
-* **Auto-build (default)** — pass no `artists` argument.  `SystemView`
-  asks each node for its artists, via `Node.artists(system)`.  A `Body`
-  draws itself as a sphere plus a label, an `OrbitGroup` as an orbit
-  guide plus a barycentre marker, and a `Ring` as a ring.  Trails are
-  added by default (pass `trails=False` to disable, or a dict of keyword
-  arguments to :func:`~astronim.render.trails.trails` to configure
-  them).
-* **Per-node override** — pass a dict `{node: [artist, ...]}`.  Those
-  nodes use the given artists; the rest supply their own.
-* **Full manual control** — pass a plain list of `Artist` objects.
+#### Styling a node
+
+Give the node a `style` dict.  Each artist takes the keys it understands
+and ignores the rest, so one dict styles a whole node:
+
+```python
+star = Star("sun", mass=2e30, style=dict(glow=0.9, font_size=28, color="#ffd27a"))
+planet = Body("earth", mass=6e24, style=dict(radius_scale=1.5))
+orbit = OrbitGroup(star, planet, sep=1.5e11, name="orbit",
+                   style=dict(color="#4aa3ff", width=2.0))
+```
+
+`style` is set at construction or assigned later — `system.find("moon").style = dict(artists=[])`
+hides a node without subclassing it.  The `artists` key replaces the
+node's artists outright; every other key is passed to whichever artist
+accepts it.
+
+#### Replacing artists
+
+For full control, pass a plain list of `Artist` objects to `SystemView`.
+A dict `{node: [artist, ...]}` overrides just those nodes and lets the
+rest supply their own.
 
 Add extra artists (e.g. a clock) with ``view.add_artist(artist)``.
 

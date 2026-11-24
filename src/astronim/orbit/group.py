@@ -134,6 +134,7 @@ class OrbitGroup(Group):
         periapsis=0.0,
         direction: int = 1,
         name: str | None = None,
+        style=None,
     ):
         self.a, self.b = a, b
         self.sep = as_quantity(sep)
@@ -149,6 +150,7 @@ class OrbitGroup(Group):
             (a, b),
             placement=OrbitPlacement(sep, ecc=ecc, phase=phase, periapsis=periapsis, direction=direction),
             name=name or f"({a.name}+{b.name})",
+            style=style,
         )
 
     def describe(self, t) -> str:
@@ -157,6 +159,10 @@ class OrbitGroup(Group):
 
     def artists(self, system):
         """An orbit is drawn as its path plus its barycentre.
+
+        :attr:`~astronim.nodes.Node.style` is split between the two
+        artists, so ``OrbitGroup(..., style=dict(color="#4aa3ff"))``
+        colours both the guide and the marker.
 
         Parameters
         ----------
@@ -170,8 +176,12 @@ class OrbitGroup(Group):
             :class:`~astronim.render.BarycentreArtist`.
         """
         from ..render.artists import BarycentreArtist, OrbitGuideArtist
+        from ..render.base import accepts
 
-        return [OrbitGuideArtist(self), BarycentreArtist(self)]
+        return [
+            OrbitGuideArtist(self, **accepts(OrbitGuideArtist, self.style)),
+            BarycentreArtist(self, **accepts(BarycentreArtist, self.style)),
+        ]
 
     @classmethod
     def from_peri_apo(cls, a: "Node", b: "Node", peri, apo, **kwargs):

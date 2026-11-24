@@ -75,7 +75,7 @@ def build_system(*, log: bool = False) -> System:
 
 
 def _clock():
-    return ClockArtist(lambda t: f"t = {t / 1e3:.0f} kyr")
+    return ClockArtist(unit="kyr")
 
 
 # ----------------------------------------------------------------------------

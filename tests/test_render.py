@@ -118,6 +118,45 @@ class TestNodeArtists:
         assert any(isinstance(a, SphereArtist) for a in artists)
         assert any(isinstance(a, LabelArtist) for a in artists)
 
+    def test_style_reaches_the_artist_that_understands_it(self):
+        # One dict styles the whole node: each artist takes its own keys.
+        star = Star("s", mass=1.0, style=dict(glow=0.9, font_size=28))
+        artists = star.artists(None)
+        sphere = next(a for a in artists if isinstance(a, SphereArtist))
+        label = next(a for a in artists if isinstance(a, LabelArtist))
+        assert sphere.glow == 0.9
+        assert label.text.font_size == 28
+
+    def test_style_overrides_the_class_default(self):
+        # Star's default glow is 0.4; a style entry replaces it.
+        assert Star("a", mass=1.0).artists(None)[0].glow == 0.4
+        assert Star("b", mass=1.0, style=dict(glow=0.9)).artists(None)[0].glow == 0.9
+
+    def test_style_is_per_instance(self):
+        # A class-level default dict would be shared and mutated.
+        a, b = Star("a"), Star("b", style=dict(glow=1.0))
+        assert a.style == {}
+        assert b.style == {"glow": 1.0}
+
+    def test_style_artists_key_replaces_the_artists(self):
+        # ``style=dict(artists=[])`` hides a node without subclassing it.
+        star = Star("s", mass=1.0, style=dict(artists=[]))
+        g = OrbitGroup(star, Body("b"), sep=10.0, name="bin")
+        sys = System(g, TimeMap.linear(0.0, 100.0))
+        view = SystemView(sys)
+        assert not any(isinstance(x, SphereArtist) and getattr(x, "body", None) is star for x in view.artists)
+
+    def test_group_style_reaches_guide_and_marker(self):
+        g = OrbitGroup(Body("a"), Body("b"), sep=10.0, name="bin", style=dict(color="#4aa3ff", width=2.0, opacity=0.6))
+        artists = g.artists(None)
+        guide = next(a for a in artists if isinstance(a, OrbitGuideArtist))
+        marker = next(a for a in artists if isinstance(a, BarycentreArtist))
+        # Both artists store the parsed colour as ``col``.
+        assert guide.col == marker.col
+        assert guide.width == 2.0
+        assert guide.opacity == 0.6
+        assert marker.opacity == 0.6
+
     def test_star_overrides_body_with_a_glow(self):
         star = Star("s", mass=1.0)
         spheres = [a for a in star.artists(None) if isinstance(a, SphereArtist)]

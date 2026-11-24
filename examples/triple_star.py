@@ -55,7 +55,7 @@ class TripleStar(Scene):
         system = build_system()
 
         view = SystemView(system)
-        view.add_artist(ClockArtist(lambda t: f"t = {t / 1e3:.0f} kyr"))
+        view.add_artist(ClockArtist(unit="kyr"))
 
         self.add(view)
         self.wait(1)

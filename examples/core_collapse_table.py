@@ -184,21 +184,6 @@ def phase_at(t: float) -> str:
     return "neutron star"
 
 
-def mass_centre(frame, star, companion):
-    """Mass-weighted mean of the two positions, in scene units.
-
-    The barycentre is not stored anywhere in the tree -- it is derived
-    here from the frame, which is exactly why it is free to move when the
-    masses change.
-    """
-    t = float(np.asarray(frame.t).reshape(-1)[0])
-    m1 = float(np.asarray(star.mass_at(t)))
-    m2 = float(np.asarray(companion.mass_at(t)))
-    p1 = np.asarray(frame.pos[star], dtype=float)[:2]
-    p2 = np.asarray(frame.pos[companion], dtype=float)[:2]
-    return (m1 * p1 + m2 * p2) / max(m1 + m2, 1e-30)
-
-
 class CoreCollapseTable(Scene):
     """Render a massive star collapsing beside its companion."""
 
@@ -213,7 +198,7 @@ class CoreCollapseTable(Scene):
         view.add_artist(StarfieldArtist())
         view.add_artist(TrailArtist(star, window=0.14, color="#ffd9a0", width=2.4, opacity=0.9))
         view.add_artist(TrailArtist(companion, window=0.14, width=2.4, opacity=0.9))
-        view.add_artist(ClockArtist(lambda t: f"t = {t / 1e6:.2f} Myr"))
+        view.add_artist(ClockArtist(unit="Myr"))
         view.add_artist(CaptionArtist(star, phase=phase_at))
         view.add_artist(
             ShockwaveArtist(
@@ -243,7 +228,7 @@ if __name__ == "__main__":
         t = frac * T_END
         frame = sysm.evaluate(sysm.time_map.inverse(t))
         m = float(np.asarray(star.mass_at(t)))
-        c = mass_centre(frame, star, companion)
+        c = frame.centre_of_mass([star, companion])
         print(f"  t={t / 1e6:5.2f} Myr  {phase_at(t):16s} M={m:5.2f}  barycentre={np.hypot(c[0], c[1]):.3f} AU")
 
     print("\nlayout check:")

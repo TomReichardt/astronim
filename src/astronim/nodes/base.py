@@ -35,10 +35,22 @@ class Node:
         event can move a group's barycentre without disturbing the
         geometry inside it: a mass step translates the pair rigidly, and
         the translation belongs on the group, not on its children.
+    style : dict
+        Keyword arguments for this node's artists.  Each artist takes the
+        keys it understands and ignores the rest, so one dict styles the
+        whole node: ``Star("s", style=dict(glow=0.9, font_size=28))``
+        gives the glow to the sphere and the font size to the label.
+        Empty by default.
     """
 
     name: str
     offset = None
+    style: dict = {}
+
+    def __init__(self, *, style=None):
+        # A fresh dict per instance: a class-level default would be shared
+        # by every node and mutated through one of them.
+        self.style = dict(style or {})
 
     def mass_at(self, t):
         """Total mass of the subtree at simulation time ``t``.
@@ -128,6 +140,12 @@ class Node:
         the default look, and call ``super().artists(system)`` to extend
         it rather than replace it.
 
+        The default returns nothing.  Subclasses build their artists and
+        pass :attr:`style` through, so a node can be restyled without
+        subclassing it::
+
+            star = Star("star", style=dict(glow=0.9))
+
         The import is deliberately inside the method.  The tree is
         physics and the artists are manim, so importing at module level
         would make every physics module depend on the renderer; doing it
@@ -202,8 +220,9 @@ class Leaf(Node):
             A single :class:`~astronim.render.LabelArtist`.
         """
         from ..render.artists import LabelArtist
+        from ..render.base import accepts
 
-        return [LabelArtist(self)]
+        return [LabelArtist(self, **accepts(LabelArtist, self.style))]
 
 
 class Placement:
@@ -257,7 +276,8 @@ class Group(Node):
         The placement strategy.
     """
 
-    def __init__(self, children, *, placement=None, name=None):
+    def __init__(self, children, *, placement=None, name=None, style=None):
+        super().__init__(style=style)
         self._children = tuple(children)
         self.placement = placement
         self.name = name or "group(" + "+".join(c.name for c in self._children) + ")"
@@ -368,7 +388,8 @@ class Switch(Node):
         Name for the switch.
     """
 
-    def __init__(self, stages, times, name: str | None = None):
+    def __init__(self, stages, times, name: str | None = None, *, style=None):
+        super().__init__(style=style)
         self.stages = [Group((), name=f"{name or 'switch'}[{i}]") if s is None else s for i, s in enumerate(stages)]
         self.times = [float(x) for x in times]
         if len(self.times) != len(self.stages) - 1 or self.times != sorted(self.times):

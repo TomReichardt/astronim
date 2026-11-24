@@ -1,30 +1,37 @@
 #!/usr/bin/env python
-"""Customising which artists are displayed.
+"""Customising how the artists look.
 
 A star–planet–moon system is used so the reference frames genuinely
-differ: the moon orbits the planet, and the planet–moon pair orbits
-the star.  This makes the choice of trail frame meaningful.
+differ: the moon orbits the planet, and the planet–moon pair orbits the
+star.  That makes the choice of trail frame meaningful.
 
-Shows the different ways to choose the artists a ``SystemView`` draws:
+Every artist takes keyword arguments that change how it draws, and a
+node carries them in its ``style`` dict.  One dict styles the whole
+node: each artist takes the keys it understands and ignores the rest,
+so ``Star("s", style=dict(glow=0.9, font_size=28))`` gives the glow to
+the sphere and the font size to the label.
 
-1. **Auto-build (default)** — ``SystemView(system)`` asks each node for
-   its artists (spheres, labels, orbit guides, barycentre markers,
-   rings) and adds trails.
-2. **Turn trails off / configure them** — ``trails=False``, or a dict
-   of keyword arguments to :func:`~astronim.render.trails.trails`
-   (e.g. ``frame="parent"`` to draw each trail relative to its parent
-   group's barycentre — here the moon's trail is drawn around the
-   planet, not the star).
-3. **Per-node override** — pass a dict ``{node: [artist, ...]}`` to
-   replace the artists for specific nodes while the rest supply their
-   own.
-4. **Full manual control** — pass a plain list of ``Artist`` objects
-   to draw exactly what you want.
+This example walks through the options, one scene per idea:
+
+1. **Defaults** — ``SystemView(system)`` asks each node for its artists
+   and draws them as they come.
+2. **Styling a node** — pass ``style=`` to the node itself.  Here the
+   star gets a bigger halo and a custom label, and the moon loses its
+   artists entirely.
+3. **Styling the guides** — an ``OrbitGroup``'s ``style`` reaches its
+   orbit guide and barycentre marker (colour, width, opacity, size).
+4. **Trails** — ``trails=False`` to drop them, or a dict of keyword
+   arguments to :func:`~astronim.render.trails.trails` to configure
+   them (``frame="parent"`` draws each trail relative to its parent
+   group's barycentre, so the moon's trail closes around the planet).
+5. **A custom artist** — subclass :class:`~astronim.render.Artist` and
+   override ``update`` to draw something the library does not have.
 
 Run with:  uv run python examples/custom_artists.py --disable_caching
 """
 
-from manim import Scene, config
+import numpy as np
+from manim import Circle, Scene, config
 
 from astronim import (
     ColorQuantity,
@@ -37,10 +44,8 @@ from astronim import (
     TimeMap,
 )
 from astronim.render import (
-    BarycentreArtist,
+    Artist,
     ClockArtist,
-    OrbitGuideArtist,
-    SphereArtist,
     SystemView,
     play_progress,
 )
@@ -49,13 +54,15 @@ RUN_TIME = 15.0
 T_END = 1e6  # yr
 
 
-def build_system() -> System:
+def build_system(*, styled: bool = False) -> System:
     """A star–planet–moon system (no Manim dependency).
 
     The moon orbits the planet, and the planet–moon pair orbits the
-    star, so each level has its own reference frame.
+    star, so each level has its own reference frame.  With ``styled``
+    the nodes carry their own look, so the scene needs no artist dict.
     """
-    star = Star("star", 1.0, radius=0.5, color=ColorQuantity.blackbody(6000))
+    star_style = dict(glow=0.9, radius_scale=1.2, text="primary", font_size=28, color="#ffd27a")
+    star = Star("star", 1.0, radius=0.5, color=ColorQuantity.blackbody(6000), style=star_style if styled else None)
     planet = Planet("planet", 0.001, radius=0.15, color=ColorQuantity.blackbody(3000))
     moon = Moon("moon", 1e-5, radius=0.05, color=ColorQuantity.blackbody(2000))
 
@@ -71,102 +78,122 @@ def build_system() -> System:
     )
 
 
-def _clock():
-    return ClockArtist(lambda t: f"t = {t / 1e3:.0f} kyr")
+class Halo(Artist):
+    """A soft ring drawn around a body.
+
+    The smallest useful custom artist: it reads the body's position and
+    radius from the frame and draws a circle around it.  ``update`` is
+    called once per frame with the evaluated ``Frame``, so anything the
+    frame knows about is available here.
+    """
+
+    def __init__(self, body, *, color="#ffd27a", width=2.0, scale=2.2):
+        super().__init__()
+        self.body, self.scale = body, scale
+        self.ring = Circle(radius=1.0, color=color, stroke_width=width, fill_opacity=0.0)
+        self.mob.add(self.ring)
+
+    def update(self, frame):
+        p = np.asarray(frame.pos[self.body], dtype=float).reshape(3)
+        r = float(frame.radius[self.body]) * self.scale
+        self.ring.move_to(p).scale_to_fit_width(2.0 * r)
+        self.ring.set_stroke(opacity=1.0 if bool(frame.active[self.body]) else 0.0)
 
 
-class AutoBuild(Scene):
-    """Every node's own artists, plus trails (the default)."""
+class Defaults(Scene):
+    """Every node's own artists, drawn as they come."""
+
+    def construct(self):
+        self.camera.background_color = "#0b0d12"
+        view = SystemView(build_system())
+        view.add_artist(ClockArtist(unit="kyr"))
+        self.add(view)
+        self.wait(1)
+        play_progress(self, view, to=1.0, run_time=RUN_TIME)
+        self.wait(2)
+
+
+class StyleNodes(Scene):
+    """Style a node by giving it a ``style`` dict.
+
+    ``SphereArtist`` takes ``glow``, ``radius_scale``, ``min_radius`` and
+    ``z_index``; ``LabelArtist`` takes ``text``, ``font_size``, ``gap``
+    and ``color``.  One dict covers both — each artist takes what it
+    understands.  ``style=dict(artists=[])`` removes a node's artists
+    entirely.
+    """
+
+    def construct(self):
+        self.camera.background_color = "#0b0d12"
+        system = build_system(styled=True)
+        system.find("moon").style = dict(artists=[])
+        view = SystemView(system)
+        view.add_artist(ClockArtist(unit="kyr"))
+        self.add(view)
+        self.wait(1)
+        play_progress(self, view, to=1.0, run_time=RUN_TIME)
+        self.wait(2)
+
+
+class StyleGuides(Scene):
+    """An ``OrbitGroup``'s ``style`` reaches its guide and marker.
+
+    ``OrbitGuideArtist`` takes ``color``, ``width``, ``opacity`` and
+    ``n`` (how many points sample the ellipse); ``BarycentreArtist``
+    takes ``radius``, ``color`` and ``opacity``.  One dict on the group
+    styles both.
+    """
+
+    def construct(self):
+        self.camera.background_color = "#0b0d12"
+        system = build_system()
+        system.find("planet orbit").style = dict(color="#4aa3ff", width=2.0, opacity=0.6, radius=0.06)
+        system.find("moon orbit").style = dict(color="#ff9a4a", width=1.5, opacity=0.8, radius=0.04)
+        view = SystemView(system)
+        view.add_artist(ClockArtist(unit="kyr"))
+        self.add(view)
+        self.wait(1)
+        play_progress(self, view, to=1.0, run_time=RUN_TIME)
+        self.wait(2)
+
+
+class Trails(Scene):
+    """Trails: off, or configured.
+
+    ``trails=False`` drops them.  A dict is passed to
+    :func:`~astronim.render.trails.trails`, which takes ``frame``
+    (``"lab"`` or ``"parent"``), ``orbits``, ``width`` and ``opacity``.
+    """
+
+    def construct(self):
+        self.camera.background_color = "#0b0d12"
+        view = SystemView(
+            build_system(),
+            trails={"frame": "parent", "orbits": 1.0, "width": 3.0, "opacity": 0.9},
+        )
+        view.add_artist(ClockArtist(unit="kyr"))
+        self.add(view)
+        self.wait(1)
+        play_progress(self, view, to=1.0, run_time=RUN_TIME)
+        self.wait(2)
+
+
+class CustomArtist(Scene):
+    """A custom artist: subclass ``Artist`` and override ``update``.
+
+    ``Halo`` is added on top of the default artists, so the star keeps
+    its sphere and label and gains a ring.  Anything the frame knows
+    about — position, radius, active mask, body properties — is
+    available in ``update``.
+    """
 
     def construct(self):
         self.camera.background_color = "#0b0d12"
         system = build_system()
         view = SystemView(system)
-        view.add_artist(_clock())
-        self.add(view)
-        self.wait(1)
-        play_progress(self, view, to=1.0, run_time=RUN_TIME)
-        self.wait(2)
-
-
-class NoTrails(Scene):
-    """Auto-build but without trails (spheres, labels, guides, barycentres)."""
-
-    def construct(self):
-        self.camera.background_color = "#0b0d12"
-        system = build_system()
-        view = SystemView(system, trails=False)
-        view.add_artist(_clock())
-        self.add(view)
-        self.wait(1)
-        play_progress(self, view, to=1.0, run_time=RUN_TIME)
-        self.wait(2)
-
-
-class ParentFrameTrails(Scene):
-    """Trails drawn relative to each parent group's barycentre (closed orbits)."""
-
-    def construct(self):
-        self.camera.background_color = "#0b0d12"
-        system = build_system()
-        view = SystemView(system, trails={"frame": "parent"})
-        view.add_artist(_clock())
-        self.add(view)
-        self.wait(1)
-        play_progress(self, view, to=1.0, run_time=RUN_TIME)
-        self.wait(2)
-
-
-class PerNodeOverride(Scene):
-    """Override specific nodes; the rest are auto-built.
-
-    Here the star is drawn with a glowing sphere and no label, while
-    everything else keeps its defaults.
-    """
-
-    def construct(self):
-        self.camera.background_color = "#0b0d12"
-        system = build_system()
-        star = system.find("star")
-        view = SystemView(
-            system,
-            artists={star: [SphereArtist(star, glow=0.8)]},
-        )
-        view.add_artist(_clock())
-        self.add(view)
-        self.wait(1)
-        play_progress(self, view, to=1.0, run_time=RUN_TIME)
-        self.wait(2)
-
-
-class Manual(Scene):
-    """Full manual control: draw exactly this list of artists.
-
-    Here we show the three bodies (with a glow), the orbit guides and
-    the barycentre markers — no labels, no trails.
-    """
-
-    def construct(self):
-        self.camera.background_color = "#0b0d12"
-        system = build_system()
-        star = system.find("star")
-        planet = system.find("planet")
-        moon = system.find("moon")
-        planet_orbit = system.find("planet orbit")
-        moon_orbit = system.find("moon orbit")
-        view = SystemView(
-            system,
-            artists=[
-                OrbitGuideArtist(planet_orbit),
-                BarycentreArtist(planet_orbit),
-                OrbitGuideArtist(moon_orbit),
-                BarycentreArtist(moon_orbit),
-                SphereArtist(star, glow=0.8),
-                SphereArtist(planet, glow=0.8),
-                SphereArtist(moon, glow=0.8),
-            ],
-        )
-        view.add_artist(_clock())
+        view.add_artist(Halo(system.find("star"), color="#ffd27a", scale=2.2))
+        view.add_artist(Halo(system.find("planet"), color="#4aa3ff", scale=3.0))
+        view.add_artist(ClockArtist(unit="kyr"))
         self.add(view)
         self.wait(1)
         play_progress(self, view, to=1.0, run_time=RUN_TIME)
@@ -176,8 +203,6 @@ class Manual(Scene):
 if __name__ == "__main__":
     sysm = build_system()
     print(sysm.tree_str(0.0), "\n")
-    sysm.check_motion(RUN_TIME)
-    sysm.check_layout()
 
     config.pixel_width = 960
     config.pixel_height = 540
@@ -185,11 +210,11 @@ if __name__ == "__main__":
 
     # Render each scene to its own file.
     for name, scene_cls in [
-        ("auto_build", AutoBuild),
-        ("no_trails", NoTrails),
-        ("parent_frame_trails", ParentFrameTrails),
-        ("per_node_override", PerNodeOverride),
-        ("manual", Manual),
+        ("defaults", Defaults),
+        ("style_nodes", StyleNodes),
+        ("style_guides", StyleGuides),
+        ("trails", Trails),
+        ("custom_artist", CustomArtist),
     ]:
         config.output_file = f"custom_artists_{name}.mp4"
         scene = scene_cls()

@@ -95,7 +95,7 @@ class CommonEnvelopeScene(Scene):
         system, transfer = build_system()
 
         view = SystemView(system)
-        view.add_artist(ClockArtist(lambda t: f"t = {t / 1e3:.0f} kyr"))
+        view.add_artist(ClockArtist(unit="kyr"))
 
         for artist in transfer.artists(
             style=dict(

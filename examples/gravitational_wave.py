@@ -121,7 +121,7 @@ class GravitationalWave(Scene):
         system = build_system()
 
         view = SystemView(system)
-        view.add_artist(ClockArtist(lambda t: f"t = {t / 1e3:.0f} kyr"))
+        view.add_artist(ClockArtist(unit="kyr"))
 
         # The waves themselves.  They radiate from the binary's centre of
         # mass and brighten as the pair closes in, so the chirp is visible

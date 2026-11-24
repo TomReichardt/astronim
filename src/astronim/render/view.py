@@ -15,7 +15,8 @@ Artists can be supplied in three ways:
 
 * ``artists=None`` (default): each node supplies its own, via
   :meth:`~astronim.nodes.Node.artists`, plus trails (unless
-  ``trails=False``).
+  ``trails=False``).  Restyle a node by giving it a ``style`` dict —
+  each artist takes the keys it understands.
 * ``artists={node: [artist, ...]}``: a dict keyed by node — those
   nodes use the given artists, the rest supply their own (plus trails
   unless ``trails=False``).
@@ -255,7 +256,8 @@ class SystemView(VGroup):
         How to choose the artists:
 
         * ``None`` (default): each node supplies its own, via
-          :meth:`~astronim.nodes.Node.artists`.
+          :meth:`~astronim.nodes.Node.artists`.  Restyle a node by
+          giving it a ``style`` dict.
         * a dict ``{node: [artist, ...]}``: use the given artists for
           those nodes, let the rest supply their own.
         * a list of ``Artist``: use exactly those (full manual control).
@@ -484,10 +486,17 @@ def _trails_for(system, trails_arg):
 
 
 def _auto_artists(system):
-    """Auto-build artists for every node from the nodes themselves."""
+    """Auto-build artists for every node from the nodes themselves.
+
+    A node's ``style`` may carry an ``artists`` key, which replaces the
+    artists the node would otherwise build.  That is how a node is
+    hidden (``style=dict(artists=[])``) or given a hand-built set
+    without subclassing it.
+    """
     out = []
     for node in system.nodes:
-        out.extend(node.artists(system))
+        override = node.style.get("artists")
+        out.extend(override if override is not None else node.artists(system))
     return out
 
 

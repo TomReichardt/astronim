@@ -132,7 +132,7 @@ class CoreCollapse(Scene):
 
         view = SystemView(system)
         view.add_artist(StarfieldArtist())
-        view.add_artist(ClockArtist(lambda t: f"t = {t / 1e6:.2f} Myr"))
+        view.add_artist(ClockArtist(unit="Myr"))
         view.add_artist(CaptionArtist(system.root, phase=phase_at))
         view.add_artist(
             ShockwaveArtist(

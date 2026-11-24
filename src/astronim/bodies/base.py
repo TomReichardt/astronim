@@ -35,6 +35,10 @@ class Body(Leaf):
         Extra time-dependent properties (``teff``, ``luminosity``, ...)
         attached as Quantities.  Keys ending in ``"color"`` are treated as
         colours.
+    style : dict, optional
+        Keyword arguments for this body's artists.  Each artist takes the
+        keys it understands and ignores the rest, so one dict styles the
+        whole body: ``Body("b", style=dict(glow=0.9, font_size=28))``.
 
     Attributes
     ----------
@@ -44,7 +48,8 @@ class Body(Leaf):
         Property name -> Quantity or ColorQuantity.
     """
 
-    def __init__(self, name: str = "", mass=1.0, radius=1.0, color="white", opacity=1.0, **props):
+    def __init__(self, name: str = "", mass=1.0, radius=1.0, color="white", opacity=1.0, *, style=None, **props):
+        super().__init__(style=style)
         self.name = name
         self.props: dict = {}
         # Defaults; overridden by any props passed in.
@@ -98,6 +103,11 @@ class Body(Leaf):
     def artists(self, system):
         """A body is a disc plus its name.
 
+        :attr:`~astronim.nodes.Node.style` is split between the two
+        artists: each takes the keys it understands, so
+        ``Body("b", style=dict(glow=0.9, font_size=28))`` gives the glow
+        to the sphere and the font size to the label.
+
         Parameters
         ----------
         system : System
@@ -110,8 +120,12 @@ class Body(Leaf):
             :class:`~astronim.render.LabelArtist`.
         """
         from ..render.artists import LabelArtist, SphereArtist
+        from ..render.base import accepts
 
-        return [SphereArtist(self), LabelArtist(self)]
+        return [
+            SphereArtist(self, **accepts(SphereArtist, self.style)),
+            LabelArtist(self, **accepts(LabelArtist, self.style)),
+        ]
 
     def __repr__(self):
         return f"Body({self.name!r})"
@@ -122,6 +136,7 @@ class Star(Body):
 
     The halo is the only difference from a plain body, so it is
     expressed as one extra keyword rather than a separate artist class.
+    A ``glow`` in :attr:`~astronim.nodes.Node.style` overrides it.
     """
 
     def artists(self, system):
@@ -139,8 +154,13 @@ class Star(Body):
             :class:`~astronim.render.LabelArtist`.
         """
         from ..render.artists import LabelArtist, SphereArtist
+        from ..render.base import accepts
 
-        return [SphereArtist(self, glow=0.4), LabelArtist(self)]
+        style = {"glow": 0.4, **self.style}
+        return [
+            SphereArtist(self, **accepts(SphereArtist, style)),
+            LabelArtist(self, **accepts(LabelArtist, style)),
+        ]
 
 
 class Planet(Body):
@@ -171,9 +191,12 @@ class Ring(Leaf):
         Fill colour (hex string or colour name).
     opacity : float, optional
         Fill opacity in ``[0, 1]``.
+    style : dict, optional
+        Keyword arguments for the ring's artist (e.g. ``glow``).
     """
 
-    def __init__(self, name, *, inner, outer, color="grey", opacity=0.6):
+    def __init__(self, name, *, inner, outer, color="grey", opacity=0.6, style=None):
+        super().__init__(style=style)
         self.name = name
         self.inner = as_quantity(inner)
         self.outer = as_quantity(outer)
@@ -209,5 +232,7 @@ class Ring(Leaf):
             A :class:`~astronim.render.RingArtist`.
         """
         from ..render.artists import RingArtist
+        from ..render.base import accepts
 
-        return [RingArtist(self, glow=0.5)]
+        style = {"glow": 0.5, **self.style}
+        return [RingArtist(self, **accepts(RingArtist, style))]

@@ -13,7 +13,38 @@ stay readable from any viewing angle.
 import numpy as np
 from manim import UP, ManimColor, VGroup
 
-__all__ = ["Artist", "BillboardArtist", "to_manim_color", "sample_path"]
+__all__ = ["Artist", "BillboardArtist", "to_manim_color", "sample_path", "accepts"]
+
+
+def accepts(cls, kwargs):
+    """The subset of ``kwargs`` that ``cls.__init__`` actually takes.
+
+    Lets one shared style dict be handed to several artists with
+    different options, without each caller having to split it up.  A
+    node's ``style`` is written once and each artist takes the keys it
+    understands::
+
+        star = Star("star", style=dict(glow=0.9, font_size=28))
+
+    ``SphereArtist`` takes ``glow`` and ignores ``font_size``;
+    ``LabelArtist`` takes ``font_size`` and ignores ``glow``.
+
+    Parameters
+    ----------
+    cls : type
+        The artist class.
+    kwargs : dict
+        Candidate keyword arguments.
+
+    Returns
+    -------
+    dict
+        The keys ``cls.__init__`` accepts.
+    """
+    import inspect
+
+    params = inspect.signature(cls.__init__).parameters
+    return {k: v for k, v in kwargs.items() if k in params}
 
 
 def to_manim_color(rgb):
