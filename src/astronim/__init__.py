@@ -7,25 +7,20 @@ including orbits, mass transfer, stellar evolution, supernovae, and compact obje
 __version__ = "0.1.0"
 __author__ = "Tom Reichardt"
 
-# Robust function-based model
+# Physics: the tree, the bodies, the orbital model, the events.
 from .bodies import Body, Moon, Planet, Ring, Star
 from .events import Event, MassTransfer, Supernova
-from .nodes import Leaf
+from .nodes import Group, Leaf, Node, Placement, Switch
 from .orbit import (
     G_AU_MSUN_YR,
     ConcentricGroup,
     ConcentricPlacement,
     FixedOrbits,
     FixedPeriod,
-    Group,
-    Node,
     OrbitGroup,
     OrbitMechanics,
     OrbitPlacement,
-    Placement,
     RawScale,
-    Switch,
-    TimeMap,
 )
 from .orbit import (
     solve_kepler as orbit_solve_kepler,
@@ -39,6 +34,7 @@ from .quantities import (
     Quantity,
     as_color_quantity,
     as_quantity,
+    blackbody_hex,
     blackbody_rgb,
     parse_color,
 )
@@ -60,11 +56,8 @@ from .render import (
     to_manim_color,
 )
 from .scale import Scale, linear_scale, log_scale
-from .systems import Frame, Mechanics, System
+from .systems import Frame, Mechanics, System, TimeMap
 from .table import Table
-
-# Utilities
-from .utils import temperature_to_color
 
 __all__ = [
     # Robust function-based model
@@ -121,6 +114,5 @@ __all__ = [
     "SystemView",
     "play_progress",
     "to_manim_color",
-    # Utilities
-    "temperature_to_color",
+    "blackbody_hex",
 ]

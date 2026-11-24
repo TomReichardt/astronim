@@ -3,9 +3,6 @@
 This subpackage provides the composable building blocks for a
 hierarchical orbital system:
 
-* :class:`~astronim.nodes.Group` and
-  :class:`~astronim.nodes.Switch` — the generic tree nodes (re-exported
-  from :mod:`astronim.nodes`).
 * :class:`~astronim.orbit.group.OrbitGroup` — two bodies orbiting their
   common centre of mass (Kepler).
 * :class:`~astronim.orbit.group.ConcentricGroup` — a central body with
@@ -22,12 +19,11 @@ The Kepler mechanics that drives these placements lives here too, as
 :class:`~astronim.orbit.mechanics.OrbitMechanics`, so one phenomenon
 (orbits) is defined in one package.  The generic framework it plugs
 into — ``System``, ``Mechanics``, ``TimeMap`` — lives in
-:mod:`astronim.systems`.
+:mod:`astronim.systems`, and the generic tree nodes in
+:mod:`astronim.nodes`.  Neither is re-exported here: import them from
+where they live.
 """
 
-from ..nodes import Group, Node, Placement, Switch
-from ..systems.diagnostics import tree_str
-from ..systems.timemap import TimeMap
 from .diagnostics import check_layout, check_motion
 from .group import ConcentricGroup, ConcentricPlacement, OrbitGroup, OrbitPlacement
 from .kepler import solve_kepler, true_anomaly
@@ -35,15 +31,10 @@ from .mechanics import G_AU_MSUN_YR, OrbitMechanics
 from .speed import FixedOrbits, FixedPeriod, RawScale
 
 __all__ = [
-    "Group",
     "OrbitGroup",
     "ConcentricGroup",
-    "Switch",
-    "Node",
-    "Placement",
     "OrbitPlacement",
     "ConcentricPlacement",
-    "TimeMap",
     "FixedOrbits",
     "FixedPeriod",
     "RawScale",
@@ -53,5 +44,4 @@ __all__ = [
     "true_anomaly",
     "check_layout",
     "check_motion",
-    "tree_str",
 ]

@@ -88,6 +88,36 @@ class Frame:
     camera: object = None
     zoom: float | None = None
 
+    def to_screen(self, points, s=None):
+        """Map system-unit positions to screen coordinates.
+
+        The render layer fills in ``camera`` and ``zoom`` before handing
+        the frame to the artists, so an artist that needs to draw
+        something the frame does not already contain (an orbit curve, a
+        trail) can map it the same way the view mapped ``pos``.
+
+        Parameters
+        ----------
+        points : array_like
+            Shape ``(..., 3)`` positions in the system's own units.
+        s : float or array_like, optional
+            Progress value(s) the points correspond to.  Needed when the
+            zoom or pan varies over time, so each point gets its own.
+            Defaults to the frame's own ``s``.
+
+        Returns
+        -------
+        ndarray
+            Shape ``(..., 3)`` screen positions, with ``z = 0``.
+        """
+        points = np.asarray(points, dtype=float)
+        if self.camera is None:
+            return points if self.zoom is None else points * self.zoom
+        s = self.s if s is None else s
+        zoom = self.camera.zoom_at(s) if callable(self.camera.zoom) else self.zoom
+        pan = self.camera.pan_at(s) if callable(self.camera.pan) else self.camera.pan
+        return self.camera.apply(points, zoom=zoom, pan=pan)
+
     def centre_of_mass(self, nodes=None):
         """Mass-weighted mean position of the active bodies.
 

@@ -283,7 +283,7 @@ class Group(Node):
         self.name = name or "group(" + "+".join(c.name for c in self._children) + ")"
 
     @classmethod
-    def from_table(cls, table, mapping, *, name=None):
+    def from_table(cls, table, mapping, *, name=None, style=None):
         """Build a group whose children are placed by tabulated offsets.
 
         A convenience wrapper around
@@ -303,6 +303,8 @@ class Group(Node):
             Node -> ``(x_column, y_column)`` pair of column names.
         name : str, optional
             Name for the group.
+        style : dict, optional
+            Keyword arguments for this group's artists.
 
         Returns
         -------
@@ -312,7 +314,7 @@ class Group(Node):
         from ..placements import TablePlacement
 
         offsets = {node: (table.quantity(x), table.quantity(y)) for node, (x, y) in mapping.items()}
-        return cls(tuple(mapping), placement=TablePlacement(offsets), name=name)
+        return cls(tuple(mapping), placement=TablePlacement(offsets), name=name, style=style)
 
     def children(self):
         """Direct child nodes of this group.

@@ -74,13 +74,20 @@ The package is built around a small set of composable primitives:
   `System`'s `speed` argument.
 - **`SystemView`** + artists - the render layer that draws the system.
 
+Building a visualisation is four steps, each with its own module:
+
+1. **Build the system** — `System`, pure physics, no manim.
+2. **Assemble the artists** — `assemble()` asks each node how it looks.
+3. **Frame it** — `fit_zoom()` / `anchor_pan()` choose the zoom and pan.
+4. **Render it** — `SystemView` draws it.
+
+`SystemView` does steps 2 and 3 for you, so the common case is one line.
+
 ```python
 from astronim import (
     Body, ColorQuantity, OrbitGroup, System, TimeMap, FixedOrbits,
 )
-from astronim.render import (
-    SystemView, play_progress,
-)
+from astronim.render import SystemView, play_progress
 from manim import Scene, config
 
 
@@ -97,8 +104,7 @@ def build_system():
 class MyScene(Scene):
     def construct(self):
         self.camera.background_color = "#0b0d12"
-        system = build_system()
-        view = SystemView(system)
+        view = SystemView(build_system())
         self.add(view)
         play_progress(self, view, to=1.0, run_time=20.0)
 
@@ -335,9 +341,6 @@ with the orbital mechanics and can be changed at any time without
 touching the physics.  The default camera looks down the `-z` axis (the
 standard top-down view) with `zoom=1` and no pan, which is the identity.
 
-`BillboardArtist` is a base class for artists whose mobjects always face
-the camera, so flat shapes stay readable from any angle.
-
 ## Project Structure
 
 ```
@@ -364,13 +367,13 @@ astronim/
 │   ├── events.py            # Event, MassTransfer (process events)
 │   ├── scale.py             # Scale, log_scale, linear_scale, system_extent
 │   ├── render/              # manim rendering layer
+│   │   ├── assembly.py      #   assemble(): System -> list of artists
+│   │   ├── framing.py       #   fit_zoom, fit_zoom_at, anchor_pan
+│   │   ├── view.py          #   SystemView (owns the Camera), play_progress
 │   │   ├── base.py          #   Artist base, to_manim_color, sample_path
 │   │   ├── camera.py        #   Camera (orientation, zoom, pan), DEFAULT_FRAME
-│   │   ├── trails.py        #   trails() builder
-│   │   ├── view.py          #   SystemView (owns the Camera), play_progress
 │   │   └── artists/         #   Sphere, Trail, OrbitGuide, Barycentre,
 │   │                         #   Ring, Label, Clock, Stream, Hotspot artists
-│   └── utils/               # Small convenience wrappers
 ├── examples/                 # Example animation scripts
 ├── tests/                   # Unit tests
 └── pyproject.toml           # Project configuration
@@ -637,15 +640,31 @@ can use the earlier stages without manim.
 ```
   build                        evaluate                    render
   ─────                        ────────                    ──────
-  Quantity / ColorQuantity     System.evaluate(s)          SystemView
-  (time-varying values)        -> Frame (positions,         + artists
-       │                            radii, props)              │
-       ▼                                                      ▼
-  Body (leaf)  ──►  Group / Switch  ──►  System  ──►  play_progress
-  (mass, radius,     (tree: OrbitGroup,  (ties tree to   (drives the
-   colour, ...)       ConcentricGroup,    TimeMap +       animation)
-                       Ring, ...)          Mechanics)
+  Quantity / ColorQuantity     System.evaluate(s)          assemble()
+  (time-varying values)        -> Frame (positions,         │
+       │                            radii, props)           ▼
+       ▼                                 │             fit_zoom()
+  Body (leaf)  ──►  Group / Switch  ──►  System  ──►        │
+  (mass, radius,     (tree: OrbitGroup,  (ties tree to       ▼
+   colour, ...)       ConcentricGroup,    TimeMap +      SystemView
+                       Ring, ...)          Mechanics)    + artists
+                                                              │
+                                                              ▼
+                                                        play_progress
 ```
+
+The render half is four steps, one module each:
+
+| Step | Module | What it does |
+| --- | --- | --- |
+| 1. Build | `systems`, `orbit`, `bodies` | A `System`: pure physics, no manim. |
+| 2. Assemble | `render/assembly.py` | `assemble()` asks each node for its artists. |
+| 3. Frame | `render/framing.py` | `fit_zoom()` / `anchor_pan()` pick zoom and pan. |
+| 4. Render | `render/view.py` | `SystemView` draws it. |
+
+Steps 2 and 3 are plain functions, so you can call them on their own —
+to inspect the artist list, or to work out a zoom before animating.
+`SystemView` calls both for you.
 
 - **`quantities`** — the foundation.  `Quantity` is a scalar function of
   time; `ColorQuantity` returns RGB.  Everything that varies (mass,
@@ -680,10 +699,9 @@ can use the earlier stages without manim.
 
 By default `SystemView` asks each node for its artists, via
 `Node.artists(system)`.  A `Body` draws itself as a sphere plus a label,
-an `OrbitGroup` as an orbit guide plus a barycentre marker, and a `Ring`
-as a ring.  Trails are added by default (pass `trails=False` to disable,
-or a dict of keyword arguments to :func:`~astronim.render.trails.trails`
-to configure them).
+an `OrbitGroup` as an orbit guide, a barycentre marker and its
+children's trails, and a `Ring` as a ring.  Every one of those is
+configured the same way: through the node's `style` dict.
 
 #### Styling a node
 
@@ -701,6 +719,26 @@ orbit = OrbitGroup(star, planet, sep=1.5e11, name="orbit",
 hides a node without subclassing it.  The `artists` key replaces the
 node's artists outright; every other key is passed to whichever artist
 accepts it.
+
+#### Trails
+
+An `OrbitGroup` draws its children's trails, so they are styled like
+everything else — on the group:
+
+```python
+orbit = OrbitGroup(star, planet, sep=1.5e11, name="orbit",
+                   style=dict(frame="parent", orbits=1.0, width=3.0))
+```
+
+`trails=False` drops them.  `frame="parent"` draws each trail relative
+to the group's barycentre, so a nested orbit closes on itself instead of
+spiralling across the screen.  `orbits`, `width` and `opacity` go to
+each `TrailArtist`.
+
+Trails belong to the group rather than to the child because a trail
+covers the last few *visual orbits of that group*, which only the group
+knows.  A child that is itself a group contributes its own trails in
+turn, so nesting needs no special case.
 
 #### Replacing artists
 
@@ -728,9 +766,7 @@ class StarArtist(Artist):
 ```
 
 Overriding `artists` **replaces** the inherited set; call
-`super().artists(system)` to extend it instead.  Trails are built
-separately via :func:`~astronim.render.trails.trails`, since they span
-multiple nodes and are configurable.
+`super().artists(system)` to extend it instead.
 
 The key idea: **`System` is the only thing that knows about time and
 space.**  It owns the `TimeMap` and the `Mechanics` (which own the speed

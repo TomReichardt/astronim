@@ -43,12 +43,8 @@ class OrbitGuideArtist(Artist):
         e = float(mech.orbit_state(g, float(frame.s))["e"])
         n = int(self.n / np.sqrt(1.0 - e * e))
         for curve, pts in zip(self.curves, mech.orbit_curve(g, float(frame.s), n), strict=False):
-            # orbit_curve works in the system's own units; the camera turns
-            # them into screen coordinates.  The whole curve is drawn at
-            # the current instant, so one zoom and one pan apply to all of it.
-            if frame.camera is not None:
-                pts = frame.camera.apply(pts, zoom=frame.zoom, pan=frame.camera.pan_at(float(frame.s)))
-            elif frame.zoom is not None:
-                pts = pts * frame.zoom
-            curve.set_points_as_corners(pts)
+            # orbit_curve works in the system's own units; the frame maps
+            # them to screen coordinates.  The whole curve is drawn at the
+            # current instant, so one zoom and one pan apply to all of it.
+            curve.set_points_as_corners(frame.to_screen(pts))
             curve.set_stroke(self.col, width=self.width, opacity=self.opacity if on else 0.0)

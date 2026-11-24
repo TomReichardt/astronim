@@ -3,7 +3,9 @@
 :class:`Artist` is the base class for anything that draws one aspect of
 a :class:`~astronim.systems.base.System`.  ``to_manim_color`` and
 ``_vec3`` are small helpers shared by the artists; ``sample_path``
-samples a node's on-screen path so it can be drawn as a smooth curve.
+samples a node's on-screen path so it can be drawn as a smooth curve;
+``accepts`` filters a node's ``style`` dict down to the keys an artist
+understands.
 
 :class:`BillboardArtist` is an :class:`Artist` whose mobject always
 faces the camera (a "billboard"), so flat shapes like discs and labels

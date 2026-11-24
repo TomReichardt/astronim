@@ -433,13 +433,6 @@ class TestAnchoredCamera:
         view = SystemView(_collapsing(), camera=Camera(anchor=True, ease=0.0))
         assert callable(view.camera.pan)
 
-    def test_view_anchor_kwargs_still_work(self):
-        # The old keyword arguments are kept as a shim.
-        view = SystemView(_collapsing(), anchor=True, anchor_ease=0.0)
-        assert view.camera.anchor is True
-        assert np.isclose(view.camera.ease, 0.0)
-        assert callable(view.camera.pan)
-
     def test_zoom_to_fit_returns_the_view(self):
         view = SystemView(_binary())
         assert view.zoom_to_fit() is view

@@ -22,5 +22,6 @@ Mapping physical units to the screen is a rendering concern, owned by
 
 from .base import Frame, System
 from .mechanics import PLACEMENT_MECHANICS, Mechanics, for_placement
+from .timemap import TimeMap
 
-__all__ = ["System", "Frame", "Mechanics", "PLACEMENT_MECHANICS", "for_placement"]
+__all__ = ["System", "Frame", "TimeMap", "Mechanics", "PLACEMENT_MECHANICS", "for_placement"]

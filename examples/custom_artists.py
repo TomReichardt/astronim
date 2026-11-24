@@ -20,10 +20,10 @@ This example walks through the options, one scene per idea:
    artists entirely.
 3. **Styling the guides** — an ``OrbitGroup``'s ``style`` reaches its
    orbit guide and barycentre marker (colour, width, opacity, size).
-4. **Trails** — ``trails=False`` to drop them, or a dict of keyword
-   arguments to :func:`~astronim.render.trails.trails` to configure
-   them (``frame="parent"`` draws each trail relative to its parent
-   group's barycentre, so the moon's trail closes around the planet).
+4. **Trails** — an ``OrbitGroup`` draws its children's trails, so the
+   same ``style`` dict configures them: ``trails=False`` drops them,
+   and ``frame="parent"`` draws each trail relative to the group's
+   barycentre, so the moon's trail closes around the planet.
 5. **A custom artist** — subclass :class:`~astronim.render.Artist` and
    override ``update`` to draw something the library does not have.
 
@@ -158,19 +158,20 @@ class StyleGuides(Scene):
 
 
 class Trails(Scene):
-    """Trails: off, or configured.
+    """Trails are an orbit's artists, styled like everything else.
 
-    ``trails=False`` drops them.  A dict is passed to
-    :func:`~astronim.render.trails.trails`, which takes ``frame``
-    (``"lab"`` or ``"parent"``), ``orbits``, ``width`` and ``opacity``.
+    An ``OrbitGroup`` draws its children's trails, so ``style`` on the
+    group configures them: ``trails=False`` drops them, ``frame`` picks
+    the reference frame (``"lab"`` or ``"parent"``), and ``orbits``,
+    ``width`` and ``opacity`` are passed to each
+    :class:`~astronim.render.TrailArtist`.
     """
 
     def construct(self):
         self.camera.background_color = "#0b0d12"
-        view = SystemView(
-            build_system(),
-            trails={"frame": "parent", "orbits": 1.0, "width": 3.0, "opacity": 0.9},
-        )
+        system = build_system()
+        system.find("moon orbit").style = dict(frame="parent", orbits=1.0, width=3.0, opacity=0.9)
+        view = SystemView(system)
         view.add_artist(ClockArtist(unit="kyr"))
         self.add(view)
         self.wait(1)

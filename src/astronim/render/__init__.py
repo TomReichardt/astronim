@@ -1,19 +1,27 @@
 """manim rendering layer.
 
-``SystemView`` is a mobject that owns a progress tracker and a list of
-*artists*.  Each frame it evaluates the ``System`` once and hands the
-resulting ``Frame`` to every artist; artists decide how to draw it.  Add
-your own by subclassing :class:`Artist` (or just :class:`SphereArtist`)
-and overriding ``update``.
+Building a visualisation is four steps, each with its own module:
+
+1. **Build the system** -- :class:`~astronim.systems.base.System`, pure
+   physics, no manim.
+2. **Assemble the artists** -- :func:`~astronim.render.assembly.assemble`
+   asks each node how it looks (``Node.artists``).  Trails, guides,
+   labels and event visuals all arrive the same way.
+3. **Frame it** -- :func:`~astronim.render.framing.fit_zoom` and
+   :func:`~astronim.render.framing.anchor_pan` choose the zoom and pan.
+4. **Render it** -- :class:`~astronim.render.view.SystemView` owns the
+   progress tracker, the camera and the artists, and redraws them each
+   frame.
+
+In practice step 4 does 2 and 3 for you::
 
     view = SystemView(system)
     self.add(view)
     play_progress(self, view, run_time=40)
 
-Artists are supplied by the nodes themselves, via
-:meth:`~astronim.nodes.Node.artists`, or overridden per node with a
-dict, or supplied as a plain list for full manual control.  To draw a
-node differently, subclass it and override ``artists``.
+To draw a node differently, give it a ``style`` dict or subclass it and
+override ``artists``.  To draw something the library does not have,
+subclass :class:`Artist` and override ``update``.
 """
 
 from .artists import (
@@ -33,19 +41,31 @@ from .artists import (
     TrailArtist,
     WavefrontArtist,
 )
-from .base import Artist, BillboardArtist, sample_path, to_manim_color
+from .assembly import assemble
+from .base import Artist, BillboardArtist, accepts, sample_path, to_manim_color
 from .camera import DEFAULT_FRAME, Camera
-from .trails import trails
+from .framing import anchor_pan, fit_zoom, fit_zoom_at
 from .view import SystemView, play_progress
 
 __all__ = [
+    # The four steps
+    "assemble",
+    "fit_zoom",
+    "fit_zoom_at",
+    "anchor_pan",
+    "SystemView",
+    "play_progress",
+    # Building blocks
     "Artist",
     "BillboardArtist",
     "Camera",
     "DEFAULT_FRAME",
+    "accepts",
+    "sample_path",
+    "to_manim_color",
+    # Concrete artists
     "SphereArtist",
     "TrailArtist",
-    "sample_path",
     "OrbitGuideArtist",
     "BarycentreArtist",
     "RingArtist",
@@ -59,8 +79,4 @@ __all__ = [
     "CaptionArtist",
     "RateArtist",
     "WavefrontArtist",
-    "SystemView",
-    "play_progress",
-    "to_manim_color",
-    "trails",
 ]

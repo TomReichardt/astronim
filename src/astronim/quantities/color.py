@@ -5,8 +5,9 @@ function of simulation time.  It is vectorised: call it with an array
 of times and get an array of shape ``(..., 3)`` back.
 
 This module also provides the colour helpers used across the package:
-:func:`parse_color` (hex / name / RGB -> RGB array) and
-:func:`blackbody_rgb` (effective temperature -> approximate colour).
+:func:`parse_color` (hex / name / RGB -> RGB array),
+:func:`blackbody_rgb` (effective temperature -> approximate colour) and
+:func:`blackbody_hex` (the same, as a hex string).
 """
 
 import numpy as np
@@ -19,6 +20,7 @@ __all__ = [
     "as_color_quantity",
     "parse_color",
     "blackbody_rgb",
+    "blackbody_hex",
 ]
 
 
@@ -105,6 +107,26 @@ def blackbody_rgb(teff):
         np.where(T <= 19, 0.0, 138.5177312231 * np.log(np.maximum(T - 10.0, 1e-6)) - 305.0447927307),
     )
     return np.clip(np.stack([r, g, b], axis=-1), 0.0, 255.0) / 255.0
+
+
+def blackbody_hex(temperature: float) -> str:
+    """Return an approximate hex colour for a given temperature (Kelvin).
+
+    The hex-string form of :func:`blackbody_rgb`, for when a string is
+    more convenient than an RGB triple.
+
+    Parameters
+    ----------
+    temperature : float
+        Stellar effective temperature in Kelvin.
+
+    Returns
+    -------
+    str
+        A hex colour string (e.g. ``"#9999FF"``).
+    """
+    r, g, b = blackbody_rgb(temperature)
+    return f"#{int(round(r * 255)):02X}{int(round(g * 255)):02X}{int(round(b * 255)):02X}"
 
 
 class ColorQuantity:

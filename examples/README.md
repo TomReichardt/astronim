@@ -204,14 +204,13 @@ Shows the different ways to choose which artists a `SystemView`
 draws, each rendered to its own file:
 
 - **Defaults** — `SystemView(system)` asks each node for its artists
-  (spheres, labels, orbit guides, barycentre markers, rings) and adds
-  trails.
+  (spheres, labels, orbit guides, barycentre markers, trails, rings).
 - **Styling nodes** — `Star("sun", style=dict(glow=0.9, font_size=28))`.
   One dict per node; each artist takes the keys it understands.
 - **Styling guides** — `OrbitGroup(..., style=dict(color="#4aa3ff", width=2.0))`
   restyles the orbit guide and barycentre marker together.
-- **Parent-frame trails** — `SystemView(system, trails={"frame": "parent"})`
-  draws each trail relative to its parent group's barycentre.
+- **Parent-frame trails** — `OrbitGroup(..., style=dict(frame="parent"))`
+  draws each trail relative to the group's barycentre.
 - **A custom artist** — subclass `Artist` and pass a list to
   `SystemView(system, artists=[...])` for full manual control.
 

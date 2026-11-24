@@ -1,246 +1,28 @@
 """The ``SystemView`` mobject and the ``play_progress`` helper.
 
-``SystemView`` owns a progress tracker, a camera and a list of artists.
-Each frame it evaluates the ``System`` once, hands the result to its
-:class:`~astronim.render.camera.Camera` to turn into screen coordinates,
-and passes the resulting :class:`~astronim.systems.base.Frame` to every
-artist; artists decide how to draw it.
+Building a visualisation is four steps, each in its own module:
 
-Scaling lives here rather than on the ``System`` because it is a
-*rendering* concern: the same physical system can be drawn at different
-zooms, in different frames, or from different cameras without changing
-the physics.
+1. **Build the system** -- :class:`~astronim.systems.base.System`, pure
+   physics, no manim.
+2. **Assemble the artists** -- :func:`~astronim.render.assembly.assemble`
+   asks each node how it looks.
+3. **Frame it** -- :func:`~astronim.render.framing.fit_zoom` and friends
+   choose the zoom and pan.
+4. **Render it** -- this module: ``SystemView`` owns the progress
+   tracker, the camera and the artists, and redraws them each frame.
 
-Artists can be supplied in three ways:
-
-* ``artists=None`` (default): each node supplies its own, via
-  :meth:`~astronim.nodes.Node.artists`, plus trails (unless
-  ``trails=False``).  Restyle a node by giving it a ``style`` dict —
-  each artist takes the keys it understands.
-* ``artists={node: [artist, ...]}``: a dict keyed by node — those
-  nodes use the given artists, the rest supply their own (plus trails
-  unless ``trails=False``).
-* ``artists=[artist, ...]``: a plain list — full manual control (no
-  auto trails).
+``SystemView`` is the only piece that has to exist for all four; the
+other three are plain functions you can call on their own.
 """
 
 import numpy as np
 from manim import ValueTracker, VGroup, linear
 
-from ..scale import system_extent, system_extent_at
+from .assembly import assemble
 from .camera import DEFAULT_FRAME, Camera
-from .trails import trails
+from .framing import anchor_pan, fit_zoom, fit_zoom_at
 
 __all__ = ["SystemView", "play_progress"]
-
-
-def _fit_zoom(system, frame, margin, body_scale, *, anchor=False):
-    """Zoom that makes the system's largest extent fill ``frame``.
-
-    The system's extent is measured in its own units (log-compressed when
-    it was built with ``log=True``), so this is a plain linear zoom on top
-    of whatever geometry the system already has.
-
-    Parameters
-    ----------
-    system : System
-        The system to fit.
-    frame : tuple of float
-        ``(width, height)`` of the frame in scene units.
-    margin : float
-        Fraction of the frame half-height the largest extent may occupy.
-    body_scale : float
-        Factor applied to body radii before measuring.
-    anchor : bool, optional
-        If True, measure each body's distance from the *barycentre*
-        rather than from the origin.  An anchored camera centres the
-        barycentre, so that is the point the frame has to fit around.
-
-    Returns
-    -------
-    float
-        Scene units per system unit.
-    """
-    width, height = frame
-    half = min(width, height) / 2.0 * margin
-    if anchor:
-        hi = _anchored_extent(system, body_scale)
-    else:
-        _, hi = system_extent(system, body_scale)
-    return half / hi if hi > 0 else 1.0
-
-
-def _anchored_extent(system, body_scale):
-    """Largest distance of any body from the system's barycentre.
-
-    The anchored counterpart of :func:`~astronim.scale.system_extent`:
-    when the camera keeps the barycentre centred, the frame has to fit
-    the bodies *around* that point, not around the origin.
-
-    Parameters
-    ----------
-    system : System
-        The system to measure.
-    body_scale : float
-        Factor applied to body radii before measuring.
-
-    Returns
-    -------
-    float
-        The largest barycentric distance, in the system's own units.
-    """
-    from ..bodies import Body
-
-    frame = system.evaluate(system.s_grid, with_props=False)
-    com = centre_of_mass(frame)
-    hi = 0.0
-    for b in system.nodes_of(Body):
-        d = np.linalg.norm(np.asarray(frame.pos[b], dtype=float) - com, axis=-1)
-        r = np.asarray(b.props["radius"](frame.t), dtype=float) * body_scale
-        hi = max(hi, float(np.max(d + r)))
-    return hi if hi > 0 else 1.0
-
-
-def _fit_zoom_at(system, s, frame, margin, body_scale):
-    """Zoom that makes the system's extent *at progress* ``s`` fill ``frame``.
-
-    The time-varying counterpart of :func:`_fit_zoom`: it measures the
-    system at one instant instead of over its whole life, so a system
-    that shrinks or grows keeps a constant size on screen.
-
-    Parameters
-    ----------
-    system : System
-        The system to fit.
-    s : float
-        Animation progress to measure at.
-    frame : tuple of float
-        ``(width, height)`` of the frame in scene units.
-    margin : float
-        Fraction of the frame half-height the largest extent may occupy.
-    body_scale : float
-        Factor applied to body radii before measuring.
-
-    Returns
-    -------
-    float
-        Scene units per system unit.
-    """
-    width, height = frame
-    half = min(width, height) / 2.0 * margin
-    s = np.asarray(s, dtype=float)
-    hi = system_extent_at(system, system.time_map(s), body_scale)
-    zoom = np.where(hi > 0, half / np.where(hi > 0, hi, 1.0), 1.0)
-    return float(zoom) if s.ndim == 0 else zoom
-
-
-def centre_of_mass(frame):
-    """Mass-weighted mean position of the active bodies, in system units.
-
-    Thin wrapper around :meth:`astronim.systems.base.Frame.centre_of_mass`,
-    kept so existing call sites and imports keep working.
-
-    Parameters
-    ----------
-    frame : Frame
-        The evaluated frame.
-
-    Returns
-    -------
-    ndarray
-        ``(..., 3)`` centre of mass, in the system's own units.
-    """
-    return frame.centre_of_mass()
-
-
-def _ease(values, ease: float, n: int):
-    """One-pole low-pass over a sampled signal.
-
-    Used to ease a *mass* history, not a position: the barycentre is a
-    mass-weighted mean, so smoothing the masses smooths the barycentre
-    while leaving the bodies' true positions untouched.  Smoothing the
-    position directly would lag a moving barycentre and never settle on
-    it.
-
-    Parameters
-    ----------
-    values : ndarray
-        The signal, sampled on a uniform grid.
-    ease : float
-        Fraction of the grid over which to settle.  ``0`` returns the
-        signal unchanged.
-    n : int
-        Number of samples (``len(values)``).
-
-    Returns
-    -------
-    ndarray
-        The eased signal.
-    """
-    values = np.asarray(values, dtype=float)
-    if ease <= 0.0:
-        return values
-    alpha = 1.0 - np.exp(-3.0 / max(ease * (n - 1), 1.0))
-    out = np.empty_like(values)
-    out[0] = values[0]
-    for i in range(1, n):
-        out[i] = out[i - 1] + alpha * (values[i] - out[i - 1])
-    return out
-
-
-def _anchor_pan(system, zoom, *, ease: float, n: int = 2001):
-    """Pan that keeps the system's barycentre centred, easing between moves.
-
-    The barycentre of a system is a *derived* quantity: when a mass
-    changes, it moves.  Pinning it to the centre of the screen is the
-    right way to look at such a system, but snapping the camera to the
-    new position makes the jump read as a glitch.
-
-    The easing is applied to the *masses*, not to the camera: the
-    barycentre is a mass-weighted mean, so easing the mass history makes
-    the barycentre itself move smoothly, and the camera can then track it
-    exactly.  Easing the camera instead would leave it permanently
-    lagging a barycentre that keeps moving.  The bodies keep their true
-    positions throughout -- only the camera moves.
-
-    Parameters
-    ----------
-    system : System
-        The system to follow.
-    zoom : float or callable
-        The zoom in effect, needed because the pan is in scene units.
-    ease : float
-        Fraction of the animation over which the camera settles on a new
-        barycentre.  ``0`` snaps immediately.
-    n : int, optional
-        Number of samples on the pan curve.
-
-    Returns
-    -------
-    callable
-        ``s -> (2,)`` pan in scene units.
-    """
-    from ..bodies import Body
-
-    s_grid = np.linspace(0.0, 1.0, n)
-    frame = system.evaluate(s_grid, with_props=False)
-    acc = np.zeros((n, 3), dtype=float)
-    total = np.zeros(n, dtype=float)
-    for b in system.nodes_of(Body):
-        m = np.asarray(b.mass_at(frame.t), dtype=float)
-        m = np.where(np.asarray(frame.active[b], dtype=bool), m, 0.0)
-        m = _ease(m, ease, n)
-        acc += m[:, None] * np.asarray(frame.pos[b], dtype=float)
-        total += m
-    target = (acc / np.maximum(total, 1e-30)[:, None])[:, :2]
-    z = np.asarray(zoom(s_grid) if callable(zoom) else zoom, dtype=float).reshape(-1, 1)
-    # The pan is added after the zoom, so to put the barycentre at the
-    # origin of the screen it must be the *negative* of its screen position.
-    pan = -target * z
-    return lambda s: np.stack(
-        [np.interp(s, s_grid, pan[:, 0]), np.interp(s, s_grid, pan[:, 1])],
-        axis=-1,
-    )
 
 
 class SystemView(VGroup):
@@ -252,20 +34,11 @@ class SystemView(VGroup):
     ----------
     system : System
         The system to render.
-    artists : iterable of Artist, dict, or None, optional
-        How to choose the artists:
-
-        * ``None`` (default): each node supplies its own, via
-          :meth:`~astronim.nodes.Node.artists`.  Restyle a node by
-          giving it a ``style`` dict.
-        * a dict ``{node: [artist, ...]}``: use the given artists for
-          those nodes, let the rest supply their own.
-        * a list of ``Artist``: use exactly those (full manual control).
-    trails : bool or dict, optional
-        Whether to add trails to the auto-built artists.  ``True``
-        (default) uses the default trail settings; a dict is passed as
-        keyword arguments to :func:`~astronim.render.trails.trails`.
-        Ignored when ``artists`` is a plain list.
+    artists : dict, list, or None, optional
+        How to choose the artists.  ``None`` (default) asks each node for
+        its own; a dict ``{node: [artist, ...]}`` overrides individual
+        nodes; a list of ``Artist`` replaces the whole assembly.  See
+        :func:`~astronim.render.assembly.assemble`.
     progress : float, optional
         Initial progress value.
     camera : Camera, optional
@@ -275,10 +48,10 @@ class SystemView(VGroup):
     zoom : float, callable, or None, optional
         Scene units per system unit.  ``None`` (default) auto-fits the
         system to ``frame``.  Pass a callable of the animation progress
-        ``s`` to zoom over time — see :meth:`zoom_to_fit` for the common
+        ``s`` to zoom over time -- see :meth:`zoom_to_fit` for the common
         case of keeping the system the same size as it shrinks or grows.
-        Log compression is not a rendering concern — it changes which
-        orbit is drawn — so it lives on the geometry as
+        Log compression is not a rendering concern -- it changes which
+        orbit is drawn -- so it lives on the geometry as
         ``System(..., log=True)``.
     frame : tuple of float, optional
         ``(width, height)`` of the frame in scene units, used to auto-fit
@@ -290,18 +63,6 @@ class SystemView(VGroup):
     margin : float, optional
         Fraction of the frame half-height the largest extent may occupy
         when auto-fitting ``zoom``.
-    anchor : bool, optional
-        Deprecated: pass ``Camera(anchor=True)`` instead.  If True, keep
-        the system's barycentre at the centre of the screen by panning
-        the camera.  This is the natural view for a system whose
-        barycentre moves -- e.g. one where a star loses most of its mass
-        -- because the bodies then stay put and the camera follows the
-        centre of mass instead.  Defaults to False (the origin is fixed).
-    anchor_ease : float, optional
-        Deprecated: pass ``Camera(ease=...)`` instead.  Fraction of the
-        animation over which the camera settles on a new barycentre when
-        anchoring.  ``0`` snaps immediately; larger values glide.
-        Defaults to 0.05.
     **kwargs
         Passed to ``VGroup``.
 
@@ -311,6 +72,8 @@ class SystemView(VGroup):
         The animation progress.
     camera : Camera
         The camera, including the current ``zoom``.
+    artists : list of Artist
+        The artists, in draw order.
     """
 
     def __init__(
@@ -318,35 +81,26 @@ class SystemView(VGroup):
         system,
         artists=None,
         *,
-        trails=True,
         progress: float = 0.0,
         camera=None,
         zoom: float | None = None,
         frame=DEFAULT_FRAME,
         body_scale: float = 1.0,
         margin: float = 0.9,
-        anchor: bool | None = None,
-        anchor_ease: float | None = None,
         **kwargs,
     ):
         super().__init__(**kwargs)
         self.system = system
         self.progress = ValueTracker(progress)
         self.camera = camera if camera is not None else Camera()
-        # The anchor is a camera property, so it lives on the Camera.  The
-        # keyword arguments are kept as a shim for older call sites.
-        if anchor is not None:
-            self.camera.anchor = bool(anchor)
-        if anchor_ease is not None:
-            self.camera.ease = float(anchor_ease)
         self.frame = frame
         self.body_scale = float(body_scale)
         self.camera.zoom = (
-            _fit_zoom(system, frame, margin, self.body_scale, anchor=self.camera.anchor) if zoom is None else zoom
+            fit_zoom(system, frame, margin, self.body_scale, anchor=self.camera.anchor) if zoom is None else zoom
         )
         if self.camera.anchor:
-            self.camera.pan = _anchor_pan(system, self.camera.zoom, ease=self.camera.ease)
-        self.artists = _resolve_artists(system, artists, trails)
+            self.camera.pan = anchor_pan(system, self.camera.zoom, ease=self.camera.ease)
+        self.artists = assemble(system, artists)
         for a in self.artists:  # list order is draw order
             self.add(a.mob)
         self.add_updater(lambda m: m.refresh())
@@ -381,7 +135,7 @@ class SystemView(VGroup):
         if body_scale is not None:
             self.body_scale = float(body_scale)
         self.frame = frame
-        self.camera.zoom = _fit_zoom(self.system, frame, margin, self.body_scale)
+        self.camera.zoom = fit_zoom(self.system, frame, margin, self.body_scale)
         self.refresh()
         return self
 
@@ -396,7 +150,7 @@ class SystemView(VGroup):
 
         The zoom stays a pure post-hoc transform, so the physics is
         untouched and the motion is still exactly what the ``System``
-        says — only the magnification changes.
+        says -- only the magnification changes.
 
         Parameters
         ----------
@@ -414,11 +168,18 @@ class SystemView(VGroup):
         if body_scale is not None:
             self.body_scale = float(body_scale)
         frame, scale = self.frame, self.body_scale
-        self.camera.zoom = lambda s: _fit_zoom_at(self.system, s, frame, margin, scale)
+        self.camera.zoom = lambda s: fit_zoom_at(self.system, s, frame, margin, scale)
         self.refresh()
         return self
 
     def refresh(self):
+        """Evaluate the system and redraw every artist.
+
+        Returns
+        -------
+        SystemView
+            ``self``, for chaining.
+        """
         frame = self.system.evaluate(self.progress.get_value())
         frame.camera = self.camera
         # The system returns positions and radii in its own units (log-
@@ -455,49 +216,6 @@ class SystemView(VGroup):
         self.artists.append(artist)
         self.add(artist.mob)
         return self
-
-
-def _resolve_artists(system, artists, trails):
-    """Turn the ``artists`` argument into a flat list of artists."""
-    if artists is None:
-        out = _auto_artists(system)
-        out += _trails_for(system, trails)
-        return out
-    if isinstance(artists, dict):
-        overrides = artists
-        out = []
-        for node in system.nodes:
-            if node in overrides:
-                out.extend(overrides[node])
-            else:
-                out.extend(node.artists(system))
-        out += _trails_for(system, trails)
-        return out
-    return list(artists)
-
-
-def _trails_for(system, trails_arg):
-    """Build trails from the ``trails`` argument (True or a dict of kwargs)."""
-    if not trails_arg:
-        return []
-    if trails_arg is True:
-        return trails(system)
-    return trails(system, **trails_arg)
-
-
-def _auto_artists(system):
-    """Auto-build artists for every node from the nodes themselves.
-
-    A node's ``style`` may carry an ``artists`` key, which replaces the
-    artists the node would otherwise build.  That is how a node is
-    hidden (``style=dict(artists=[])``) or given a hand-built set
-    without subclassing it.
-    """
-    out = []
-    for node in system.nodes:
-        override = node.style.get("artists")
-        out.extend(override if override is not None else node.artists(system))
-    return out
 
 
 def play_progress(scene, view, *, to=1.0, run_time=10.0, start=None, rate_func=linear):

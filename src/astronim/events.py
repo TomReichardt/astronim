@@ -245,6 +245,7 @@ class MassTransfer(Event):
             The artists, in draw order.
         """
         from .render.artists import AccretionDiskArtist, StreamArtist, StreamParticlesArtist
+        from .render.base import accepts
 
         style = dict(style or {})
         color = style.pop("color", "#ffcf7a")
@@ -252,32 +253,20 @@ class MassTransfer(Event):
 
         out = []
         if stream:
-            out.append(StreamArtist(self.donor, self.accretor, self.rate, color=color, **_accepts(StreamArtist, style)))
+            out.append(StreamArtist(self.donor, self.accretor, self.rate, color=color, **accepts(StreamArtist, style)))
         if particles:
             out.append(
                 StreamParticlesArtist(
-                    self.donor, self.accretor, self.rate, color=color, **_accepts(StreamParticlesArtist, style)
+                    self.donor, self.accretor, self.rate, color=color, **accepts(StreamParticlesArtist, style)
                 )
             )
         if disk:
             out.append(
                 AccretionDiskArtist(
-                    self.donor, self.accretor, self.rate, color=disk_color, **_accepts(AccretionDiskArtist, style)
+                    self.donor, self.accretor, self.rate, color=disk_color, **accepts(AccretionDiskArtist, style)
                 )
             )
         return out
-
-
-def _accepts(cls, kwargs):
-    """The subset of ``kwargs`` that ``cls.__init__`` actually takes.
-
-    Lets one shared style dict be handed to several artists with
-    different options, without each caller having to split it up.
-    """
-    import inspect
-
-    params = inspect.signature(cls.__init__).parameters
-    return {k: v for k, v in kwargs.items() if k in params}
 
 
 class Supernova(Event):
