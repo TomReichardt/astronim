@@ -7,6 +7,7 @@ Artists are manim-dependent; they read an evaluated
 from .barycentre import BarycentreArtist
 from .caption import CaptionArtist
 from .clock import ClockArtist
+from .disk import DiskArtist
 from .label import LabelArtist
 from .orbit_guide import OrbitGuideArtist
 from .rate import RateArtist
@@ -29,6 +30,7 @@ __all__ = [
     "StreamArtist",
     "StreamParticlesArtist",
     "AccretionDiskArtist",
+    "DiskArtist",
     "ShockwaveArtist",
     "StarfieldArtist",
     "CaptionArtist",

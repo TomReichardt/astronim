@@ -21,12 +21,13 @@ from functools import lru_cache
 from typing import NamedTuple
 
 import numpy as np
-from manim import Annulus, Circle, VMobject
+from manim import Circle, VMobject
 from scipy.integrate import solve_ivp
 from scipy.optimize import brentq
 
 from ...quantities import as_quantity, parse_color
 from ..base import Artist, _vec3, to_manim_color
+from .disk import DiskArtist
 
 __all__ = ["StreamArtist", "StreamParticlesArtist", "AccretionDiskArtist"]
 
@@ -630,7 +631,7 @@ class StreamParticlesArtist(Artist):
             dot.set_fill(self.color, opacity=self.opacity * level)
 
 
-class AccretionDiskArtist(Artist):
+class AccretionDiskArtist(DiskArtist):
     """The disk that stream material settles into around the accretor.
 
     The stream does not simply stop at the accretor: whatever angular
@@ -642,10 +643,9 @@ class AccretionDiskArtist(Artist):
     there is nothing to tune — pass the same ``source``, ``target`` and
     ``rate`` as the :class:`StreamArtist` and the two agree.
 
-    The disk is drawn as concentric annuli from the accretor's surface
-    out to the circularisation radius, brightest at the inner edge and
-    fading outward, so the arriving stream blends into its faint outer
-    rim instead of meeting a hard edge.
+    The drawing itself is :class:`~astronim.render.DiskArtist`; this
+    subclass only works out the radii and the brightness from the
+    stream.
 
     Parameters
     ----------
@@ -668,8 +668,6 @@ class AccretionDiskArtist(Artist):
         Manim z-index for the disk.
     """
 
-    role = "disk"
-
     def __init__(
         self,
         source,
@@ -682,23 +680,16 @@ class AccretionDiskArtist(Artist):
         threshold=1e-3,
         z_index=None,
     ):
-        super().__init__()
+        super().__init__(
+            target,
+            color=color,
+            layers=layers,
+            opacity=opacity,
+            z_index=z_index,
+        )
         self.source, self.target, self.rate = source, target, rate
-        self.layers = max(int(layers), 1)
-        self.opacity, self.threshold = float(opacity), float(threshold)
-        self.color = to_manim_color(parse_color(color))
-        self.rings = [
-            Annulus(inner_radius=1.0, outer_radius=1.0, fill_opacity=0.0, stroke_width=0) for _ in range(self.layers)
-        ]
-        for ring in self.rings:
-            self.mob.add(ring)
-        if z_index is not None:
-            self.mob.set_z_index(z_index)
+        self.threshold = float(threshold)
         self._profile = None
-
-    def _hide(self):
-        for ring in self.rings:
-            ring.set_fill(opacity=0.0)
 
     def update(self, frame):
         sysm = frame.system
@@ -718,25 +709,12 @@ class AccretionDiskArtist(Artist):
         if line is None:
             self._hide()
             return
-        centre = _vec3(frame.pos[tgt])
-        inner = line.r2
         # ``line.disk`` is where the material would circularise, which is a
         # property of the binary and not of the accretor's size.  If it
         # falls inside the star the material is swallowed instead, leaving
         # only a thin hot ring at the surface; keep a minimum width so that
         # ring is still visible.
-        outer = max(line.disk, inner * 1.3)
-        # Exposed so a debug overlay can draw the radius this artist used.
-        self.centre, self.disk = centre, outer
-        for i, ring in enumerate(self.rings):
-            a = inner + (outer - inner) * i / self.layers
-            b = inner + (outer - inner) * (i + 1) / self.layers
-            ring.set_points(Annulus(inner_radius=a, outer_radius=b, fill_opacity=0.0, stroke_width=0).points)
-            ring.move_to(centre)
-            # Brightest at the inner edge, fading outward so the stream
-            # arriving at the rim blends in rather than meeting a wall.
-            # The exponent is gentle on purpose: a steep falloff leaves the
-            # outer rings almost invisible, which reads as a transparent
-            # disk rather than a bright one with a soft edge.
-            x = 1.0 - i / self.layers
-            ring.set_fill(self.color, opacity=self.opacity * level * x**0.6)
+        self.inner = line.r2
+        self.outer = max(line.disk, line.r2 * 1.3)
+        self.level = level
+        super().update(frame)
