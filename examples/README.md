@@ -203,14 +203,15 @@ uv run python examples/custom_artists.py --disable_caching
 Shows the different ways to choose which artists a `SystemView`
 draws, each rendered to its own file:
 
-- **Auto-build (default)** — `SystemView(system)` draws everything the
-  registry knows about (spheres, labels, orbit guides, barycentre
-  markers, rings) plus trails.
+- **Auto-build (default)** — `SystemView(system)` asks each node for its
+  artists (spheres, labels, orbit guides, barycentre markers, rings) and
+  adds trails.
 - **No trails** — `SystemView(system, trails=False)`.
 - **Parent-frame trails** — `SystemView(system, trails={"frame": "parent"})`
   draws each trail relative to its parent group's barycentre.
 - **Per-node override** — `SystemView(system, artists={node: [...]})`
-  replaces the artists for specific nodes while auto-building the rest.
+  replaces the artists for specific nodes while the rest supply their
+  own.
 - **Full manual control** — `SystemView(system, artists=[...])` draws
   exactly the given list of artists.
 

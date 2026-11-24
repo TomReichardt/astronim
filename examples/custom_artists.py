@@ -7,16 +7,17 @@ the star.  This makes the choice of trail frame meaningful.
 
 Shows the different ways to choose the artists a ``SystemView`` draws:
 
-1. **Auto-build (default)** — ``SystemView(system)`` draws everything
-   the registry knows about (spheres, labels, orbit guides, barycentre
-   markers, rings) plus trails.
+1. **Auto-build (default)** — ``SystemView(system)`` asks each node for
+   its artists (spheres, labels, orbit guides, barycentre markers,
+   rings) and adds trails.
 2. **Turn trails off / configure them** — ``trails=False``, or a dict
    of keyword arguments to :func:`~astronim.render.trails.trails`
    (e.g. ``frame="parent"`` to draw each trail relative to its parent
    group's barycentre — here the moon's trail is drawn around the
    planet, not the star).
 3. **Per-node override** — pass a dict ``{node: [artist, ...]}`` to
-   replace the artists for specific nodes while auto-building the rest.
+   replace the artists for specific nodes while the rest supply their
+   own.
 4. **Full manual control** — pass a plain list of ``Artist`` objects
    to draw exactly what you want.
 
@@ -75,7 +76,7 @@ def _clock():
 
 
 class AutoBuild(Scene):
-    """Everything the registry knows about, plus trails (the default)."""
+    """Every node's own artists, plus trails (the default)."""
 
     def construct(self):
         self.camera.background_color = "#0b0d12"

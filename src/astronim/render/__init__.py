@@ -12,9 +12,8 @@ and overriding ``update``.
 
 Artists are supplied by the nodes themselves, via
 :meth:`~astronim.nodes.Node.artists`, or overridden per node with a
-dict, or supplied as a plain list for full manual control.  An explicit
-:func:`~astronim.render.register` wins over a node's own method, for
-node types you do not own.
+dict, or supplied as a plain list for full manual control.  To draw a
+node differently, subclass it and override ``artists``.
 """
 
 from .artists import (
@@ -36,7 +35,6 @@ from .artists import (
 )
 from .base import Artist, BillboardArtist, sample_path, to_manim_color
 from .camera import DEFAULT_FRAME, Camera
-from .registry import ARTIST_REGISTRY, artists_for, register
 from .trails import trails
 from .view import SystemView, play_progress
 
@@ -64,8 +62,5 @@ __all__ = [
     "SystemView",
     "play_progress",
     "to_manim_color",
-    "register",
-    "artists_for",
-    "ARTIST_REGISTRY",
     "trails",
 ]

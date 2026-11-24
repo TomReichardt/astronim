@@ -3,7 +3,7 @@
 The point of the ``systems`` / ``orbit`` split is extensibility: adding a
 new kind of physics (mass transfer, a gravitational-wave event, an
 asteroid belt, ...) should mean writing a ``Placement``, a ``Mechanics``
-and an ``Artist``, then registering them — never editing ``System``,
+and an ``Artist``, then wiring them up — never editing ``System``,
 ``Frame`` or ``SystemView``.
 
 These tests build a deliberately silly phenomenon (a "pulsar" whose
@@ -16,7 +16,6 @@ import numpy as np
 from astronim import Body, System, TimeMap
 from astronim.nodes import Group, Placement
 from astronim.render import Artist, SystemView
-from astronim.render.registry import ARTIST_REGISTRY, register
 from astronim.systems.mechanics import PLACEMENT_MECHANICS, Mechanics
 
 
@@ -55,6 +54,14 @@ class BreathingGroup(Group):
     def __init__(self, children, *, name=None):
         super().__init__(children, placement=BreathingPlacement(), name=name)
 
+    def artists(self, system):
+        """Draw each child as a dot.
+
+        Declaring the look on the class is the whole "installation"
+        step for the render side: no registry, no separate factory.
+        """
+        return [DotArtist(child) for child in self.children()]
+
 
 class DotArtist(Artist):
     """Draws a node as a dot at its position (no manim needed to test)."""
@@ -68,13 +75,8 @@ class DotArtist(Artist):
         self.last = np.asarray(frame.pos[frame.system.resolve(self.node)], dtype=float)
 
 
-def _dot_factory(node, system):
-    return DotArtist(node)
-
-
-# Register the phenomenon.  This is the whole "installation" step.
+# Register the physics.  The render side needs nothing beyond the class.
 PLACEMENT_MECHANICS[BreathingPlacement] = BreathingMechanics
-register(BreathingGroup, _dot_factory)
 
 
 def _breathing_system():
@@ -112,8 +114,8 @@ class TestNewPhenomenon:
         assert not np.allclose(seps, seps[0])
 
     def test_the_render_layer_auto_builds_its_artist(self):
-        # SystemView walks the registry, so the new node type is drawn
-        # without any change to the view.
+        # SystemView asks each node for its artists, so the new node type
+        # is drawn without any change to the view.
         sys = _breathing_system()
         view = SystemView(sys)
         assert any(isinstance(a, DotArtist) for a in view.artists)
@@ -158,11 +160,10 @@ class TestNewPhenomenon:
                     if isinstance(node, ast.ImportFrom) and node.module:
                         assert "orbit" not in node.module, f"{f.name} imports {node.module} at module level"
 
-    def test_registry_entries_are_isolated(self):
-        # Registering a phenomenon must not disturb the built-in ones.
+    def test_mechanics_entries_are_isolated(self):
+        # Adding a phenomenon must not disturb the built-in physics.
         from astronim.orbit.group import OrbitPlacement
         from astronim.orbit.mechanics import OrbitMechanics
 
         assert PLACEMENT_MECHANICS[OrbitPlacement] is OrbitMechanics
         assert PLACEMENT_MECHANICS[BreathingPlacement] is BreathingMechanics
-        assert BreathingGroup in ARTIST_REGISTRY

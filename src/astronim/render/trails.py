@@ -3,7 +3,7 @@
 Trails are structural: every child of every orbit group leaves a trail
 covering the last few visual orbits.  Because they are configurable
 (frame, number of orbits, width) and span multiple nodes, they are built
-by an explicit function rather than the per-node artist registry.
+by an explicit function rather than by the nodes themselves.
 """
 
 from ..orbit.group import OrbitGroup

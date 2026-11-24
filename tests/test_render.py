@@ -1,4 +1,4 @@
-"""Tests for the render layer's artist registry and SystemView assembly."""
+"""Tests for how SystemView assembles artists from the nodes."""
 
 import numpy as np
 import pytest
@@ -15,15 +15,13 @@ from astronim.render import (
     StreamArtist,
     StreamParticlesArtist,
     SystemView,
-    artists_for,
-    register,
 )
 from astronim.render.artists.stream import _centreline, _ribbon
 from astronim.render.base import _vec3
 
 
 class _StubArtist(Artist):
-    """An artist that does nothing (for registry tests)."""
+    """An artist that does nothing (for assembly tests)."""
 
     def __init__(self, node, system):
         super().__init__()
@@ -41,9 +39,9 @@ def _binary():
     return System(g, TimeMap.linear(0.0, 100.0))
 
 
-class TestRegistry:
+class TestAssembly:
     def test_auto_build_defaults(self):
-        # SystemView with no artists auto-builds from the registry.
+        # SystemView with no artists asks each node for its own.
         sys = _binary()
         view = SystemView(sys)
         assert any(isinstance(x, SphereArtist) for x in view.artists)
@@ -60,28 +58,27 @@ class TestRegistry:
         assert view.artists == [artist]
 
     def test_dict_override(self):
-        # A dict overrides specific nodes, auto-builds the rest.
+        # A dict overrides specific nodes, the rest supply their own.
         sys = _binary()
         a = sys.find("a")
         view = SystemView(sys, artists={a: []})
         a_artists = [x for x in view.artists if getattr(x, "body", None) is a]
         assert a_artists == []
-        # Other nodes still auto-built.
+        # Other nodes still supply theirs.
         assert any(isinstance(x, SphereArtist) for x in view.artists)
 
     def test_custom_subclass_replaces_inherited(self):
-        # Registering for a Body subclass replaces the inherited artists.
-        class Star(Body):
-            pass
+        # Overriding artists() in a subclass replaces the inherited set.
+        class Quiet(Body):
+            def artists(self, system):
+                return [_StubArtist(self, system)]
 
-        register(Star, lambda node, system: _StubArtist(node, system))
-        a = Star("a", mass=2.0)
+        a = Quiet("a", mass=2.0)
         b = Body("b", mass=1.0)
         g = OrbitGroup(a, b, sep=10.0, name="bin")
         sys = System(g, TimeMap.linear(0.0, 100.0))
         view = SystemView(sys)
-        # The Star gets exactly one _StubArtist (its registered artist),
-        # and no inherited SphereArtist.
+        # The subclass gets exactly one _StubArtist, and no SphereArtist.
         stub = [x for x in view.artists if isinstance(x, _StubArtist)]
         assert len(stub) == 1
         assert stub[0].node is a
@@ -90,17 +87,6 @@ class TestRegistry:
         b_artists = [x for x in view.artists if getattr(x, "body", None) is b]
         assert any(isinstance(x, SphereArtist) for x in b_artists)
         assert any(isinstance(x, LabelArtist) for x in b_artists)
-
-    def test_artists_for_most_specific(self):
-        # artists_for uses the most specific registered class.
-        class Star(Body):
-            pass
-
-        register(Star, lambda node, system: _StubArtist(node, system))
-        a = Star("a")
-        artists = artists_for(a, None)
-        assert len(artists) == 1
-        assert isinstance(artists[0], _StubArtist)
 
     def test_star_glows_planet_moon_do_not(self):
         # Stars get a glowing sphere by default; planets and moons get a
@@ -124,7 +110,7 @@ class TestRegistry:
 
 
 class TestNodeArtists:
-    """A node declares its own look; the registry is only an override."""
+    """A node declares its own look."""
 
     def test_body_supplies_its_own_artists(self):
         body = Body("b", mass=1.0)
@@ -157,21 +143,6 @@ class TestNodeArtists:
         artists = loud.artists(None)
         assert any(isinstance(a, SphereArtist) for a in artists)
         assert any(isinstance(a, _StubArtist) for a in artists)
-
-    def test_registration_beats_the_method(self):
-        # An explicit registration wins over the node's own artists(), so
-        # a type you do not own can still be redrawn.
-        class Quiet(Body):
-            pass
-
-        register(Quiet, lambda node, system: _StubArtist(node, system))
-        quiet = Quiet("quiet", mass=1.0)
-        g = OrbitGroup(quiet, Body("b"), sep=10.0, name="bin")
-        sys = System(g, TimeMap.linear(0.0, 100.0))
-        view = SystemView(sys)
-        stubs = [x for x in view.artists if isinstance(x, _StubArtist)]
-        assert len(stubs) == 1 and stubs[0].node is quiet
-        assert not any(isinstance(x, SphereArtist) and getattr(x, "body", None) is quiet for x in view.artists)
 
     def test_physics_modules_do_not_import_the_renderer_at_module_level(self):
         # The artists() methods import lazily, so the tree stays free of

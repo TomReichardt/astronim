@@ -28,7 +28,6 @@ from manim import ValueTracker, VGroup, linear
 
 from ..scale import system_extent, system_extent_at
 from .camera import DEFAULT_FRAME, Camera
-from .registry import artists_for
 from .trails import trails
 
 __all__ = ["SystemView", "play_progress"]
@@ -469,7 +468,7 @@ def _resolve_artists(system, artists, trails):
             if node in overrides:
                 out.extend(overrides[node])
             else:
-                out.extend(_node_artists(node, system))
+                out.extend(node.artists(system))
         out += _trails_for(system, trails)
         return out
     return list(artists)
@@ -484,37 +483,11 @@ def _trails_for(system, trails_arg):
     return trails(system, **trails_arg)
 
 
-def _node_artists(node, system):
-    """The artists for one node: an explicit registration, else its method.
-
-    A node declares its own look with :meth:`~astronim.nodes.Node.artists`.
-    That is the default.  An explicit :func:`~astronim.render.register`
-    wins over it, so a node type you do not own -- or one you want to
-    draw differently without subclassing -- can still be overridden.
-
-    Parameters
-    ----------
-    node : Node
-        The node to build artists for.
-    system : System
-        The system being drawn.
-
-    Returns
-    -------
-    list of Artist
-        The artists for ``node``.
-    """
-    registered = artists_for(node, system)
-    if registered:
-        return registered
-    return list(node.artists(system))
-
-
 def _auto_artists(system):
-    """Auto-build artists for every node."""
+    """Auto-build artists for every node from the nodes themselves."""
     out = []
     for node in system.nodes:
-        out.extend(_node_artists(node, system))
+        out.extend(node.artists(system))
     return out
 
 

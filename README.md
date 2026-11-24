@@ -366,8 +366,6 @@ astronim/
 │   ├── render/              # manim rendering layer
 │   │   ├── base.py          #   Artist base, to_manim_color, sample_path
 │   │   ├── camera.py        #   Camera (orientation, zoom, pan), DEFAULT_FRAME
-│   │   ├── registry.py      #   ARTIST_REGISTRY (node class -> artists)
-│   │   ├── defaults.py      #   register_defaults (built-in registrations)
 │   │   ├── trails.py        #   trails() builder
 │   │   ├── view.py          #   SystemView (owns the Camera), play_progress
 │   │   └── artists/         #   Sphere, Trail, OrbitGuide, Barycentre,
@@ -425,22 +423,24 @@ edit to `System`.  You need three small pieces and two registrations.
        def update(self, frame): ...
    ```
 
-Then register them, and the generic machinery picks them up:
+Then give the group its artists, and the generic machinery picks it up:
 
 ```python
 from astronim.systems.mechanics import PLACEMENT_MECHANICS
-from astronim.render.registry import register
+
+class StreamGroup(Group):
+    def artists(self, system):
+        return [BeltArtist(self)]
 
 PLACEMENT_MECHANICS[StreamPlacement] = StreamMechanics
-register(StreamGroup, lambda node, system: BeltArtist(node))
 ```
 
 `System` finds the mechanics by walking the tree's placement types,
-`SystemView` finds the artists by walking the node classes, and
-`tree_str` shows your node's own numbers if you override
-`Node.describe`.  Nothing in `systems/` or `render/` needs to change —
-`tests/test_extensibility.py` builds a whole new phenomenon this way and
-asserts the framework modules never import it.
+`SystemView` asks each node for its artists, and `tree_str` shows your
+node's own numbers if you override `Node.describe`.  Nothing in
+`systems/` or `render/` needs to change — `tests/test_extensibility.py`
+builds a whole new phenomenon this way and asserts the framework modules
+never import it.
 
 ## Events: things that happen at a certain time
 
@@ -681,39 +681,37 @@ can use the earlier stages without manim.
 `SystemView` builds its artists in one of three ways:
 
 * **Auto-build (default)** — pass no `artists` argument.  `SystemView`
-  walks the system's nodes and looks up artist factories in the
-  :data:`~astronim.render.registry.ARTIST_REGISTRY`, keyed by node
-  class.  The built-in registrations draw a `Body` as a sphere (plus a
-  label), an `OrbitGroup` with an orbit guide and barycentre marker, and
-  a `Ring` as a ring.  Trails are added by default (pass
-  `trails=False` to disable, or a dict of keyword arguments to
-  :func:`~astronim.render.trails.trails` to configure them).
+  asks each node for its artists, via `Node.artists(system)`.  A `Body`
+  draws itself as a sphere plus a label, an `OrbitGroup` as an orbit
+  guide plus a barycentre marker, and a `Ring` as a ring.  Trails are
+  added by default (pass `trails=False` to disable, or a dict of keyword
+  arguments to :func:`~astronim.render.trails.trails` to configure
+  them).
 * **Per-node override** — pass a dict `{node: [artist, ...]}`.  Those
-  nodes use the given artists; the rest are auto-built.
+  nodes use the given artists; the rest supply their own.
 * **Full manual control** — pass a plain list of `Artist` objects.
 
 Add extra artists (e.g. a clock) with ``view.add_artist(artist)``.
 
-To draw a custom node type, subclass a node (e.g. `Body`) and register
-artist factories for it:
+To draw a custom node type, subclass a node (e.g. `Body`) and override
+`artists`:
 
 ```python
-from astronim.render import register, Artist
+from astronim.render import Artist
 
 class Star(Body):
-    pass
+    def artists(self, system):
+        return [StarArtist(self)]
 
 class StarArtist(Artist):
-    def __init__(self, node, system):
+    def __init__(self, node):
         super().__init__()
         self.node = node
         # ... build your mobject ...
-
-register(Star, lambda node, system: StarArtist(node, system))
 ```
 
-Registering for a subclass **replaces** the inherited artists (a `Star`
-gets `StarArtist` instead of the default sphere).  Trails are built
+Overriding `artists` **replaces** the inherited set; call
+`super().artists(system)` to extend it instead.  Trails are built
 separately via :func:`~astronim.render.trails.trails`, since they span
 multiple nodes and are configurable.
 
