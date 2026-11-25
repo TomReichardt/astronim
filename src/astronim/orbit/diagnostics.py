@@ -86,7 +86,7 @@ def check_layout(system, n: int = 2000, tol: float = 0.0, verbose: bool = True):
     for g in system.nodes_of(OrbitGroup):
         el = mech.elements(g, s, t)
         clear = el["a"] * (1.0 - el["e"]) - _extent(system, g.a, s, t, None) - _extent(system, g.b, s, t, None)
-        m = frame.active[g]
+        m = frame[g].active
         if not m.any():
             continue
         clear = np.where(m, clear, np.inf)

@@ -38,12 +38,41 @@ from ..scale import log_scale, system_extent
 from .mechanics import for_placement
 from .timemap import TimeMap
 
-__all__ = ["System", "Frame"]
+__all__ = ["System", "Frame", "NodeState"]
 
 
 # ----------------------------------------------------------------------------
 # Evaluated state
 # ----------------------------------------------------------------------------
+@dataclass(frozen=True)
+class NodeState:
+    """Everything a frame knows about one node.
+
+    A :class:`Frame` stores its data as parallel dicts keyed by node,
+    which is efficient to build but awkward to read: an artist that
+    already holds the node would have to look it up four times.  This
+    bundles those lookups into one object, so an artist can write
+    ``frame[node].pos`` instead of ``frame.pos[node]``.
+
+    Attributes
+    ----------
+    pos : ndarray
+        ``(..., 3)`` position, in whatever units the frame carries
+        (scene units once the view has applied the camera).
+    active : bool or ndarray
+        False for nodes in an inactive ``Switch`` stage.
+    radius : float or ndarray or None
+        Radius, for bodies only.
+    props : dict or None
+        Body properties (``color``, ``opacity``, ...), for bodies only.
+    """
+
+    pos: np.ndarray
+    active: object
+    radius: object = None
+    props: dict | None = None
+
+
 @dataclass
 class Frame:
     """The system at one progress value (or an array of them).
@@ -53,7 +82,9 @@ class Frame:
     system : System
         The system that produced this frame.
     s : ndarray
-        Animation progress value(s).
+        Animation progress value(s) that were evaluated.  A scalar for
+        the frames artists receive; an array only when many progress
+        values are evaluated at once (see :func:`~astronim.render.sample_path`).
     t : ndarray
         Simulation time(s) corresponding to ``s``.
     pos : dict
@@ -87,6 +118,52 @@ class Frame:
     props: dict
     camera: object = None
     zoom: float | None = None
+
+    def __getitem__(self, ref) -> NodeState:
+        """Everything this frame knows about one node.
+
+        ``ref`` may be a node or its name, so an artist can hold either.
+        This is the one lookup an artist needs::
+
+            st = frame[self.body]
+            st.pos, st.active, st.radius, st.props
+
+        Parameters
+        ----------
+        ref : str or Node
+            The node to look up.
+
+        Returns
+        -------
+        NodeState
+            Its position, active mask, radius and properties.
+        """
+        node = self.system.resolve(ref)
+        return NodeState(
+            pos=self.pos[node],
+            active=self.active[node],
+            radius=self.radius.get(node),
+            props=self.props.get(node),
+        )
+
+    @property
+    def progress(self) -> float:
+        """Animation progress as a scalar.
+
+        Artists always receive a frame evaluated at one progress value,
+        so this is the plain number they want; ``s`` stays an array for
+        the batch callers.
+        """
+        return float(np.asarray(self.s).reshape(-1)[0])
+
+    @property
+    def now(self) -> float:
+        """Simulation time as a scalar.
+
+        The scalar counterpart of ``t``, for the same reason as
+        :attr:`progress`.
+        """
+        return float(np.asarray(self.t).reshape(-1)[0])
 
     def to_screen(self, points, s=None):
         """Map system-unit positions to screen coordinates.

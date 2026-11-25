@@ -140,10 +140,11 @@ def anchor_pan(system, zoom, *, ease=0.05, n=2001):
     acc = np.zeros((n, 3), dtype=float)
     total = np.zeros(n, dtype=float)
     for b in system.nodes_of(Body):
+        st = frame[b]
         m = np.asarray(b.mass_at(frame.t), dtype=float)
-        m = np.where(np.asarray(frame.active[b], dtype=bool), m, 0.0)
+        m = np.where(np.asarray(st.active, dtype=bool), m, 0.0)
         m = _ease(m, ease, n)
-        acc += m[:, None] * np.asarray(frame.pos[b], dtype=float)
+        acc += m[:, None] * np.asarray(st.pos, dtype=float)
         total += m
     target = (acc / np.maximum(total, 1e-30)[:, None])[:, :2]
     z = np.asarray(zoom(s_grid) if callable(zoom) else zoom, dtype=float).reshape(-1, 1)
@@ -181,7 +182,7 @@ def _anchored_extent(system, body_scale):
     com = frame.centre_of_mass()
     hi = 0.0
     for b in system.nodes_of(Body):
-        d = np.linalg.norm(np.asarray(frame.pos[b], dtype=float) - com, axis=-1)
+        d = np.linalg.norm(np.asarray(frame[b].pos, dtype=float) - com, axis=-1)
         r = np.asarray(b.props["radius"](frame.t), dtype=float) * body_scale
         hi = max(hi, float(np.max(d + r)))
     return hi if hi > 0 else 1.0
