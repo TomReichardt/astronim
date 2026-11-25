@@ -143,6 +143,11 @@ class Camera:
         ``up``.  For the default top-down camera this is the identity
         (``x``, ``y`` unchanged).
 
+        The ``z`` of the result is the *depth* along the viewing
+        direction, kept so that manim can sort mobjects back to front.
+        It is the same quantity manim's own ``ThreeDCamera`` produces, so
+        a scene rendered with either camera sorts the same way.
+
         Parameters
         ----------
         pos : array_like
@@ -151,7 +156,7 @@ class Camera:
         Returns
         -------
         ndarray
-            Shape ``(..., 2)`` screen coordinates.
+            Shape ``(..., 3)`` screen coordinates, with ``z`` the depth.
         """
         pos = np.asarray(pos, dtype=float)
         # Build an orthonormal screen basis: right = forward x up,
@@ -160,7 +165,11 @@ class Camera:
         screen_up = _normalize(np.cross(right, self.direction))
         x = pos @ right
         y = pos @ screen_up
-        return np.stack([x, y], axis=-1)
+        # ``direction`` points from the camera into the scene, so depth
+        # along the view is its negation.  manim's ThreeDCamera uses the
+        # opposite sign, and matching it keeps z-sorting consistent.
+        z = -(pos @ self.direction)
+        return np.stack([x, y, z], axis=-1)
 
     def apply(self, pos, zoom=None, pan=None):
         """Project, zoom and pan 3D positions into screen coordinates.
@@ -183,7 +192,9 @@ class Camera:
         Returns
         -------
         ndarray
-            Shape ``(..., 3)`` screen positions, with ``z = 0``.
+            Shape ``(..., 3)`` screen positions, with ``z`` the depth
+            along the viewing direction (so manim can sort back to
+            front).
 
         Raises
         ------
@@ -202,5 +213,6 @@ class Camera:
         zoom = np.asarray(zoom, dtype=float)
         if zoom.ndim > 0:
             zoom = zoom.reshape(zoom.shape + (1,))
-        xy = self.project(pos) * zoom + np.asarray(pan, dtype=float)
-        return np.concatenate([xy, np.zeros(xy.shape[:-1] + (1,))], axis=-1)
+        xyz = self.project(pos)
+        xy = xyz[..., :2] * zoom + np.asarray(pan, dtype=float)
+        return np.concatenate([xy, xyz[..., 2:]], axis=-1)

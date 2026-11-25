@@ -18,11 +18,13 @@ def _binary(*, log=False):
 
 class TestCamera:
     def test_default_is_identity(self):
-        # The default top-down camera leaves x, y unchanged.
+        # The default top-down camera leaves x, y unchanged and keeps z
+        # as the depth, so manim can sort mobjects back to front.
         cam = Camera()
         pos = np.array([[1.0, 2.0, 3.0], [-1.0, 0.5, 0.0]])
         out = cam.project(pos)
-        assert np.allclose(out, pos[:, :2])
+        assert np.allclose(out[:, :2], pos[:, :2])
+        assert np.allclose(out[:, 2], pos[:, 2])
 
     def test_rotation_is_orthonormal(self):
         # The screen basis should be orthonormal: projecting a point
@@ -36,13 +38,14 @@ class TestCamera:
         assert np.allclose(np.linalg.norm(out, axis=1), np.linalg.norm(pos, axis=1))
 
     def test_apply_is_identity_by_default(self):
-        # zoom=1 and pan=(0, 0) means apply() only flattens z.
+        # zoom=1 and pan=(0, 0) means apply() only re-expresses z as the
+        # depth along the view, which for the default camera is z itself.
         cam = Camera()
         pos = np.array([[1.0, 2.0, 3.0], [-1.0, 0.5, 0.0]])
         out = cam.apply(pos)
         assert out.shape == pos.shape
         assert np.allclose(out[:, :2], pos[:, :2])
-        assert np.allclose(out[:, 2], 0.0)
+        assert np.allclose(out[:, 2], pos[:, 2])
 
     def test_apply_zooms(self):
         cam = Camera(zoom=3.0)
@@ -59,6 +62,32 @@ class TestCamera:
         cam = Camera(zoom=2.0, pan=(1.0, 0.0))
         out = cam.apply(np.array([[1.0, 0.0, 0.0]]))
         assert np.allclose(out[0, :2], [3.0, 0.0])
+
+    def test_depth_is_the_distance_along_the_view(self):
+        # z is kept as depth so manim can sort mobjects back to front.
+        # Looking along +y, a point's depth is its -y.
+        cam = Camera(direction=(0.0, 1.0, 0.0))
+        out = cam.apply(np.array([[0.0, 3.0, 0.0]]))
+        assert np.isclose(out[0, 2], -3.0)
+
+    def test_depth_matches_manims_three_d_camera(self):
+        # astronim's depth must agree with manim's, or a scene rendered
+        # with ThreeDCamera would sort differently from one rendered
+        # with the default camera.
+        from manim import ThreeDCamera
+
+        pos = np.array([[1.0, 2.0, 3.0], [-2.0, 0.5, 1.0]])
+        manim_cam = ThreeDCamera(focal_distance=1e9, zoom=1.0)
+        manim_cam.frame_center = np.zeros(3)
+        expected = manim_cam.project_points(pos)[:, 2]
+        assert np.allclose(Camera().apply(pos)[:, 2], expected)
+
+    def test_depth_is_not_zoomed_or_panned(self):
+        # Depth is a distance along the view, so the zoom and pan that
+        # act on the screen plane must leave it alone.
+        cam = Camera(zoom=4.0, pan=(2.0, -1.0))
+        out = cam.apply(np.array([[0.0, 0.0, 7.0]]))
+        assert np.isclose(out[0, 2], 7.0)
 
     def test_systemview_accepts_camera(self):
         sys = _binary()
