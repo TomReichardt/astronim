@@ -31,10 +31,13 @@ class CaptionArtist(Artist):
         Suffix for the mass (default ``"M☉"``).
     font_size : int, optional
         Font size of the phase line; the mass line is slightly smaller.
-    color : str or tuple, optional
+    stroke_color : str or tuple, optional
         Text colour.
     corner : str, optional
         Which corner to sit in (default ``"lower_left"``).
+    name : str, optional
+        Artist name, used by ``node.artist(...)``.  Defaults to
+        ``"caption"``.
     """
 
     def __init__(
@@ -46,20 +49,21 @@ class CaptionArtist(Artist):
         font_size=26,
         color="#cfd6e4",
         corner="lower_left",
+        name="caption",
     ):
-        super().__init__()
+        super().__init__(name=name)
         self.body = body
         self.phase = phase
         self.unit = unit
         self.font_size = int(font_size)
-        self.color = to_manim_color(parse_color(color))
+        self.stroke_color = to_manim_color(parse_color(color))
         self.corner = corner
 
-        self.phase_text = Text("", font_size=self.font_size, color=self.color)
-        self.mass_text = Text("", font_size=self.font_size - 6, color=self.color)
+        self.phase_text = Text("", font_size=self.font_size, color=self.stroke_color)
+        self.mass_text = Text("", font_size=self.font_size - 6, color=self.stroke_color)
         self.group = VGroup(self.phase_text, self.mass_text)
         self._layout()
-        self.mob.add(self.group)
+        self.add(self.group)
         self._last = None
 
     def _layout(self):
@@ -68,7 +72,7 @@ class CaptionArtist(Artist):
         corner = {"lower_left": DL}.get(self.corner, DL)
         self.group.to_corner(corner).shift([0.6, 0.6, 0.0])
 
-    def update(self, frame):
+    def update_from_frame(self, frame):
         """Redraw the caption for ``frame``.
 
         Parameters
@@ -76,12 +80,12 @@ class CaptionArtist(Artist):
         frame : Frame
             The evaluated frame.
         """
-        t = float(np.asarray(frame.t).reshape(-1)[0])
+        t = frame.now
         mass = float(np.asarray(self.body.mass_at(t)))
         label = (self.phase(t) if self.phase else "", f"{mass:.1f} {self.unit}")
         if label != self._last:
             self._last = label
-            self.phase_text.become(Text(label[0], font_size=self.font_size, color=self.color))
-            self.mass_text.become(Text(label[1], font_size=self.font_size - 6, color=self.color))
+            self.phase_text.become(Text(label[0], font_size=self.font_size, color=self.stroke_color))
+            self.mass_text.become(Text(label[1], font_size=self.font_size - 6, color=self.stroke_color))
             self._layout()
         self.group.set_opacity(1.0)

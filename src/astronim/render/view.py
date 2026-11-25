@@ -15,7 +15,6 @@ Building a visualisation is four steps, each in its own module:
 other three are plain functions you can call on their own.
 """
 
-import numpy as np
 from manim import ValueTracker, VGroup, linear
 
 from .assembly import assemble
@@ -102,7 +101,7 @@ class SystemView(VGroup):
             self.camera.pan = anchor_pan(system, self.camera.zoom, ease=self.camera.ease)
         self.artists = assemble(system, artists)
         for a in self.artists:  # list order is draw order
-            self.add(a.mob)
+            self.add(a)
         self.add_updater(lambda m: m.refresh())
         self.refresh()
 
@@ -190,7 +189,7 @@ class SystemView(VGroup):
         #
         # The zoom is resolved once per frame so a time-varying zoom is
         # consistent across positions and radii.
-        s = float(np.asarray(frame.s).reshape(-1)[0])
+        s = frame.progress
         zoom = self.camera.zoom_at(s)
         pan = self.camera.pan_at(s)
         frame.pos = {n: self.camera.apply(p, zoom=zoom, pan=pan) for n, p in frame.pos.items()}
@@ -198,9 +197,9 @@ class SystemView(VGroup):
         frame.zoom = zoom
         for a in self.artists:
             if a.shown(frame):
-                a.update(frame)
+                a.update_from_frame(frame)
             else:
-                a.mob.set_opacity(0.0)
+                a.set_opacity(0.0)
         return self
 
     def add_artist(self, artist):
@@ -217,7 +216,7 @@ class SystemView(VGroup):
             ``self``, for chaining.
         """
         self.artists.append(artist)
-        self.add(artist.mob)
+        self.add(artist)
         return self
 
 

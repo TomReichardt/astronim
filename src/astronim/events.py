@@ -129,7 +129,7 @@ class Event:
         Built once from :meth:`build_artists` and cached, so it can be
         inspected and edited in place::
 
-            transfer.artist("stream").width = 0.85
+            transfer.artist("stream").stroke_width = 0.85
             transfer.drop("disk")
 
         Assigning a new list replaces the artists outright.
@@ -147,13 +147,13 @@ class Event:
     def artists(self, value):
         self._artists = list(value)
 
-    def artist(self, role):
-        """The first artist with the given role.
+    def artist(self, name):
+        """The first artist with the given name.
 
         Parameters
         ----------
-        role : str
-            The role to look for (``"stream"``, ``"disk"``, ...).
+        name : str
+            The name to look for (``"stream"``, ``"disk"``, ...).
 
         Returns
         -------
@@ -163,27 +163,27 @@ class Event:
         Raises
         ------
         KeyError
-            If no artist has that role.
+            If no artist has that name.
         """
         for a in self.artists:
-            if a.role == role:
+            if a.name == name:
                 return a
-        raise KeyError(f"{self!r} has no artist with role {role!r}")
+        raise KeyError(f"{self!r} has no artist named {name!r}")
 
-    def drop(self, *roles):
-        """Remove every artist with any of the given roles.
+    def drop(self, *names):
+        """Remove every artist with any of the given names.
 
         Parameters
         ----------
-        *roles : str
-            Roles to remove.
+        *names : str
+            Names to remove.
 
         Returns
         -------
         Event
             ``self``, for chaining.
         """
-        self.artists = [a for a in self.artists if a.role not in roles]
+        self.artists = [a for a in self.artists if a.name not in names]
         return self
 
 

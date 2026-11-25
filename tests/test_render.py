@@ -2,7 +2,6 @@
 
 import numpy as np
 import pytest
-from manim import VGroup
 
 from astronim import Body, Moon, OrbitGroup, Planet, Quantity, Star, System, TimeMap
 from astronim.render import (
@@ -24,11 +23,10 @@ class _StubArtist(Artist):
     """An artist that does nothing (for assembly tests)."""
 
     def __init__(self, node, system):
-        super().__init__()
+        super().__init__(name="stub")
         self.node = node
-        self.mob = VGroup()
 
-    def update(self, frame):
+    def update_from_frame(self, frame):
         pass
 
 
@@ -123,7 +121,7 @@ class TestNodeArtists:
         body = Body("b", mass=1.0)
         assert body.artists is body.artists
 
-    def test_artist_looks_up_by_role(self):
+    def test_artist_looks_up_by_name(self):
         star = Star("s", mass=1.0)
         assert isinstance(star.artist("sphere"), SphereArtist)
         assert isinstance(star.artist("label"), LabelArtist)
@@ -149,7 +147,7 @@ class TestNodeArtists:
         star.artists = []
         assert star.artists == []
 
-    def test_drop_removes_every_artist_with_that_role(self):
+    def test_drop_removes_every_artist_with_that_name(self):
         star = Star("s", mass=1.0)
         star.drop("label")
         assert not any(isinstance(a, LabelArtist) for a in star.artists)
@@ -175,10 +173,10 @@ class TestNodeArtists:
 
     def test_group_artists_are_styled_individually(self):
         g = OrbitGroup(Body("a"), Body("b"), sep=10.0, name="bin")
-        g.artist("guide").width = 2.0
+        g.artist("guide").stroke_width = 2.0
         g.artist("guide").opacity = 0.6
         g.artist("barycentre").opacity = 0.6
-        assert g.artist("guide").width == 2.0
+        assert g.artist("guide").stroke_width == 2.0
         assert g.artist("guide").opacity == 0.6
         assert g.artist("barycentre").opacity == 0.6
 
@@ -625,11 +623,11 @@ class TestPipeline:
         trail = next(a for a in assemble(sys) if isinstance(a, TrailArtist))
         trail.relative_to = bin_
         trail.orbits = (bin_, 1.0)
-        trail.width = 3.0
+        trail.stroke_width = 3.0
         trail = next(a for a in assemble(sys) if isinstance(a, TrailArtist))
         assert trail.relative_to is bin_
         assert trail.orbits == (bin_, 1.0)
-        assert trail.width == 3.0
+        assert trail.stroke_width == 3.0
 
     def test_fit_zoom_is_a_plain_function(self):
         # Step 3 does not need a SystemView either.

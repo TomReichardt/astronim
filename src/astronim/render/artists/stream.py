@@ -280,17 +280,18 @@ def _centreline(frame, source, target, n=400):
     """
     sysm = frame.system
     src, tgt = sysm.resolve(source), sysm.resolve(target)
-    p0, p2 = _vec3(frame.pos[src]), _vec3(frame.pos[tgt])
-    r0 = max(float(frame.radius.get(src, 0.0)), 0.02)
-    r2 = max(float(frame.radius.get(tgt, 0.0)), 0.02)
+    st0, st2 = frame[src], frame[tgt]
+    p0, p2 = _vec3(st0.pos), _vec3(st2.pos)
+    r0 = max(float(st0.radius or 0.0), 0.02)
+    r2 = max(float(st2.radius or 0.0), 0.02)
     d = p2 - p0
     sep = float(np.linalg.norm(d))
     if sep < 1e-9:
         return None
 
-    t = float(np.asarray(frame.t).reshape(-1)[0])
-    m_donor = float(sysm.resolve(source).mass_at(t))
-    m_acc = float(sysm.resolve(target).mass_at(t))
+    t = frame.now
+    m_donor = float(src.mass_at(t))
+    m_acc = float(tgt.mass_at(t))
     q = m_acc / m_donor if m_donor > 0 else 1.0
 
     path = _roche_curve(q, r0 / sep, r2 / sep, n=n)
@@ -363,7 +364,7 @@ class StreamArtist(Artist):
     rate : Quantity or coercible
         The event rate (e.g. ``donor.props["mass"].rate()``).  Only its
         magnitude matters; it is normalised by its own peak.
-    width : float, optional
+    stroke_width : float, optional
         Half-width at the wide end, as a fraction of that body's radius.
     taper : float, optional
         Growth exponent of the half-width along the stream.  ``0`` gives
@@ -379,7 +380,7 @@ class StreamArtist(Artist):
         How much shorter each layer is than the one outside it, as a
         fraction of the stream's length.  The width tapers to a point over
         that last stretch, so the staggered ends feather the stream out.
-    color : str or tuple, optional
+    stroke_color : str or tuple, optional
         Ribbon colour.
     opacity : float, optional
         Opacity of the innermost ribbon at the peak rate.
@@ -390,8 +391,6 @@ class StreamArtist(Artist):
     z_index : int, optional
         Manim z-index for the ribbon.
     """
-
-    role = "stream"
 
     def __init__(
         self,
@@ -409,17 +408,18 @@ class StreamArtist(Artist):
         threshold=1e-3,
         n_points=120,
         z_index=None,
+        name="stream",
     ):
-        super().__init__()
+        super().__init__(name=name)
         if wide not in ("source", "target"):
             raise ValueError("wide must be 'source' or 'target'")
         self.source, self.target, self.rate = source, target, rate
-        self.width, self.taper, self.wide = float(width), float(taper), wide
+        self.stroke_width, self.taper, self.wide = float(width), float(taper), wide
         self.layers = max(int(layers), 1)
         self.trim = float(trim)
         self.opacity, self.threshold = float(opacity), float(threshold)
         self.n_points = int(n_points)
-        self.color = to_manim_color(parse_color(color))
+        self.stroke_color = to_manim_color(parse_color(color))
         # One closed polygon per layer.  Keeping each layer a single path
         # means the joins are mitred, so the band has no seams; the fade
         # into the disk comes from tapering the width instead (see
@@ -427,9 +427,9 @@ class StreamArtist(Artist):
         self.bands = [VMobject() for _ in range(self.layers)]
         for band in self.bands:
             band.set_stroke(width=0)
-            self.mob.add(band)
+            self.add(band)
         if z_index is not None:
-            self.mob.set_z_index(z_index)
+            self.set_z_index(z_index)
         self._profile = None
 
     def _half_width(self, v, r0, r2):
@@ -439,23 +439,22 @@ class StreamArtist(Artist):
         ``width`` times the wide body's radius at the wide end and tapers
         to a point at the other.
         """
-        return _half_width(v, r0, r2, self.width, self.taper, self.wide)
+        return _half_width(v, r0, r2, self.stroke_width, self.taper, self.wide)
 
     def _hide(self):
         for band in self.bands:
             band.set_fill(opacity=0.0)
 
-    def update(self, frame):
+    def update_from_frame(self, frame):
         sysm = frame.system
         src, tgt = sysm.resolve(self.source), sysm.resolve(self.target)
-        if not (bool(frame.active[src]) and bool(frame.active[tgt])):
+        if not (bool(frame[src].active) and bool(frame[tgt].active)):
             self._hide()
             return
         if self._profile is None:
             self._profile = _rate_profile(sysm, self.rate)
         sg, strength, _ = self._profile
-        s = float(np.asarray(frame.s).reshape(-1)[0])
-        level = float(np.interp(s, sg, strength))
+        level = float(np.interp(frame.progress, sg, strength))
         if level < self.threshold:
             self._hide()
             return
@@ -484,7 +483,7 @@ class StreamArtist(Artist):
             band.set_points_as_corners(
                 _ribbon(pts[j0 : j1 + 1], half[j0 : j1 + 1] * frac * ramp[j0 : j1 + 1], line.axis)
             )
-            band.set_fill(self.color, opacity=self.opacity * level * (i + 1) / self.layers)
+            band.set_fill(self.stroke_color, opacity=self.opacity * level * (i + 1) / self.layers)
 
 
 class StreamParticlesArtist(Artist):
@@ -511,7 +510,7 @@ class StreamParticlesArtist(Artist):
         How many times a particle traverses the stream over the whole
         animation (concentrated in the episode, since the flow follows
         the rate).
-    color : str or tuple, optional
+    stroke_color : str or tuple, optional
         Particle colour.  Keep it clearly brighter than the ribbon: a
         particle only a shade lighter than the stream it rides is
         invisible, which is the usual failure mode here.
@@ -519,7 +518,7 @@ class StreamParticlesArtist(Artist):
         Particle radius as a fraction of the larger body's radius.
     min_size : float, optional
         Smallest particle radius in scene units.
-    width : float, optional
+    stroke_width : float, optional
         Half-width at the wide end, as a fraction of that body's radius.
         Match the :class:`StreamArtist` you are overlaying so the scatter
         stays inside the ribbon.
@@ -544,8 +543,6 @@ class StreamParticlesArtist(Artist):
         Manim z-index for the particles.
     """
 
-    role = "particles"
-
     def __init__(
         self,
         source,
@@ -565,17 +562,18 @@ class StreamParticlesArtist(Artist):
         opacity=0.9,
         threshold=1e-3,
         z_index=None,
+        name="particles",
     ):
-        super().__init__()
+        super().__init__(name=name)
         if wide not in ("source", "target"):
             raise ValueError("wide must be 'source' or 'target'")
         self.source, self.target, self.rate = source, target, rate
         self.cycles = float(cycles)
         self.particle_size, self.min_size = float(particle_size), float(min_size)
-        self.width, self.taper, self.wide = float(width), float(taper), wide
+        self.stroke_width, self.taper, self.wide = float(width), float(taper), wide
         self.spread = float(spread)
         self.opacity, self.threshold = float(opacity), float(threshold)
-        self.color = to_manim_color(parse_color(color))
+        self.stroke_color = to_manim_color(parse_color(color))
         self.offsets = np.arange(n_particles, dtype=float) / max(n_particles, 1)
         # Fixed lateral offsets, drawn once so the scatter is identical on
         # every frame: the artist stays stateless and scrubbing is exact.
@@ -586,27 +584,26 @@ class StreamParticlesArtist(Artist):
         self.dots = [Circle(radius=1.0, stroke_width=0, fill_opacity=0.0) for _ in range(n_particles)]
         self._unit = self.dots[0].points.copy() if self.dots else np.zeros((0, 3))
         for dot in self.dots:
-            dot.set_fill(self.color, opacity=0.0)
-            self.mob.add(dot)
+            dot.set_fill(self.stroke_color, opacity=0.0)
+            self.add(dot)
         if z_index is not None:
-            self.mob.set_z_index(z_index)
+            self.set_z_index(z_index)
         self._profile = None
 
     def _hide(self):
         for dot in self.dots:
             dot.set_fill(opacity=0.0)
 
-    def update(self, frame):
+    def update_from_frame(self, frame):
         sysm = frame.system
         src, tgt = sysm.resolve(self.source), sysm.resolve(self.target)
-        if not (bool(frame.active[src]) and bool(frame.active[tgt])):
+        if not (bool(frame[src].active) and bool(frame[tgt].active)):
             self._hide()
             return
         if self._profile is None:
             self._profile = _rate_profile(sysm, self.rate)
         sg, strength, flow = self._profile
-        s = float(np.asarray(frame.s).reshape(-1)[0])
-        level = float(np.interp(s, sg, strength))
+        level = float(np.interp(frame.progress, sg, strength))
         if level < self.threshold:
             self._hide()
             return
@@ -614,13 +611,13 @@ class StreamParticlesArtist(Artist):
         if line is None:
             self._hide()
             return
-        phase = float(np.interp(s, sg, flow))
+        phase = float(np.interp(frame.progress, sg, flow))
         u = np.mod(self.offsets + self.cycles * phase, 1.0)
         pts = line.at(u)
         # Scatter each particle across the ribbon's width.  The half-width
         # follows the same profile the ribbon uses, so a particle never
         # strays outside the band it is supposed to be riding.
-        half = _half_width(u, line.r0, line.r2, self.width, self.taper, self.wide)
+        half = _half_width(u, line.r0, line.r2, self.stroke_width, self.taper, self.wide)
         pts = pts + line.normal(u) * (self.lateral * self.spread * half)[:, None]
         # Size the dots off the *larger* body.  Using the smaller one makes
         # them sub-pixel whenever the accretor is compact, which is the
@@ -628,7 +625,7 @@ class StreamParticlesArtist(Artist):
         rad = max(self.particle_size * max(line.r0, line.r2), self.min_size)
         for dot, p in zip(self.dots, pts, strict=True):
             dot.set_points(self._unit * rad + p)
-            dot.set_fill(self.color, opacity=self.opacity * level)
+            dot.set_fill(self.stroke_color, opacity=self.opacity * level)
 
 
 class AccretionDiskArtist(DiskArtist):
@@ -656,7 +653,7 @@ class AccretionDiskArtist(DiskArtist):
     rate : Quantity or coercible
         The event rate.  Only its magnitude matters; it is normalised by
         its own peak.
-    color : str or tuple, optional
+    stroke_color : str or tuple, optional
         Disk colour.
     layers : int, optional
         Number of concentric annuli.  More rings give a smoother falloff.
@@ -691,30 +688,37 @@ class AccretionDiskArtist(DiskArtist):
         self.threshold = float(threshold)
         self._profile = None
 
-    def update(self, frame):
+    def _geometry(self, frame):
+        """Work the disk's radii and brightness out from the stream.
+
+        Returns ``None`` when the disk should not be drawn at all (the
+        event is not happening, or the stream has no centreline yet).
+        """
         sysm = frame.system
         src, tgt = sysm.resolve(self.source), sysm.resolve(self.target)
-        if not (bool(frame.active[src]) and bool(frame.active[tgt])):
-            self._hide()
-            return
+        if not (bool(frame[src].active) and bool(frame[tgt].active)):
+            return None
         if self._profile is None:
             self._profile = _rate_profile(sysm, self.rate)
         sg, strength, _ = self._profile
-        s = float(np.asarray(frame.s).reshape(-1)[0])
-        level = float(np.interp(s, sg, strength))
+        level = float(np.interp(frame.progress, sg, strength))
         if level < self.threshold:
-            self._hide()
-            return
+            return None
         line = _centreline(frame, self.source, self.target)
         if line is None:
-            self._hide()
-            return
+            return None
         # ``line.disk`` is where the material would circularise, which is a
         # property of the binary and not of the accretor's size.  If it
         # falls inside the star the material is swallowed instead, leaving
         # only a thin hot ring at the surface; keep a minimum width so that
         # ring is still visible.
-        self.inner = line.r2
-        self.outer = max(line.disk, line.r2 * 1.3)
-        self.level = level
-        super().update(frame)
+        inner = line.r2
+        outer = max(line.disk, inner * 1.3)
+        return _vec3(frame[tgt].pos), inner, outer, level
+
+    def update_from_frame(self, frame):
+        geometry = self._geometry(frame)
+        if geometry is None:
+            self._hide()
+            return
+        self._draw(frame, *geometry)

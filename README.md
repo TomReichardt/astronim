@@ -423,7 +423,7 @@ edit to `System`.  You need three small pieces and two registrations.
    from astronim.render import Artist
 
    class BeltArtist(Artist):
-       def update(self, frame): ...
+       def update_from_frame(self, frame): ...
    ```
 
 Then give the group its artists, and the generic machinery picks it up:
@@ -712,26 +712,37 @@ setting one:
 star = Star("sun", mass=2e30)
 star.artist("sphere").glow = 0.9
 star.artist("label").font_size = 28
-star.artist("label").color = "#ffd27a"
+star.artist("label").stroke_color = "#ffd27a"
 
 planet = Body("earth", mass=6e24)
 planet.artist("sphere").radius_scale = 1.5
 
 orbit = OrbitGroup(star, planet, sep=1.5e11, name="orbit")
-orbit.artist("guide").color = "#4aa3ff"
-orbit.artist("guide").width = 2.0
+orbit.artist("guide").stroke_color = "#4aa3ff"
+orbit.artist("guide").stroke_width = 2.0
 ```
 
-`node.artist(role)` returns the first artist with that role — `"sphere"`,
-`"label"`, `"ring"`, `"guide"`, `"barycentre"`, `"trail"`.  It is a
-lookup, not a key, so a node may have several artists with the same role
+`node.artist(name)` returns the first artist with that name — `"sphere"`,
+`"label"`, `"ring"`, `"guide"`, `"barycentre"`, `"trail"`.  The name is
+manim's own `Mobject.name`, so it also shows up in `repr`.  It is a
+lookup, not a key, so a node may have several artists with the same name
 and they stay independent:
 
 ```python
 star.artists = [SphereArtist(star, glow=0.9), SphereArtist(star, glow=0.2)]
 ```
 
-`node.drop("label")` removes every artist with that role, and
+Give them different names when you need to tell them apart:
+
+```python
+star.artists = [
+    SphereArtist(star, glow=0.9),
+    SphereArtist(star, glow=0.2, name="inner"),
+]
+star.artist("inner").glow = 0.5
+```
+
+`node.drop("label")` removes every artist with that name, and
 `node.artists = []` removes them all.
 
 #### Time-varying style
@@ -753,10 +764,10 @@ artists on each group:
 
 ```python
 orbit = OrbitGroup(star, planet, sep=1.5e11, name="orbit")
-for trail in (a for a in orbit.artists if a.role == "trail"):
+for trail in (a for a in orbit.artists if a.name == "trail"):
     trail.relative_to = orbit   # draw relative to the group's barycentre
     trail.orbits = (orbit, 1.0)  # cover the last visual orbit
-    trail.width = 3.0
+    trail.stroke_width = 3.0
 ```
 
 `relative_to` makes a nested orbit close on itself instead of spiralling
@@ -787,13 +798,35 @@ class Star(Body):
 
 class StarArtist(Artist):
     def __init__(self, node):
-        super().__init__()
+        super().__init__(name="star")
         self.node = node
-        # ... build your mobject ...
+        self.core = Circle(radius=1.0, stroke_width=0, fill_opacity=1.0)
+        self.add(self.core)
 ```
 
 Overriding `build_artists` **replaces** the inherited set; call
 `super().build_artists()` to extend it instead.
+
+#### What an artist is given
+
+`update_from_frame(frame)` receives the whole system evaluated at one
+progress value.  Ask it about a node with `frame[node]`, which works
+whether you hold the node or its name:
+
+```python
+def update_from_frame(self, frame):
+    st = frame[self.node]
+    self.dot.move_to(st.pos)                      # (3,) position
+    self.dot.set_fill(opacity=1.0 if st.active else 0.0)
+    self.dot.scale_to_fit_width(2 * st.radius)    # bodies only
+    self.dot.set_color(st.props["color"])         # bodies only
+```
+
+`frame.progress` is the animation progress (0 to 1) and `frame.now` is
+the simulation time it maps to, both as plain floats.  `frame.zoom` is
+the scene units per system unit, for artists that need to convert a
+length.  That is the whole interface — an artist never touches the
+`System` directly.
 
 The key idea: **`System` is the only thing that knows about time and
 space.**  It owns the `TimeMap` and the `Mechanics` (which own the speed

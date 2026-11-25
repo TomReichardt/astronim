@@ -23,7 +23,7 @@ class StarfieldArtist(Artist):
         Number of stars.
     seed : int, optional
         Seed for the positions, so the field is reproducible.
-    color : str or tuple, optional
+    stroke_color : str or tuple, optional
         Colour of the stars.
     extent : tuple of float, optional
         ``(half_width, half_height)`` of the region to fill, in scene
@@ -31,10 +31,13 @@ class StarfieldArtist(Artist):
     z_index : int or None, optional
         Draw order.  Defaults to ``-10`` so the field sits behind
         everything.
+    name : str, optional
+        Artist name, used by ``node.artist(...)``.  Defaults to
+        ``"starfield"``.
     """
 
-    def __init__(self, *, n=220, seed=7, color="#8fa3c8", extent=(7.0, 4.0), z_index=-10):
-        super().__init__()
+    def __init__(self, *, n=220, seed=7, color="#8fa3c8", extent=(7.0, 4.0), z_index=-10, name="starfield"):
+        super().__init__(name=name)
         rng = np.random.default_rng(seed)
         half_w, half_h = extent
         self.dots = VGroup()
@@ -47,11 +50,11 @@ class StarfieldArtist(Artist):
             dot.set_fill(to_manim_color(parse_color(color)), opacity=op)
             dot.move_to([x, y, 0.0])
             self.dots.add(dot)
-        self.mob.add(self.dots)
+        self.add(self.dots)
         if z_index is not None:
-            self.mob.set_z_index(z_index)
+            self.set_z_index(z_index)
 
-    def update(self, frame):
+    def update_from_frame(self, frame):
         """Do nothing: the field is static.
 
         Parameters

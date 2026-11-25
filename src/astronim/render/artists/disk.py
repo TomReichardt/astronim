@@ -31,7 +31,7 @@ class DiskArtist(Artist):
     level : float, optional
         Overall brightness in ``[0, 1]``.  May be time-varying, so the
         disk can fade in and out with the physics.
-    color : str or tuple, optional
+    stroke_color : str or tuple, optional
         Disk colour.
     layers : int, optional
         Number of concentric annuli.  More rings give a smoother falloff.
@@ -39,9 +39,10 @@ class DiskArtist(Artist):
         Opacity of the innermost ring at full level.
     z_index : int, optional
         Manim z-index for the disk.
+    name : str, optional
+        Artist name, used by ``node.artist(...)``.  Defaults to
+        ``"disk"``.
     """
-
-    role = "disk"
 
     def __init__(
         self,
@@ -54,34 +55,52 @@ class DiskArtist(Artist):
         layers=8,
         opacity=0.5,
         z_index=None,
+        name="disk",
     ):
-        super().__init__()
+        super().__init__(name=name)
         self.body = body
         self.inner, self.outer, self.level = inner, outer, level
         self.layers = max(int(layers), 1)
-        self.color, self.opacity = color, opacity
+        self.stroke_color, self.opacity = color, opacity
         self.rings = [
             Annulus(inner_radius=1.0, outer_radius=1.0, fill_opacity=0.0, stroke_width=0) for _ in range(self.layers)
         ]
         for ring in self.rings:
-            self.mob.add(ring)
+            self.add(ring)
         if z_index is not None:
-            self.mob.set_z_index(z_index)
+            self.set_z_index(z_index)
 
     def _hide(self):
         for ring in self.rings:
             ring.set_fill(opacity=0.0)
 
-    def update(self, frame):
-        body = frame.system.resolve(self.body)
-        if not bool(frame.active[body]):
+    def _geometry(self, frame):
+        """``(centre, inner, outer, level)`` for this frame.
+
+        Subclasses override this to work the radii out from the physics
+        instead of taking them as attributes.  Returning ``None`` means
+        "do not draw this frame".
+        """
+        st = frame[self.body]
+        if not bool(st.active):
+            return None
+        return (
+            _vec3(st.pos),
+            float(resolve(self.inner, frame)),
+            float(resolve(self.outer, frame)),
+            float(resolve(self.level, frame)),
+        )
+
+    def update_from_frame(self, frame):
+        geometry = self._geometry(frame)
+        if geometry is None:
             self._hide()
             return
-        centre = _vec3(frame.pos[body])
-        inner = float(resolve(self.inner, frame))
-        outer = float(resolve(self.outer, frame))
-        level = float(resolve(self.level, frame))
-        col = to_manim_color(parse_color(resolve(self.color, frame)))
+        self._draw(frame, *geometry)
+
+    def _draw(self, frame, centre, inner, outer, level):
+        """Draw the annuli for one frame."""
+        col = to_manim_color(parse_color(resolve(self.stroke_color, frame)))
         opacity = float(resolve(self.opacity, frame))
         # Exposed so a debug overlay can draw the radius this artist used.
         self.centre, self.disk = centre, outer

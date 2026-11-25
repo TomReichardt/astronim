@@ -27,7 +27,7 @@ class TrailArtist(Artist):
         group (so it stays a sensible length however fast things turn).
     window : float, optional
         Otherwise: trail covers this much animation progress.
-    color : str or tuple, optional
+    stroke_color : str or tuple, optional
         None = the body's own colour at the moment (or ``fallback`` for
         non-bodies).
     n_points : int, optional
@@ -35,7 +35,7 @@ class TrailArtist(Artist):
     segments : int, optional
         Number of fade steps; the trail fades towards its tail in equal steps
         of progress (time).
-    width : float, optional
+    stroke_width : float, optional
         Stroke width.
     opacity : float, optional
         Stroke opacity.
@@ -45,9 +45,10 @@ class TrailArtist(Artist):
         Adaptive-refinement turn threshold (radians).
     max_points : int, optional
         Maximum number of samples.
+    name : str, optional
+        Artist name, used by ``node.artist(...)``.  Defaults to
+        ``"trail"``.
     """
-
-    role = "trail"
 
     def __init__(
         self,
@@ -64,26 +65,27 @@ class TrailArtist(Artist):
         fallback="lightgrey",
         turn_tol=0.08,
         max_points=900,
+        name="trail",
     ):
-        super().__init__()
+        super().__init__(name=name)
         self.node, self.relative_to, self.orbits, self.window = node, relative_to, orbits, window
-        self.n_points, self.width, self.opacity = n_points, width, opacity
+        self.n_points, self.stroke_width, self.opacity = n_points, width, opacity
         self.turn_tol, self.max_points = turn_tol, max_points
-        self.color, self.fallback = color, fallback
+        self.stroke_color, self.fallback = color, fallback
         self.segments = [VMobject() for _ in range(segments)]
         for sg in self.segments:
-            self.mob.add(sg)
+            self.add(sg)
 
     def _colour(self, frame):
-        if self.color is not None:
-            return to_manim_color(parse_color(resolve(self.color, frame)))
+        if self.stroke_color is not None:
+            return to_manim_color(parse_color(resolve(self.stroke_color, frame)))
         props = frame.props.get(self.node)
         if props is not None:
             return to_manim_color(props["color"])
         return to_manim_color(parse_color(self.fallback))
 
-    def update(self, frame):
-        sysm, s = frame.system, float(frame.s)
+    def update_from_frame(self, frame):
+        sysm, s = frame.system, frame.progress
         if self.orbits is not None:
             g, n = self.orbits
             s0 = float(sysm.mechanics_for(OrbitPlacement).s_back(g, s, n))
@@ -109,10 +111,10 @@ class TrailArtist(Artist):
         # sample.
         pts = frame.to_screen(pts, ss)
         if self.relative_to is not None:
-            pts = pts + _vec3(frame.pos[sysm.resolve(self.relative_to)])
+            pts = pts + _vec3(frame[self.relative_to].pos)
         ss, pts = ss[act], pts[act]
         col = self._colour(frame)
-        width = resolve(self.width, frame)
+        width = resolve(self.stroke_width, frame)
         opacity = resolve(self.opacity, frame)
         n_seg = len(self.segments)
         if len(pts) < 2:

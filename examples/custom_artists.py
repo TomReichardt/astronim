@@ -34,7 +34,6 @@ This example walks through the options, one scene per idea:
 Run with:  uv run python examples/custom_artists.py --disable_caching
 """
 
-import numpy as np
 from manim import Circle, Scene, config
 
 from astronim import (
@@ -84,24 +83,22 @@ class Halo(Artist):
     """A soft ring drawn around a body.
 
     The smallest useful custom artist: it reads the body's position and
-    radius from the frame and draws a circle around it.  ``update`` is
-    called once per frame with the evaluated ``Frame``, so anything the
-    frame knows about is available here.
+    radius from the frame and draws a circle around it.
+    ``update_from_frame`` is called once per frame with the evaluated
+    ``Frame``, so anything the frame knows about is available here.
     """
 
-    role = "halo"
-
-    def __init__(self, body, *, color="#ffd27a", width=2.0, scale=2.2):
-        super().__init__()
+    def __init__(self, body, *, color="#ffd27a", width=2.0, scale=2.2, name="halo"):
+        super().__init__(name=name)
         self.body, self.scale = body, scale
         self.ring = Circle(radius=1.0, color=color, stroke_width=width, fill_opacity=0.0)
-        self.mob.add(self.ring)
+        self.add(self.ring)
 
-    def update(self, frame):
-        p = np.asarray(frame.pos[self.body], dtype=float).reshape(3)
-        r = float(frame.radius[self.body]) * self.scale
-        self.ring.move_to(p).scale_to_fit_width(2.0 * r)
-        self.ring.set_stroke(opacity=1.0 if bool(frame.active[self.body]) else 0.0)
+    def update_from_frame(self, frame):
+        st = frame[self.body]
+        r = float(st.radius) * self.scale
+        self.ring.move_to(st.pos).scale_to_fit_width(2.0 * r)
+        self.ring.set_stroke(opacity=1.0 if bool(st.active) else 0.0)
 
 
 class Defaults(Scene):
@@ -122,8 +119,8 @@ class StyleNodes(Scene):
 
     ``SphereArtist`` has ``glow``, ``radius_scale``, ``min_radius`` and
     ``z_index``; ``LabelArtist`` has ``text``, ``font_size``, ``gap`` and
-    ``color``.  ``node.artist(role)`` finds the one you mean, and
-    ``node.drop(role)`` removes it.
+    ``color``.  ``node.artist(name)`` finds the one you mean, and
+    ``node.drop(name)`` removes it.
     """
 
     def construct(self):
@@ -134,7 +131,7 @@ class StyleNodes(Scene):
         star.artist("sphere").glow = 0.9
         star.artist("sphere").radius_scale = 1.2
         star.artist("label").font_size = 28
-        star.artist("label").color = "#ffd27a"
+        star.artist("label").stroke_color = "#ffd27a"
 
         # A node with no artists at all.
         system.find("moon").artists = []
@@ -161,14 +158,14 @@ class StyleGuides(Scene):
         system = build_system()
 
         planet_orbit = system.find("planet orbit")
-        planet_orbit.artist("guide").color = "#4aa3ff"
-        planet_orbit.artist("guide").width = 2.0
+        planet_orbit.artist("guide").stroke_color = "#4aa3ff"
+        planet_orbit.artist("guide").stroke_width = 2.0
         planet_orbit.artist("guide").opacity = 0.6
         planet_orbit.artist("barycentre").radius = 0.06
 
         moon_orbit = system.find("moon orbit")
-        moon_orbit.artist("guide").color = "#ff9a4a"
-        moon_orbit.artist("guide").width = 1.5
+        moon_orbit.artist("guide").stroke_color = "#ff9a4a"
+        moon_orbit.artist("guide").stroke_width = 1.5
         moon_orbit.artist("guide").opacity = 0.8
         moon_orbit.artist("barycentre").radius = 0.04
 
@@ -194,10 +191,10 @@ class Trails(Scene):
         system = build_system()
 
         moon_orbit = system.find("moon orbit")
-        for trail in (a for a in moon_orbit.artists if a.role == "trail"):
+        for trail in (a for a in moon_orbit.artists if a.name == "trail"):
             trail.relative_to = moon_orbit
             trail.orbits = (moon_orbit, 1.0)
-            trail.width = 3.0
+            trail.stroke_width = 3.0
             trail.opacity = 0.9
 
         view = SystemView(system)

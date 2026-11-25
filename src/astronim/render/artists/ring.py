@@ -29,17 +29,18 @@ class RingArtist(Artist):
         The ring node to draw.
     glow : float, optional
         Relative size of a soft halo (0 = none).
+    name : str, optional
+        Artist name, used by ``node.artist(...)``.  Defaults to
+        ``"ring"``.
     """
 
-    role = "ring"
-
-    def __init__(self, ring, *, glow=0.0):
-        super().__init__()
+    def __init__(self, ring, *, glow=0.0, name="ring"):
+        super().__init__(name=name)
         self.ring = ring
         self.glow = float(glow)
         self._built = False
         self.halo = Annulus(inner_radius=1.0, outer_radius=1.0, fill_opacity=0.0, stroke_width=0)
-        self.mob.add(self.halo)
+        self.add(self.halo)
 
     def _build(self, frame):
         r = frame.system.resolve(self.ring)
@@ -50,7 +51,7 @@ class RingArtist(Artist):
             fill_opacity=1.0,
             stroke_width=0,
         )
-        self.mob.add(self.ann)
+        self.add(self.ann)
         self._built = True
 
     @staticmethod
@@ -63,15 +64,15 @@ class RingArtist(Artist):
             outer *= frame.zoom
         return inner, outer
 
-    def update(self, frame):
+    def update_from_frame(self, frame):
         r = frame.system.resolve(self.ring)
-        on = bool(frame.active[r])
+        st = frame[r]
         if not self._built:
             self._build(frame)
-        centre = _vec3(frame.pos[r])
+        centre = _vec3(st.pos)
         col = to_manim_color(parse_color(r.color))
         self.ann.move_to(centre)
-        self.ann.set_fill(col, opacity=r.opacity if on else 0.0)
+        self.ann.set_fill(col, opacity=r.opacity if bool(st.active) else 0.0)
         glow = float(resolve(self.glow, frame))
         if glow > 0:
             inner, outer = self._radii(frame, r)
@@ -85,6 +86,6 @@ class RingArtist(Artist):
                 ).points
             )
             self.halo.move_to(centre)
-            self.halo.set_fill(col, opacity=0.22 * r.opacity if on else 0.0)
+            self.halo.set_fill(col, opacity=0.22 * r.opacity if bool(st.active) else 0.0)
         else:
             self.halo.set_fill(opacity=0.0)

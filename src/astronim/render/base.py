@@ -1,7 +1,9 @@
 """Base classes and helpers for the manim rendering layer.
 
 :class:`Artist` is the base class for anything that draws one aspect of
-a :class:`~astronim.systems.base.System`.  ``to_manim_color`` and
+a :class:`~astronim.systems.base.System`.  It is a manim ``VGroup``, so
+an artist *is* a mobject: ``set_opacity``, ``move_to``, ``animate`` and
+every other manim operation work on it directly.  ``to_manim_color`` and
 ``_vec3`` are small helpers shared by the artists; ``sample_path``
 samples a node's on-screen path so it can be drawn as a smooth curve;
 ``resolve`` turns a style attribute into a value for one frame.
@@ -12,8 +14,8 @@ plain value, a :class:`~astronim.quantities.Quantity`, or any callable
 ``t -> value``; :func:`resolve` evaluates those per frame, so the look
 can follow the physics.
 
-:class:`BillboardArtist` is an :class:`Artist` whose mobject always
-faces the camera (a "billboard"), so flat shapes like discs and labels
+:class:`BillboardArtist` is an :class:`Artist` that can orient itself to
+face the camera (a "billboard"), so flat shapes like discs and labels
 stay readable from any viewing angle.
 """
 
@@ -48,8 +50,7 @@ def resolve(value, frame):
         the frame's simulation time.
     """
     if callable(value):
-        t = float(np.asarray(frame.t).reshape(-1)[0])
-        return value(t)
+        return value(frame.now)
     return value
 
 
@@ -74,15 +75,25 @@ def _vec3(x):
     return np.asarray(x, dtype=float).reshape(3)
 
 
-class Artist:
+class Artist(VGroup):
     """Draws one aspect of the system.
 
-    ``self.mob`` is what gets added to the scene.
+    An artist *is* a manim mobject, so everything manim knows how to do
+    to a mobject works on it directly::
+
+        star.artist("sphere").set_opacity(0.5)
+        star.artist("sphere").move_to(ORIGIN)
+
+    Subclasses build their submobjects in ``__init__`` and override
+    :meth:`update_from_frame` to redraw themselves from a frame.
 
     An artist's look lives in its own attributes, so two artists of the
     same class on one node are styled independently::
 
-        star.artists = [SphereArtist(star, glow=0.9), SphereArtist(star, glow=0.2)]
+        star.artists = [
+            SphereArtist(star, glow=0.9),
+            SphereArtist(star, glow=0.2, name="inner"),
+        ]
 
     Any attribute may be a plain value or something time-varying (a
     :class:`~astronim.quantities.Quantity` or a callable ``t -> value``);
@@ -90,23 +101,19 @@ class Artist:
 
     Attributes
     ----------
-    mob : VGroup
-        The mobject added to the scene.
-    role : str
+    name : str
         What this artist draws (``"sphere"``, ``"label"``, ``"guide"``,
-        ...).  Only used to look an artist up with
-        :meth:`~astronim.nodes.Node.artist`; it is not a key, so several
-        artists may share one.
+        ...).  This is manim's own ``Mobject.name``, so it also shows up
+        in ``repr``.  It is not a key: several artists may share a name,
+        and :meth:`~astronim.nodes.Node.artist` returns the first.  Pass
+        a different ``name`` when a node has two artists of one class.
     visible : bool, Quantity, or callable
         Whether to draw this artist.  May be time-varying, so an artist
         can fade in or out with the physics.
     """
 
-    #: What this artist draws.  Subclasses override it.
-    role = "artist"
-
-    def __init__(self):
-        self.mob = VGroup()
+    def __init__(self, *, name=None, **kwargs):
+        super().__init__(name=name, **kwargs)
         self.visible = True
 
     def shown(self, frame):
@@ -124,8 +131,15 @@ class Artist:
         """
         return bool(resolve(self.visible, frame))
 
-    def update(self, frame):
+    def update_from_frame(self, frame):
         """Redraw this artist from a frame.
+
+        The frame is a complete description of the system at one instant,
+        so this is a *synchronisation*, not an increment: read the state
+        you need and write it onto your submobjects.  It is called once
+        per frame by :class:`~astronim.render.SystemView`, which has
+        already evaluated the system and mapped positions and radii into
+        scene units.
 
         Parameters
         ----------
@@ -142,16 +156,13 @@ class BillboardArtist(Artist):
     should stay readable from any viewing angle.  The mobject is
     oriented to face the camera each frame, so it never appears edge-on.
 
-    Subclasses set ``self.mob`` in ``__init__`` and override
-    :meth:`update` to position and style it; :meth:`face_camera` is
-    called automatically before ``update``.
+    Subclasses build their submobjects in ``__init__`` and override
+    :meth:`update_from_frame` to position and style them; call
+    :meth:`face_camera` from there to orient the whole artist.
     """
 
-    def __init__(self):
-        super().__init__()
-
     def face_camera(self, frame):
-        """Orient ``self.mob`` to face the camera.
+        """Orient this artist to face the camera.
 
         Uses ``frame.camera`` (a :class:`~astronim.render.camera.Camera`)
         if present; otherwise the default top-down view (no rotation).
@@ -165,13 +176,10 @@ class BillboardArtist(Artist):
         if camera is None:
             return
         # Point the mobject's normal along the camera's viewing direction.
-        self.mob.set_rotation(
+        self.set_rotation(
             np.arctan2(camera.direction[1], camera.direction[0]),
             axis=UP,
         )
-
-    def update(self, frame):
-        self.face_camera(frame)
 
 
 def _vertex_turns(p):

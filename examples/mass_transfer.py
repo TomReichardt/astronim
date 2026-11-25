@@ -121,7 +121,7 @@ class MassTransferScene(Scene):
         # ring and a near miss makes a wide disk -- no tuning needed.
         #
         # Each artist owns its own look, so they are styled one at a time.
-        transfer.artist("stream").width = 0.85
+        transfer.artist("stream").stroke_width = 0.85
         transfer.artist("stream").taper = 0.6
         transfer.artist("stream").layers = 4
         transfer.artist("stream").opacity = 0.85

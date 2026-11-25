@@ -30,7 +30,7 @@ class WavefrontArtist(Artist):
         constant amplitude.
     n_rings : int, optional
         Number of rings (default 5).
-    color : str or tuple, optional
+    stroke_color : str or tuple, optional
         Ring colour.
     opacity : float, optional
         Peak opacity.
@@ -41,6 +41,9 @@ class WavefrontArtist(Artist):
         Radii the rings sweep between, in scene units.
     z_index : int or None, optional
         Draw order (default ``-2``, behind the stars).
+    name : str, optional
+        Artist name, used by ``node.artist(...)``.  Defaults to
+        ``"wavefront"``.
     """
 
     def __init__(
@@ -55,8 +58,9 @@ class WavefrontArtist(Artist):
         inner_radius=0.35,
         outer_radius=3.55,
         z_index=-2,
+        name="wavefront",
     ):
-        super().__init__()
+        super().__init__(name=name)
         self.node = node
         self.amplitude = amplitude
         self.n_rings = max(int(n_rings), 1)
@@ -64,15 +68,15 @@ class WavefrontArtist(Artist):
         self.speed = float(speed)
         self.inner_radius = float(inner_radius)
         self.outer_radius = float(outer_radius)
-        self.color = to_manim_color(parse_color(color))
+        self.stroke_color = to_manim_color(parse_color(color))
         self.rings = [Circle(radius=1.0, stroke_width=3, fill_opacity=0.0) for _ in range(self.n_rings)]
         for ring in self.rings:
-            ring.set_stroke(self.color, width=3, opacity=0.0)
-            self.mob.add(ring)
+            ring.set_stroke(self.stroke_color, width=3, opacity=0.0)
+            self.add(ring)
         if z_index is not None:
-            self.mob.set_z_index(z_index)
+            self.set_z_index(z_index)
 
-    def update(self, frame):
+    def update_from_frame(self, frame):
         """Redraw the wavefronts for ``frame``.
 
         Parameters
@@ -81,19 +85,18 @@ class WavefrontArtist(Artist):
             The evaluated frame.
         """
         node = frame.system.resolve(self.node)
-        centre = _vec3(frame.pos[node])
+        centre = _vec3(frame[node].pos)
 
         amp = 1.0
         if self.amplitude is not None:
-            t = float(np.asarray(frame.t).reshape(-1)[0])
-            amp = float(np.clip(self.amplitude(t), 0.0, 1.0))
+            amp = float(np.clip(self.amplitude(frame.now), 0.0, 1.0))
         if amp <= 1e-3:
             for ring in self.rings:
                 ring.set_stroke(opacity=0.0)
             return
 
         # Each ring is at a different phase of the same outward march.
-        phase = float(np.asarray(frame.s).reshape(-1)[0])
+        phase = frame.progress
         span = self.outer_radius - self.inner_radius
         for i, ring in enumerate(self.rings):
             u = (phase * self.speed + i / self.n_rings) % 1.0
@@ -101,4 +104,4 @@ class WavefrontArtist(Artist):
             ring.set_points(Circle(radius=radius, stroke_width=3, fill_opacity=0.0).points)
             ring.move_to(centre)
             # Fade out as the front travels, so there is no hard edge.
-            ring.set_stroke(self.color, width=3, opacity=self.opacity * amp * (1.0 - u) ** 1.5)
+            ring.set_stroke(self.stroke_color, width=3, opacity=self.opacity * amp * (1.0 - u) ** 1.5)

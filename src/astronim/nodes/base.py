@@ -94,17 +94,17 @@ class Node:
         """
         return []
 
-    def artist(self, role):
-        """The first artist with the given role.
+    def artist(self, name):
+        """The first artist with the given name.
 
         A convenience for restyling, not a key: several artists may share
-        a role, and this returns the first.  Use :attr:`artists` directly
+        a name, and this returns the first.  Use :attr:`artists` directly
         when you need all of them.
 
         Parameters
         ----------
-        role : str
-            The role to look for (``"sphere"``, ``"label"``, ...).
+        name : str
+            The name to look for (``"sphere"``, ``"label"``, ...).
 
         Returns
         -------
@@ -114,27 +114,27 @@ class Node:
         Raises
         ------
         KeyError
-            If no artist has that role.
+            If no artist has that name.
         """
         for a in self.artists:
-            if a.role == role:
+            if a.name == name:
                 return a
-        raise KeyError(f"{self.name!r} has no artist with role {role!r}")
+        raise KeyError(f"{self.name!r} has no artist named {name!r}")
 
-    def drop(self, *roles):
-        """Remove every artist with any of the given roles.
+    def drop(self, *names):
+        """Remove every artist with any of the given names.
 
         Parameters
         ----------
-        *roles : str
-            Roles to remove (``"label"``, ``"trail"``, ...).
+        *names : str
+            Names to remove (``"label"``, ``"trail"``, ...).
 
         Returns
         -------
         Node
             ``self``, for chaining.
         """
-        self.artists = [a for a in self.artists if a.role not in roles]
+        self.artists = [a for a in self.artists if a.name not in names]
         return self
 
     def mass_at(self, t):

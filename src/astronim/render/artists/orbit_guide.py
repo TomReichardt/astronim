@@ -19,35 +19,36 @@ class OrbitGuideArtist(Artist):
         The group to draw.
     n : int, optional
         Base number of vertices per ellipse.
-    color : str or tuple, optional
+    stroke_color : str or tuple, optional
         Stroke colour.
-    width : float, optional
+    stroke_width : float, optional
         Stroke width.
     opacity : float, optional
         Stroke opacity.
+    name : str, optional
+        Artist name, used by ``node.artist(...)``.  Defaults to
+        ``"guide"``.
     """
 
-    role = "guide"
-
-    def __init__(self, group, *, n=160, color="grey", width=1.0, opacity=0.35):
-        super().__init__()
+    def __init__(self, group, *, n=160, color="grey", width=1.0, opacity=0.35, name="guide"):
+        super().__init__(name=name)
         self.group, self.n = group, n
         self.curves = (VMobject(), VMobject())
-        self.color, self.width, self.opacity = color, width, opacity
+        self.stroke_color, self.stroke_width, self.opacity = color, width, opacity
         for c in self.curves:
-            self.mob.add(c)
+            self.add(c)
 
-    def update(self, frame):
+    def update_from_frame(self, frame):
         g = frame.system.resolve(self.group)
-        on = bool(frame.active[g])
+        on = bool(frame[g].active)
         mech = frame.system.mechanics_for(OrbitPlacement)
         # more vertices for eccentric ellipses, whose periapsis end curves tightly
-        e = float(mech.orbit_state(g, float(frame.s))["e"])
+        e = float(mech.orbit_state(g, frame.progress)["e"])
         n = int(resolve(self.n, frame) / np.sqrt(1.0 - e * e))
-        col = to_manim_color(parse_color(resolve(self.color, frame)))
-        width = resolve(self.width, frame)
+        col = to_manim_color(parse_color(resolve(self.stroke_color, frame)))
+        width = resolve(self.stroke_width, frame)
         opacity = resolve(self.opacity, frame)
-        for curve, pts in zip(self.curves, mech.orbit_curve(g, float(frame.s), n), strict=False):
+        for curve, pts in zip(self.curves, mech.orbit_curve(g, frame.progress, n), strict=False):
             # orbit_curve works in the system's own units; the frame maps
             # them to screen coordinates.  The whole curve is drawn at the
             # current instant, so one zoom and one pan apply to all of it.

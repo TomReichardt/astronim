@@ -6,7 +6,6 @@ opacity accordingly.  It hides itself when the rate is negligible, so
 the annotation only appears while something is actually happening.
 """
 
-import numpy as np
 from manim import Text
 
 from ...quantities import parse_color
@@ -35,10 +34,13 @@ class RateArtist(Artist):
         Font size.
     gap : float, optional
         Distance above the body's surface, in scene units.
-    color : str or tuple, optional
+    stroke_color : str or tuple, optional
         Text colour.
     threshold : float, optional
         Rates below this magnitude hide the label.
+    name : str, optional
+        Artist name, used by ``node.artist(...)``.  Defaults to
+        ``"rate"``.
     """
 
     def __init__(
@@ -53,18 +55,19 @@ class RateArtist(Artist):
         gap=0.45,
         color="#ffd27a",
         threshold=1e-9,
+        name="rate",
     ):
-        super().__init__()
+        super().__init__(name=name)
         self.body, self.rate = body, rate
         self.scale, self.unit, self.symbol = float(scale), unit, symbol
         self.gap, self.threshold = float(gap), float(threshold)
         self.font_size = int(font_size)
-        self.color = to_manim_color(parse_color(color))
-        self.text = Text("", font_size=self.font_size, color=self.color)
-        self.mob.add(self.text)
+        self.stroke_color = to_manim_color(parse_color(color))
+        self.text = Text("", font_size=self.font_size, color=self.stroke_color)
+        self.add(self.text)
         self._last = None
 
-    def update(self, frame):
+    def update_from_frame(self, frame):
         """Redraw the label for ``frame``.
 
         Parameters
@@ -72,16 +75,16 @@ class RateArtist(Artist):
         frame : Frame
             The evaluated frame.
         """
-        t = float(np.asarray(frame.t).reshape(-1)[0])
-        value = float(self.rate(t))
+        value = float(self.rate(frame.now))
         if abs(value) < self.threshold:
             self.text.set_opacity(0.0)
             return
         label = f"{self.symbol} = {abs(value) * self.scale:.1f} {self.unit}"
         if label != self._last:
             self._last = label
-            self.text.become(Text(label, font_size=self.font_size, color=self.color))
-        p = frame.pos[self.body]
-        r = max(float(frame.radius[self.body]), 0.03)
+            self.text.become(Text(label, font_size=self.font_size, color=self.stroke_color))
+        st = frame[self.body]
+        p = st.pos
+        r = max(float(st.radius), 0.03)
         self.text.move_to([float(p[0]), float(p[1]) + r + self.gap, 0.0])
-        self.text.set_opacity(1.0 if bool(frame.active[self.body]) else 0.0)
+        self.text.set_opacity(1.0 if bool(st.active) else 0.0)

@@ -67,12 +67,12 @@ class DotArtist(Artist):
     """Draws a node as a dot at its position (no manim needed to test)."""
 
     def __init__(self, node):
-        super().__init__()
+        super().__init__(name="dot")
         self.node = node
         self.last = None
 
-    def update(self, frame):
-        self.last = np.asarray(frame.pos[frame.system.resolve(self.node)], dtype=float)
+    def update_from_frame(self, frame):
+        self.last = np.asarray(frame[self.node].pos, dtype=float)
 
 
 # Register the physics.  The render side needs nothing beyond the class.

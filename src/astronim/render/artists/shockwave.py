@@ -32,7 +32,7 @@ class ShockwaveArtist(Artist):
         Simulation time of the explosion.
     duration : float
         How long the whole effect lasts, in simulation time.
-    color : str or tuple, optional
+    stroke_color : str or tuple, optional
         Colour of the flash and rings.
     opacity : float, optional
         Peak opacity.
@@ -45,9 +45,10 @@ class ShockwaveArtist(Artist):
     z_index : int or None, optional
         Draw order.  Defaults to ``-1`` so the blast sits behind the
         stars.
+    name : str, optional
+        Artist name, used by ``node.artist(...)``.  Defaults to
+        ``"shockwave"``.
     """
-
-    role = "shockwave"
 
     def __init__(
         self,
@@ -61,27 +62,28 @@ class ShockwaveArtist(Artist):
         flash_radius=0.55,
         max_radius=3.4,
         z_index=-1,
+        name="shockwave",
     ):
-        super().__init__()
+        super().__init__(name=name)
         self.body = body
         self.t_boom = float(t_boom)
         self.duration = duration
         self.opacity = opacity
         self.flash_radius = flash_radius
         self.max_radius = max_radius
-        self.color = color
+        self.stroke_color = color
 
         self.flash = Circle(radius=1.0, stroke_width=0, fill_opacity=0.0)
-        self.mob.add(self.flash)
+        self.add(self.flash)
         self.rings = []
         for _ in range(int(rings)):
             ring = Circle(radius=1.0, stroke_width=3, fill_opacity=0.0)
-            self.mob.add(ring)
+            self.add(ring)
             self.rings.append(ring)
         if z_index is not None:
-            self.mob.set_z_index(z_index)
+            self.set_z_index(z_index)
 
-    def update(self, frame):
+    def update_from_frame(self, frame):
         """Redraw the blast for ``frame``.
 
         Parameters
@@ -89,19 +91,18 @@ class ShockwaveArtist(Artist):
         frame : Frame
             The evaluated frame.
         """
-        t = float(np.asarray(frame.t).reshape(-1)[0])
         duration = float(resolve(self.duration, frame))
         opacity = float(resolve(self.opacity, frame))
         max_radius = float(resolve(self.max_radius, frame))
-        col = to_manim_color(parse_color(resolve(self.color, frame)))
-        u = (t - self.t_boom) / duration
+        col = to_manim_color(parse_color(resolve(self.stroke_color, frame)))
+        u = (frame.now - self.t_boom) / duration
         if not (0.0 <= u <= 1.0):
             self.flash.set_fill(opacity=0.0)
             for ring in self.rings:
                 ring.set_stroke(opacity=0.0)
             return
 
-        centre = [float(v) for v in np.asarray(frame.pos[self.body])[:2]] + [0.0]
+        centre = [float(v) for v in np.asarray(frame[self.body].pos)[:2]] + [0.0]
 
         # The flash is brief: brightest at the instant of the event.
         flash_op = opacity * max(0.0, 1.0 - u / 0.25) ** 2

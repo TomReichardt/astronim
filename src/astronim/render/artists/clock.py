@@ -24,6 +24,9 @@ class ClockArtist(Artist):
         Font size.
     corner : manim direction, optional
         Screen corner for the readout.
+    name : str, optional
+        Artist name, used by ``node.artist(...)``.  Defaults to
+        ``"clock"``.
 
     Examples
     --------
@@ -39,8 +42,8 @@ class ClockArtist(Artist):
         "Gyr": (1e9, 2),
     }
 
-    def __init__(self, fmt=None, *, unit="yr", decimals=None, font_size=24, corner=UL):
-        super().__init__()
+    def __init__(self, fmt=None, *, unit="yr", decimals=None, font_size=24, corner=UL, name="clock"):
+        super().__init__(name=name)
         if fmt is None:
             if unit not in self.UNITS:
                 raise ValueError(f"unit must be one of {sorted(self.UNITS)}, got {unit!r}")
@@ -51,10 +54,10 @@ class ClockArtist(Artist):
         self.font_size, self.corner = font_size, corner
         self._last = None
         self.text = Text(self.fmt(0.0), font_size=font_size).to_corner(corner)
-        self.mob.add(self.text)
+        self.add(self.text)
 
-    def update(self, frame):
-        label = self.fmt(float(frame.t))
+    def update_from_frame(self, frame):
+        label = self.fmt(frame.now)
         if label != self._last:
             self._last = label
             self.text.become(Text(label, font_size=self.font_size).to_corner(self.corner))
