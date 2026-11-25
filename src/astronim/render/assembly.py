@@ -16,13 +16,25 @@ and event visuals all arrive the same way.
 The ``artists=`` argument to ``SystemView`` is an escape hatch for the
 cases where the node cannot say: a dict overrides individual nodes, and
 a plain list replaces the whole assembly.
+
+Every artist that comes from a node's cache is copied on the way out, so
+each view owns its own mobjects.  Without the copy two views of one
+system would share them, and redrawing one would move the other's.
+Artists you pass in explicitly are used as given -- they are yours, and
+you may well want to keep hold of them.
 """
+
+import copy
 
 __all__ = ["assemble"]
 
 
 def assemble(system, artists=None):
     """Build the flat, ordered list of artists for ``system``.
+
+    Artists taken from a node's cache are copied, so the caller owns
+    them: the cache is a *template*, and each view gets its own mobjects.
+    Artists passed in explicitly are used as given.
 
     Parameters
     ----------
@@ -46,6 +58,7 @@ def assemble(system, artists=None):
     if isinstance(artists, dict):
         out = []
         for node in system.nodes:
-            out.extend(artists.get(node, node.artists))
+            given = artists.get(node)
+            out.extend(given if given is not None else (copy.deepcopy(a) for a in node.artists))
         return out
-    return [a for node in system.nodes for a in node.artists]
+    return [copy.deepcopy(a) for node in system.nodes for a in node.artists]

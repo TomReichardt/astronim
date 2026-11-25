@@ -19,6 +19,8 @@ face the camera (a "billboard"), so flat shapes like discs and labels
 stay readable from any viewing angle.
 """
 
+import copy
+
 import numpy as np
 from manim import UP, ManimColor, VGroup
 
@@ -75,6 +77,40 @@ def _vec3(x):
     return np.asarray(x, dtype=float).reshape(3)
 
 
+def _copy_keeping_nodes(value, memo):
+    """Deepcopy ``value``, but keep any :class:`~astronim.nodes.Node` as-is.
+
+    An artist's attributes are mostly mobjects and style values, which
+    should be copied, plus references to the nodes it draws, which must
+    not be.  Nodes can also be nested inside a container (a trail holds
+    ``orbits=(group, n)``), so containers are rebuilt element by element
+    rather than deep-copied wholesale.
+
+    Parameters
+    ----------
+    value : object
+        The attribute value to copy.
+    memo : dict
+        The ``deepcopy`` memo, so shared submobjects stay shared.
+
+    Returns
+    -------
+    object
+        A copy of ``value`` with node references preserved.
+    """
+    from ..nodes import Node
+
+    if isinstance(value, Node):
+        return value
+    if isinstance(value, tuple):
+        return tuple(_copy_keeping_nodes(v, memo) for v in value)
+    if isinstance(value, list):
+        return [_copy_keeping_nodes(v, memo) for v in value]
+    if isinstance(value, dict):
+        return {k: _copy_keeping_nodes(v, memo) for k, v in value.items()}
+    return copy.deepcopy(value, memo)
+
+
 class Artist(VGroup):
     """Draws one aspect of the system.
 
@@ -115,6 +151,25 @@ class Artist(VGroup):
     def __init__(self, *, name=None, **kwargs):
         super().__init__(name=name, **kwargs)
         self.visible = True
+
+    def __deepcopy__(self, memo):
+        """Copy this artist, keeping the nodes it draws.
+
+        An artist holds references to the nodes it draws (``self.body``,
+        ``self.group``, ...).  A plain deepcopy would duplicate those
+        nodes too, and the copy would then look up a node that is not in
+        the system.  Nodes are therefore shared, and everything else --
+        the mobjects, the style attributes -- is copied.
+
+        This is what lets two views of one system coexist: each gets its
+        own mobjects, so redrawing one does not move the other's.
+        """
+        cls = self.__class__
+        new = cls.__new__(cls)
+        memo[id(self)] = new
+        for key, value in self.__dict__.items():
+            new.__dict__[key] = _copy_keeping_nodes(value, memo)
+        return new
 
     def shown(self, frame):
         """Whether this artist should be drawn for ``frame``.

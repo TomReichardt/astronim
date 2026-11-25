@@ -1,5 +1,7 @@
 """Tests for how SystemView assembles artists from the nodes."""
 
+import copy
+
 import numpy as np
 import pytest
 
@@ -46,6 +48,29 @@ class TestAssembly:
         assert any(isinstance(x, OrbitGuideArtist) for x in view.artists)
         assert any(isinstance(x, BarycentreArtist) for x in view.artists)
         assert any(isinstance(x, LabelArtist) for x in view.artists)
+
+    def test_two_views_do_not_share_mobjects(self):
+        # A node caches its artists, so without a copy two views of one
+        # system would share them and redrawing one would move the
+        # other's mobjects.
+        sys = _binary()
+        v1, v2 = SystemView(sys), SystemView(sys)
+        assert v1.artists[0] is not v2.artists[0]
+        v1.progress.set_value(0.25)
+        v2.progress.set_value(0.75)
+        v1.refresh()
+        before = v1.artists[0].get_center().copy()
+        v2.refresh()
+        assert np.allclose(v1.artists[0].get_center(), before)
+
+    def test_a_copied_artist_still_draws_its_node(self):
+        # The copy must keep the node reference, or frame[node] would
+        # look up a node that is not in the system.
+        sys = _binary()
+        a = sys.find("a")
+        artist = copy.deepcopy(a.artist("sphere"))
+        assert artist.body is a
+        artist.update_from_frame(sys.evaluate(0.5))
 
     def test_plain_list_manual(self):
         # A plain list gives full manual control.
@@ -620,7 +645,9 @@ class TestPipeline:
 
         sys = _binary()
         bin_ = sys.find("bin")
-        trail = next(a for a in assemble(sys) if isinstance(a, TrailArtist))
+        # Style the node's own artist: assemble() copies the cache, so a
+        # change made to a copy would not survive the next assemble().
+        trail = next(a for a in bin_.artists if isinstance(a, TrailArtist))
         trail.relative_to = bin_
         trail.orbits = (bin_, 1.0)
         trail.stroke_width = 3.0
