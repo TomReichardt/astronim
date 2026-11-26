@@ -14,6 +14,6 @@ they implement, so the tree stays generic and is composed purely
 through placements and artists.
 """
 
-from .base import Group, Leaf, Node, Placement, Switch
+from .base import Group, Leaf, Node, Placement, PlacementContext, Switch
 
-__all__ = ["Node", "Leaf", "Group", "Switch", "Placement"]
+__all__ = ["Node", "Leaf", "Group", "Switch", "Placement", "PlacementContext"]

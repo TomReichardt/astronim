@@ -266,10 +266,11 @@ class TestScale:
         from astronim import Group, Placement
 
         class Offset(Placement):
-            def place(self, group, system, c, active, s, t, pos, act):
+            def place(self, group, ctx):
                 for i, child in enumerate(group.children()):
-                    off = np.stack([np.full_like(t, 50.0 * (i + 1)), np.zeros_like(t), np.zeros_like(t)], axis=-1)
-                    system._place(child, c + off, active, s, t, pos, act)
+                    x = np.full_like(ctx.t, 50.0 * (i + 1))
+                    off = np.stack([x, np.zeros_like(ctx.t), np.zeros_like(ctx.t)], axis=-1)
+                    ctx.place(child, ctx.c + off)
 
         a = Body("a", mass=1.0, radius=0.1)
         b = Body("b", mass=1.0, radius=0.1)

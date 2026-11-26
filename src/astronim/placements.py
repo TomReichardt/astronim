@@ -48,17 +48,17 @@ class TablePlacement(Placement):
     def __init__(self, offsets):
         self.offsets = {node: (as_quantity(x), as_quantity(y)) for node, (x, y) in dict(offsets).items()}
 
-    def place(self, group, system, c, active, s, t, pos, act):
+    def place(self, group, ctx):
         for child in group.children():
             pair = self.offsets.get(child)
             if pair is None:
-                system._place(child, c, active, s, t, pos, act)
+                ctx.place(child, ctx.c)
                 continue
             x, y = pair
-            x = np.asarray(x(t), dtype=float)
-            y = np.asarray(y(t), dtype=float)
+            x = np.asarray(x(ctx.t), dtype=float)
+            y = np.asarray(y(ctx.t), dtype=float)
             offset = np.stack([x, y, np.zeros_like(x)], axis=-1)
-            system._place(child, c + offset, active, s, t, pos, act)
+            ctx.place(child, ctx.c + offset)
 
     def describe(self, t):
         """One-line summary for :meth:`System.tree_str`."""

@@ -17,9 +17,91 @@ they implement, so the tree itself stays generic and is composed purely
 through placements and artists.
 """
 
+from dataclasses import dataclass, replace
+from typing import TYPE_CHECKING
+
 import numpy as np
 
-__all__ = ["Node", "Leaf", "Group", "Switch", "Placement"]
+if TYPE_CHECKING:
+    from ..systems.base import System
+
+__all__ = ["Node", "Leaf", "Group", "Switch", "Placement", "PlacementContext"]
+
+
+@dataclass(frozen=True)
+class PlacementContext:
+    """Everything a placement needs to position one group's children.
+
+    A placement is called once per group per evaluation, and it needs
+    four things: the system (for its log map and speed), the progress and
+    time arrays being evaluated, and the output dicts it fills in.  It
+    also needs to know *where* the group sits and whether it is active.
+
+    Passing those as eight positional arguments made every call site
+    unreadable, so they travel together in this object instead.  A
+    placement reads ``ctx.s``, ``ctx.t``, ``ctx.c`` and calls
+    :meth:`place` to recurse into a child::
+
+        def place(self, group, ctx):
+            a, b = group.children()
+            ctx.place(a, ctx.c + offset_a)
+            ctx.place(b, ctx.c - offset_b)
+
+    Attributes
+    ----------
+    system : System
+        The system being evaluated.
+    s, t : ndarray
+        Progress and simulation-time values.
+    pos, act : dict
+        Output dicts, filled in place.
+    c : ndarray
+        Position of the group's barycentre.
+    active : ndarray
+        Active mask for the group.
+    """
+
+    system: "System"
+    s: np.ndarray
+    t: np.ndarray
+    pos: dict
+    act: dict
+    c: np.ndarray
+    active: np.ndarray
+
+    def at(self, centre, active=None):
+        """A copy of this context centred on ``centre``.
+
+        Parameters
+        ----------
+        centre : ndarray
+            The new barycentre.
+        active : ndarray, optional
+            The new active mask (default: unchanged).
+
+        Returns
+        -------
+        PlacementContext
+            The shifted context.
+        """
+        return replace(self, c=centre, active=self.active if active is None else active)
+
+    def place(self, node, centre, active=None):
+        """Place ``node`` and its subtree at ``centre``.
+
+        This is the recursion callback a placement uses for its children;
+        it is the only way a placement should reach back into the system.
+
+        Parameters
+        ----------
+        node : Node
+            The child to place.
+        centre : ndarray
+            Position of the child's barycentre.
+        active : ndarray, optional
+            Active mask for the child (default: the parent's).
+        """
+        self.system._place(node, self.at(centre, active))
 
 
 class Node:
@@ -174,7 +256,7 @@ class Node:
         for c in self.children():
             yield from c.walk()
 
-    def place_children(self, system, c, active, s, t, pos, act):
+    def place_children(self, system, ctx):
         """Place this node's children given the node's barycentre ``c``.
 
         The default (a leaf) does nothing.  Internal nodes delegate to
@@ -184,15 +266,8 @@ class Node:
         ----------
         system : System
             The system being evaluated.
-        c : ndarray
-            Position of this node's barycentre (in whatever units the
-            system's active scale produces).
-        active : ndarray
-            Active mask for this node.
-        s, t : ndarray
-            Progress and simulation-time values.
-        pos, act : dict
-            Output dicts, filled in place.
+        ctx : PlacementContext
+            The evaluation state, centred on this node's barycentre.
         """
         return
 
@@ -276,26 +351,38 @@ class Placement:
     A :class:`Placement` encapsulates *how* a group's children are
     arranged and moved.  Concrete placements (e.g. :class:`OrbitPlacement`,
     :class:`ConcentricPlacement`) implement :meth:`place`.
+
+    A placement is the *only* thing that knows how a group's children
+    move, so it is also where any physics specific to that arrangement
+    lives.  It may precompute global state in :meth:`prepare`, which
+    :class:`~astronim.systems.base.System` calls once at build time.
     """
 
-    def place(self, group, system, c, active, s, t, pos, act):
-        """Place ``group``'s children given the group's barycentre ``c``.
+    def prepare(self, system):
+        """Precompute anything that needs the whole system.
+
+        Called once, after the tree is built and before the first
+        evaluation.  Most placements need nothing here; one whose motion
+        depends on an integral over the whole animation (an orbit's
+        accumulated phase, say) computes it here.
+
+        Parameters
+        ----------
+        system : System
+            The system this placement belongs to.
+        """
+        return
+
+    def place(self, group, ctx):
+        """Place ``group``'s children.
 
         Parameters
         ----------
         group : Group
             The group whose children to place.
-        system : System
-            The system being evaluated.
-        c : ndarray
-            Position of the group's barycentre (in whatever units the
-            system's active scale produces).
-        active : ndarray
-            Active mask for the group.
-        s, t : ndarray
-            Progress and simulation-time values.
-        pos, act : dict
-            Output dicts, filled in place.
+        ctx : PlacementContext
+            The evaluation state, centred on this group's barycentre.
+            Call ``ctx.place(child, centre)`` to recurse.
         """
         raise NotImplementedError
 
@@ -384,28 +471,21 @@ class Group(Node):
         """
         return sum(c.mass_at(t) for c in self._children)
 
-    def place_children(self, system, c, active, s, t, pos, act):
+    def place_children(self, system, ctx):
         """Place children via this group's placement strategy.
 
         Parameters
         ----------
         system : System
             The system being evaluated.
-        c : ndarray
-            Position of this group's barycentre (in whatever units the
-            system's active scale produces).
-        active : ndarray
-            Active mask for this group.
-        s, t : ndarray
-            Progress and simulation-time values.
-        pos, act : dict
-            Output dicts, filled in place.
+        ctx : PlacementContext
+            The evaluation state, centred on this group's barycentre.
         """
         if self.placement is not None:
-            self.placement.place(self, system, c, active, s, t, pos, act)
+            self.placement.place(self, ctx)
         else:
             for child in self._children:
-                system._place(child, c, active, s, t, pos, act)
+                ctx.place(child, ctx.c)
 
 
 class Switch(Node):

@@ -67,13 +67,13 @@ class OrbitPlacement(Placement):
         self.periapsis = as_quantity(periapsis)
         self.direction = direction
 
-    def place(self, group, system, c, active, s, t, pos, act):
+    def place(self, group, ctx):
         a, b = group.children()
-        mech = system.mechanics[type(self)]
-        el = mech.elements(group, s, t)
+        mech = ctx.system.mechanics[type(self)]
+        el = mech.elements(group, ctx.s, ctx.t)
         rel = mech.rel_vector(group, el)
-        system._place(a, c + el["wa"][..., None] * rel, active, s, t, pos, act)
-        system._place(b, c - el["wb"][..., None] * rel, active, s, t, pos, act)
+        ctx.place(a, ctx.c + el["wa"][..., None] * rel)
+        ctx.place(b, ctx.c - el["wb"][..., None] * rel)
 
 
 class OrbitGroup(Group):
@@ -247,6 +247,6 @@ class ConcentricPlacement(Placement):
     not move.
     """
 
-    def place(self, group, system, c, active, s, t, pos, act):
+    def place(self, group, ctx):
         for child in group.children():
-            system._place(child, c, active, s, t, pos, act)
+            ctx.place(child, ctx.c)

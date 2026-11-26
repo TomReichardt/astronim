@@ -25,9 +25,9 @@ from astronim.systems.mechanics import PLACEMENT_MECHANICS, Mechanics
 class BreathingPlacement(Placement):
     """Children sit on a ring whose radius pulses with progress."""
 
-    def place(self, group, system, c, active, s, t, pos, act):
-        mech = system.mechanics_for(BreathingPlacement)
-        radius = mech.radius_at(s)
+    def place(self, group, ctx):
+        mech = ctx.system.mechanics_for(BreathingPlacement)
+        radius = mech.radius_at(ctx.s)
         n = len(group.children())
         for i, child in enumerate(group.children()):
             angle = 2.0 * np.pi * i / n
@@ -35,7 +35,7 @@ class BreathingPlacement(Placement):
                 [radius * np.cos(angle), radius * np.sin(angle), np.zeros_like(radius)],
                 axis=-1,
             )
-            system._place(child, c + offset, active, s, t, pos, act)
+            ctx.place(child, ctx.c + offset)
 
 
 class BreathingMechanics(Mechanics):

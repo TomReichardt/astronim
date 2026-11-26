@@ -33,7 +33,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from ..bodies import Body
-from ..nodes import Group, Node, Switch
+from ..nodes import Group, Node, PlacementContext, Switch
 from ..scale import fit_scale, log_scale, system_extent
 from .mechanics import for_placement
 from .timemap import TimeMap
@@ -465,13 +465,13 @@ class System:
         return self.mechanics.get(placement_type)
 
     # -- evaluation -------------------------------------------------------
-    def _place(self, node, c, active, s, t, pos, act):
+    def _place(self, node, ctx):
         """Fill positions for ``node`` and its subtree.
 
-        ``c`` is the position of ``node``'s barycentre; ``pos`` and
-        ``act`` are the output dicts being filled.  Internal nodes
-        delegate to their placement strategy via ``place_children``;
-        ``Switch`` nodes place each stage with its own active mask.
+        ``ctx`` carries the node's barycentre and active mask, plus the
+        output dicts being filled.  Internal nodes delegate to their
+        placement strategy; ``Switch`` nodes place each stage with its
+        own active mask.
 
         Positions are in physical units, except that the semi-major axis
         is log-compressed when the system was built with ``log=True``.
@@ -480,22 +480,16 @@ class System:
         ----------
         node : Node
             The node to place.
-        c : ndarray
-            Position of ``node``'s barycentre.
-        active : ndarray
-            Active mask for ``node``.
-        s, t : ndarray
-            Progress and simulation-time values.
-        pos, act : dict
-            Output dicts, filled in place.
+        ctx : PlacementContext
+            The evaluation state, centred on ``node``'s barycentre.
         """
-        c = c + self._offset(node, t)
-        pos[node], act[node] = c, active
+        c = ctx.c + self._offset(node, ctx.t)
+        ctx.pos[node], ctx.act[node] = c, ctx.active
         if isinstance(node, Switch):
             for i, st in enumerate(node.stages):
-                self._place(st, c, active & node.stage_active(i, t), s, t, pos, act)
+                ctx.place(st, c, ctx.active & node.stage_active(i, ctx.t))
         else:
-            node.place_children(self, c, active, s, t, pos, act)
+            node.place_children(self, ctx.at(c))
 
     def _offset(self, node, t):
         """Displacement of ``node``'s centre at time ``t`` (zeros if none)."""
@@ -529,7 +523,16 @@ class System:
         s = np.asarray(s, dtype=float)
         t = self.time_map(s)
         pos, act = {}, {}
-        self._place(self.root, np.zeros(s.shape + (3,)), np.ones(s.shape, dtype=bool), s, t, pos, act)
+        ctx = PlacementContext(
+            system=self,
+            s=s,
+            t=t,
+            pos=pos,
+            act=act,
+            c=np.zeros(s.shape + (3,)),
+            active=np.ones(s.shape, dtype=bool),
+        )
+        self._place(self.root, ctx)
         if not with_props:
             return Frame(self, s, t, pos, act, {}, {}, self.scale)
         bodies = self.nodes_of(Body)
