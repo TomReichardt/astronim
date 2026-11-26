@@ -81,24 +81,6 @@ class TestProjection:
         assert np.allclose(rotation(ManimCamera()), np.eye(3))
         assert np.allclose(rotation(None), np.eye(3))
 
-    def test_screen_matrix_matches_project(self):
-        # Anything that maps a shape rather than a point (a ring that
-        # should foreshorten) needs the linear part on its own.
-        from manim import ThreeDCamera
-
-        from astronim.render.projection import screen_matrix
-
-        cam = ThreeDCamera(phi=0.9, theta=-1.2, focal_distance=1e9)
-        rot = rotation(cam)
-        pos = np.array([[1.0, 2.0, 3.0], [-2.0, 0.5, 1.0]])
-        for zoom in (1.0, 3.5):
-            assert np.allclose(project(pos, rot=rot, zoom=zoom), pos @ screen_matrix(rot, zoom).T)
-
-    def test_screen_matrix_is_the_identity_by_default(self):
-        from astronim.render.projection import screen_matrix
-
-        assert np.allclose(screen_matrix(), np.eye(3))
-
     def test_systemview_accepts_a_manim_camera(self):
         # The view does not own the orientation; it reads it off whatever
         # camera the scene is using.
@@ -135,9 +117,10 @@ class TestSystemIsPhysical:
         frame = sys.evaluate(0.0)
         assert np.isclose(float(frame.radius[sys.find("a")]), 0.1)
 
-    def test_frame_zoom_is_none_without_a_view(self):
+    def test_frame_has_no_projection_without_a_view(self):
+        # A System is purely physical: no view means no screen mapping.
         sys = _binary()
-        assert sys.evaluate(0.0).zoom is None
+        assert sys.evaluate(0.0).project is None
 
     def test_no_log_map_by_default(self):
         sys = _binary()

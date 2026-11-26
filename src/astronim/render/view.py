@@ -211,14 +211,39 @@ class SystemView(VGroup):
         rot = rotation(self.camera)
         frame.pos = {n: project(p, rot=rot, zoom=zoom, pan=pan) for n, p in frame.pos.items()}
         frame.radius = {b: r * self.body_scale * zoom for b, r in frame.radius.items()}
-        frame.zoom = zoom
-        frame.rot = rot
+        # Artists that draw something the frame does not contain (an orbit
+        # curve, a trail, a ring) map it through this, so they land where
+        # the bodies did without knowing anything about cameras.
+        frame.project = self._projection(rot)
         for a in self.artists:
             if a.shown(frame):
                 a.update_from_frame(frame)
             else:
                 a.set_opacity(0.0)
         return self
+
+    def _projection(self, rot):
+        """A ``(points, s) -> points`` mapping for this view.
+
+        The zoom and pan may vary over time, so the mapping resolves them
+        per sample: a trail spanning a range of progress needs each point
+        mapped with the zoom in effect when it was drawn.
+
+        Parameters
+        ----------
+        rot : ndarray
+            Shape ``(3, 3)`` rotation to project with.
+
+        Returns
+        -------
+        callable
+            ``(points, s) -> points``, both shape ``(..., 3)``.
+        """
+
+        def project_at(points, s):
+            return project(points, rot=rot, zoom=self.zoom_at(s), pan=self.pan_at(s))
+
+        return project_at
 
     def zoom_at(self, s):
         """The zoom in effect at animation progress ``s``.

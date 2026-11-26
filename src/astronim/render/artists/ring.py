@@ -4,7 +4,6 @@ from manim import Annulus
 
 from ...quantities import parse_color
 from ..base import Artist, _vec3, resolve, to_manim_color
-from ..projection import screen_matrix
 
 __all__ = ["RingArtist"]
 
@@ -86,8 +85,7 @@ class RingArtist(Artist):
             Shape ``(n, 3)`` screen points, centred on the origin.
         """
         flat = Annulus(inner_radius=inner, outer_radius=outer, fill_opacity=1.0, stroke_width=0)
-        zoom = 1.0 if frame.zoom is None else frame.zoom
-        return flat.points @ screen_matrix(frame.rot, zoom).T
+        return frame.to_screen(flat.points)
 
     def update_from_frame(self, frame):
         r = frame.system.resolve(self.ring)

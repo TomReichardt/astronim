@@ -58,7 +58,7 @@ class NodeState:
     ----------
     pos : ndarray
         ``(..., 3)`` position, in whatever units the frame carries
-        (scene units once the view has applied the camera).
+        (scene units once the view has projected it).
     active : bool or ndarray
         False for nodes in an inactive ``Switch`` stage.
     radius : float or ndarray or None
@@ -99,16 +99,11 @@ class Frame:
     props : dict
         Body -> ``{name: value}``; ``'color'`` is ``(..., 3)`` RGB, the
         rest scalar.
-    rot : ndarray or None
-        ``(3, 3)`` rotation the render layer projected with, taken from
-        the scene's manim camera.  ``None`` means the top-down view.
-    zoom : float, callable, or None
-        Scene units per system unit, as applied by the render layer for
-        this frame.  Artists that need to convert a length (e.g. a ring's
-        radii) use this.
-    pan : array_like or callable
-        ``(2,)`` screen offset in scene units, as applied by the render
-        layer for this frame.
+    project : callable or None
+        ``(points, s=None) -> points``, mapping this frame's units to
+        screen coordinates.  The render layer supplies it; ``None`` means
+        the frame is already in the units the caller wants, so
+        :meth:`to_screen` is the identity.
     """
 
     system: "System"
@@ -118,9 +113,7 @@ class Frame:
     active: dict
     radius: dict
     props: dict
-    rot: np.ndarray | None = None
-    zoom: float | None = None
-    pan: object = (0.0, 0.0)
+    project: object = None
 
     def __getitem__(self, ref) -> NodeState:
         """Everything this frame knows about one node.
@@ -171,10 +164,11 @@ class Frame:
     def to_screen(self, points, s=None):
         """Map system-unit positions to screen coordinates.
 
-        The render layer fills in ``rot``, ``zoom`` and ``pan`` before
-        handing the frame to the artists, so an artist that needs to draw
-        something the frame does not already contain (an orbit curve, a
-        trail) can map it the same way the view mapped ``pos``.
+        An artist that needs to draw something the frame does not already
+        contain (an orbit curve, a trail, a ring) maps it the same way the
+        view mapped ``pos``.  A frame straight from
+        :meth:`System.evaluate` has no projection, so this is the identity
+        -- the frame is already in the units the caller asked for.
 
         Parameters
         ----------
@@ -182,7 +176,7 @@ class Frame:
             Shape ``(..., 3)`` positions in the system's own units.
         s : float or array_like, optional
             Progress value(s) the points correspond to.  Needed when the
-            zoom or pan varies over time, so each point gets its own.
+            projection varies over time, so each point gets its own.
             Defaults to the frame's own ``s``.
 
         Returns
@@ -191,53 +185,10 @@ class Frame:
             Shape ``(..., 3)`` screen positions, with ``z`` the depth
             along the viewing direction.
         """
-        from ..render.projection import IDENTITY, project
-
         points = np.asarray(points, dtype=float)
-        s = self.s if s is None else s
-        rot = IDENTITY if self.rot is None else self.rot
-        zoom = 1.0 if self.zoom is None else self.zoom_at(s)
-        pan = self.pan_at(s)
-        return project(points, rot=rot, zoom=zoom, pan=pan)
-
-    def zoom_at(self, s):
-        """The zoom in effect at animation progress ``s``.
-
-        Parameters
-        ----------
-        s : float or array_like
-            Animation progress.
-
-        Returns
-        -------
-        float or ndarray
-            Scene units per system unit.
-        """
-        zoom = self.zoom
-        if not callable(zoom):
-            return float(zoom)
-        s = np.asarray(s, dtype=float)
-        return float(zoom(float(s))) if s.ndim == 0 else np.asarray(zoom(s), dtype=float)
-
-    def pan_at(self, s):
-        """The pan in effect at animation progress ``s``.
-
-        Parameters
-        ----------
-        s : float or array_like
-            Animation progress.
-
-        Returns
-        -------
-        ndarray
-            ``(2,)`` for scalar ``s``, ``(n, 2)`` for an array.
-        """
-        pan = self.pan
-        if not callable(pan):
-            return np.asarray(pan, dtype=float)
-        s = np.asarray(s, dtype=float)
-        out = pan(float(s)) if s.ndim == 0 else pan(s)
-        return np.asarray(out, dtype=float)
+        if self.project is None:
+            return points
+        return self.project(points, self.s if s is None else s)
 
     def centre_of_mass(self, nodes=None):
         """Mass-weighted mean position of the active bodies.

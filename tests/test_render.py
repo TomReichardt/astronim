@@ -270,7 +270,7 @@ def _projected(view):
     zoom = view.zoom_at(s)
     frame.pos = {n: project(p, zoom=zoom) for n, p in frame.pos.items()}
     frame.radius = {b: r * view.body_scale * zoom for b, r in frame.radius.items()}
-    frame.zoom = zoom
+    frame.project = view._projection(rotation(view.camera))
     return frame
 
 
@@ -728,15 +728,16 @@ class TestPipeline:
         assert np.isclose(fit_zoom_at(sys, 0.0, (14.0, 8.0)), fit_zoom_at(sys, 1.0, (14.0, 8.0)))
 
     def test_frame_to_screen_is_the_identity_without_a_view(self):
-        # A frame straight from System.evaluate has no rotation, so the
+        # A frame straight from System.evaluate has no projection, so the
         # mapping is a no-op rather than an error.
         frame = _binary().evaluate(0.0)
         pts = np.array([[1.0, 2.0, 0.0]])
         assert np.allclose(frame.to_screen(pts), pts)
 
-    def test_frame_to_screen_applies_the_zoom(self):
+    def test_frame_to_screen_uses_the_frames_projection(self):
+        # The view hands the frame a mapping; to_screen is that mapping.
         frame = _binary().evaluate(0.0)
-        frame.zoom = 2.0
+        frame.project = lambda pts, s: np.asarray(pts, dtype=float) * 2.0
         pts = np.array([[1.0, 2.0, 0.0]])
         assert np.allclose(frame.to_screen(pts), pts * 2.0)
 
@@ -745,6 +746,7 @@ class TestPipeline:
         sys = _binary()
         view = SystemView(sys)
         frame = sys.evaluate(0.5)
-        frame.rot, frame.zoom = rotation(view.camera), view.zoom_at(0.5)
+        frame.project = view._projection(rotation(view.camera))
         p = np.asarray(frame.pos[sys.find("a")], dtype=float)
-        assert np.allclose(frame.to_screen(p), project(p, rot=frame.rot, zoom=frame.zoom, pan=view.pan_at(0.5)))
+        expected = project(p, rot=rotation(view.camera), zoom=view.zoom_at(0.5), pan=view.pan_at(0.5))
+        assert np.allclose(frame.to_screen(p), expected)
