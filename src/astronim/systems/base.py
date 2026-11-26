@@ -99,14 +99,16 @@ class Frame:
     props : dict
         Body -> ``{name: value}``; ``'color'`` is ``(..., 3)`` RGB, the
         rest scalar.
-    camera : object or None
-        Optional camera used to turn 3D positions into screen coordinates
-        (set by the render layer; ``None`` means the default top-down
-        view).
-    zoom : float or None
+    rot : ndarray or None
+        ``(3, 3)`` rotation the render layer projected with, taken from
+        the scene's manim camera.  ``None`` means the top-down view.
+    zoom : float, callable, or None
         Scene units per system unit, as applied by the render layer for
         this frame.  Artists that need to convert a length (e.g. a ring's
         radii) use this.
+    pan : array_like or callable
+        ``(2,)`` screen offset in scene units, as applied by the render
+        layer for this frame.
     """
 
     system: "System"
@@ -116,8 +118,9 @@ class Frame:
     active: dict
     radius: dict
     props: dict
-    camera: object = None
+    rot: np.ndarray | None = None
     zoom: float | None = None
+    pan: object = (0.0, 0.0)
 
     def __getitem__(self, ref) -> NodeState:
         """Everything this frame knows about one node.
@@ -168,8 +171,8 @@ class Frame:
     def to_screen(self, points, s=None):
         """Map system-unit positions to screen coordinates.
 
-        The render layer fills in ``camera`` and ``zoom`` before handing
-        the frame to the artists, so an artist that needs to draw
+        The render layer fills in ``rot``, ``zoom`` and ``pan`` before
+        handing the frame to the artists, so an artist that needs to draw
         something the frame does not already contain (an orbit curve, a
         trail) can map it the same way the view mapped ``pos``.
 
@@ -185,15 +188,56 @@ class Frame:
         Returns
         -------
         ndarray
-            Shape ``(..., 3)`` screen positions, with ``z = 0``.
+            Shape ``(..., 3)`` screen positions, with ``z`` the depth
+            along the viewing direction.
         """
+        from ..render.projection import IDENTITY, project
+
         points = np.asarray(points, dtype=float)
-        if self.camera is None:
-            return points if self.zoom is None else points * self.zoom
         s = self.s if s is None else s
-        zoom = self.camera.zoom_at(s) if callable(self.camera.zoom) else self.zoom
-        pan = self.camera.pan_at(s) if callable(self.camera.pan) else self.camera.pan
-        return self.camera.apply(points, zoom=zoom, pan=pan)
+        rot = IDENTITY if self.rot is None else self.rot
+        zoom = 1.0 if self.zoom is None else self.zoom_at(s)
+        pan = self.pan_at(s)
+        return project(points, rot=rot, zoom=zoom, pan=pan)
+
+    def zoom_at(self, s):
+        """The zoom in effect at animation progress ``s``.
+
+        Parameters
+        ----------
+        s : float or array_like
+            Animation progress.
+
+        Returns
+        -------
+        float or ndarray
+            Scene units per system unit.
+        """
+        zoom = self.zoom
+        if not callable(zoom):
+            return float(zoom)
+        s = np.asarray(s, dtype=float)
+        return float(zoom(float(s))) if s.ndim == 0 else np.asarray(zoom(s), dtype=float)
+
+    def pan_at(self, s):
+        """The pan in effect at animation progress ``s``.
+
+        Parameters
+        ----------
+        s : float or array_like
+            Animation progress.
+
+        Returns
+        -------
+        ndarray
+            ``(2,)`` for scalar ``s``, ``(n, 2)`` for an array.
+        """
+        pan = self.pan
+        if not callable(pan):
+            return np.asarray(pan, dtype=float)
+        s = np.asarray(s, dtype=float)
+        out = pan(float(s)) if s.ndim == 0 else pan(s)
+        return np.asarray(out, dtype=float)
 
     def centre_of_mass(self, nodes=None):
         """Mass-weighted mean position of the active bodies.

@@ -1,11 +1,12 @@
-"""Tests for the render Camera and the view-owned zoom."""
+"""Tests for the projection, the view-owned zoom and the anchored pan."""
 
 import numpy as np
 import pytest
 
 from astronim import Body, OrbitGroup, Quantity, System, TimeMap
 from astronim.orbit.group import OrbitPlacement
-from astronim.render import Camera, SystemView
+from astronim.render import SystemView
+from astronim.render.projection import project, rotation
 from astronim.scale import linear_scale, log_scale, system_extent, system_extent_at
 
 
@@ -16,84 +17,89 @@ def _binary(*, log=False):
     return System(g, TimeMap.linear(0.0, 100.0), log=log)
 
 
-class TestCamera:
+class TestProjection:
     def test_default_is_identity(self):
-        # The default top-down camera leaves x, y unchanged and keeps z
-        # as the depth, so manim can sort mobjects back to front.
-        cam = Camera()
+        # The default top-down view leaves x, y unchanged and keeps z as
+        # the depth, so manim can sort mobjects back to front.
         pos = np.array([[1.0, 2.0, 3.0], [-1.0, 0.5, 0.0]])
-        out = cam.project(pos)
-        assert np.allclose(out[:, :2], pos[:, :2])
-        assert np.allclose(out[:, 2], pos[:, 2])
+        out = project(pos)
+        assert np.allclose(out, pos)
 
     def test_rotation_is_orthonormal(self):
-        # The screen basis should be orthonormal: projecting a point
-        # lying in the screen plane preserves its distance from origin.
-        cam = Camera(direction=(0.0, 1.0, 0.0))  # look along +y
-        # A point in the plane perpendicular to the view direction.
-        pos = np.array([[1.0, 0.0, 0.0], [0.0, 0.0, 1.0]])
-        out = cam.project(pos)
-        # Both points lie in the screen plane, so their projected
-        # distance from the origin equals their 3D distance.
-        assert np.allclose(np.linalg.norm(out, axis=1), np.linalg.norm(pos, axis=1))
+        # A rotation must not stretch anything, or a circle would draw as
+        # an ellipse for the wrong reason.
+        from manim import ThreeDCamera
 
-    def test_apply_is_identity_by_default(self):
-        # zoom=1 and pan=(0, 0) means apply() only re-expresses z as the
-        # depth along the view, which for the default camera is z itself.
-        cam = Camera()
-        pos = np.array([[1.0, 2.0, 3.0], [-1.0, 0.5, 0.0]])
-        out = cam.apply(pos)
-        assert out.shape == pos.shape
-        assert np.allclose(out[:, :2], pos[:, :2])
-        assert np.allclose(out[:, 2], pos[:, 2])
+        cam = ThreeDCamera(phi=0.9, theta=-1.2, focal_distance=1e9)
+        rot = rotation(cam)
+        assert np.allclose(rot @ rot.T, np.eye(3))
+        assert np.isclose(np.linalg.det(rot), 1.0)
 
-    def test_apply_zooms(self):
-        cam = Camera(zoom=3.0)
-        out = cam.apply(np.array([[1.0, -2.0, 0.0]]))
+    def test_zoom_scales_the_screen_plane(self):
+        out = project(np.array([[1.0, -2.0, 0.0]]), zoom=3.0)
         assert np.allclose(out[0, :2], [3.0, -6.0])
 
-    def test_apply_pans(self):
-        cam = Camera(pan=(1.0, -1.0))
-        out = cam.apply(np.array([[2.0, 2.0, 0.0]]))
+    def test_pan_offsets_the_screen_plane(self):
+        out = project(np.array([[2.0, 2.0, 0.0]]), pan=(1.0, -1.0))
         assert np.allclose(out[0, :2], [3.0, 1.0])
 
-    def test_apply_zooms_then_pans(self):
+    def test_zoom_then_pan(self):
         # Pan is in scene units, so it is not magnified by the zoom.
-        cam = Camera(zoom=2.0, pan=(1.0, 0.0))
-        out = cam.apply(np.array([[1.0, 0.0, 0.0]]))
+        out = project(np.array([[1.0, 0.0, 0.0]]), zoom=2.0, pan=(1.0, 0.0))
         assert np.allclose(out[0, :2], [3.0, 0.0])
 
     def test_depth_is_the_distance_along_the_view(self):
         # z is kept as depth so manim can sort mobjects back to front.
-        # Looking along +y, a point's depth is its -y.
-        cam = Camera(direction=(0.0, 1.0, 0.0))
-        out = cam.apply(np.array([[0.0, 3.0, 0.0]]))
-        assert np.isclose(out[0, 2], -3.0)
+        from manim import ThreeDCamera
+
+        cam = ThreeDCamera(phi=0.9, theta=-1.2, focal_distance=1e9)
+        rot = rotation(cam)
+        pos = np.array([[1.0, 2.0, 3.0]])
+        out = project(pos, rot=rot)
+        assert np.isclose(out[0, 2], float(pos[0] @ rot[2]))
 
     def test_depth_matches_manims_three_d_camera(self):
-        # astronim's depth must agree with manim's, or a scene rendered
-        # with ThreeDCamera would sort differently from one rendered
-        # with the default camera.
+        # astronim's projection must agree with manim's exactly, or a
+        # scene rendered with ThreeDCamera would not line up.
         from manim import ThreeDCamera
 
         pos = np.array([[1.0, 2.0, 3.0], [-2.0, 0.5, 1.0]])
-        manim_cam = ThreeDCamera(focal_distance=1e9, zoom=1.0)
-        manim_cam.frame_center = np.zeros(3)
-        expected = manim_cam.project_points(pos)[:, 2]
-        assert np.allclose(Camera().apply(pos)[:, 2], expected)
+        for phi, theta, gamma in [(0.0, -np.pi / 2, 0.0), (0.9, -1.2, 0.0), (0.9, -1.2, 0.4)]:
+            cam = ThreeDCamera(phi=phi, theta=theta, gamma=gamma, focal_distance=1e9, zoom=1.0)
+            cam.frame_center = np.zeros(3)
+            assert np.allclose(project(pos, rot=rotation(cam)), cam.project_points(pos))
 
     def test_depth_is_not_zoomed_or_panned(self):
         # Depth is a distance along the view, so the zoom and pan that
         # act on the screen plane must leave it alone.
-        cam = Camera(zoom=4.0, pan=(2.0, -1.0))
-        out = cam.apply(np.array([[0.0, 0.0, 7.0]]))
+        out = project(np.array([[0.0, 0.0, 7.0]]), zoom=4.0, pan=(2.0, -1.0))
         assert np.isclose(out[0, 2], 7.0)
 
-    def test_systemview_accepts_camera(self):
+    def test_rotation_of_a_plain_camera_is_the_identity(self):
+        from manim import Camera as ManimCamera
+
+        assert np.allclose(rotation(ManimCamera()), np.eye(3))
+        assert np.allclose(rotation(None), np.eye(3))
+
+    def test_systemview_accepts_a_manim_camera(self):
+        # The view does not own the orientation; it reads it off whatever
+        # camera the scene is using.
+        from manim import ThreeDCamera
+
+        cam = ThreeDCamera(phi=0.9, theta=-1.2, focal_distance=1e9)
         sys = _binary()
-        cam = Camera(direction=(0.0, 1.0, 0.0))
         view = SystemView(sys, camera=cam)
         assert view.camera is cam
+        # The bodies really are projected with it: the artist was placed
+        # where the tilted projection puts the body, not where the
+        # top-down one would.
+        a = sys.find("a")
+        raw = sys.evaluate(0.0).pos[a]
+        tilted = project(raw, rot=rotation(cam), zoom=view.zoom)
+        flat = project(raw, zoom=view.zoom)
+        assert not np.allclose(tilted, flat)
+        sphere = next(art for art in view.artists if getattr(art, "body", None) is a)
+        assert np.allclose(sphere.get_center(), tilted, atol=1e-6)
 
 
 class TestSystemIsPhysical:
@@ -153,7 +159,7 @@ class TestLogGeometry:
     def test_view_zoom_is_linear_for_a_log_system(self):
         # The system already compressed its orbits; the view only zooms.
         view = SystemView(_binary(log=True))
-        assert view.camera.zoom > 0.0
+        assert view.zoom > 0.0
 
 
 class TestViewScaling:
@@ -161,19 +167,19 @@ class TestViewScaling:
         sys = _binary()
         view = SystemView(sys, frame=(14.222, 8.0))
         # The largest orbit (sep=10) maps to <= half the frame height.
-        assert 0.0 < view.camera.zoom * 10.0 <= 4.0
+        assert 0.0 < view.zoom * 10.0 <= 4.0
 
     def test_view_fit_method(self):
         sys = _binary()
         view = SystemView(sys)
         view.fit(frame=(14.222, 8.0))
-        assert 0.0 < view.camera.zoom * 10.0 <= 4.0
+        assert 0.0 < view.zoom * 10.0 <= 4.0
 
     def test_zoom_is_linear_and_consistent(self):
         # One linear factor for separations and radii, so a length maps to
         # the same scene size whether it is a separation or a radius.
         view = SystemView(_binary(), frame=(14.222, 8.0))
-        z = view.camera.zoom
+        z = view.zoom
         # Equal physical steps map to equal scene steps.
         assert np.isclose(6.0 * z - 5.0 * z, 8.0 * z - 7.0 * z)
         # A separation and a radius of the same physical length map to the
@@ -185,10 +191,10 @@ class TestViewScaling:
         sys = _binary()
         v1 = SystemView(sys, frame=(14.222, 8.0), body_scale=1.0)
         v2 = SystemView(sys, frame=(14.222, 8.0), body_scale=2.0)
-        assert np.isclose(v1.camera.zoom, v2.camera.zoom)
+        assert np.isclose(v1.zoom, v2.zoom)
         a = sys.find("a")
-        r1 = float(v1.system.evaluate(0.0).radius[a]) * v1.body_scale * v1.camera.zoom
-        r2 = float(v2.system.evaluate(0.0).radius[a]) * v2.body_scale * v2.camera.zoom
+        r1 = float(v1.system.evaluate(0.0).radius[a]) * v1.body_scale * v1.zoom
+        r2 = float(v2.system.evaluate(0.0).radius[a]) * v2.body_scale * v2.zoom
         assert np.isclose(r2, 2.0 * r1)
 
     def test_engulfment_is_visible_with_a_shared_zoom(self):
@@ -198,12 +204,12 @@ class TestViewScaling:
         planet = Body("planet", mass=1e-3, radius=0.1)
         g = OrbitGroup(star, planet, sep=1.0, name="orbit")
         view = SystemView(System(g, TimeMap.linear(0.0, 100.0)))
-        z = view.camera.zoom
+        z = view.zoom
         assert 2.0 * z > 1.0 * z
 
     def test_view_accepts_an_explicit_zoom(self):
         view = SystemView(_binary(), zoom=0.2)
-        assert np.isclose(view.camera.zoom, 0.2)
+        assert np.isclose(view.zoom, 0.2)
 
     def test_log_scale_is_applied_before_the_kepler_solve(self):
         # A log scale must be applied to the semi-major axis, not to the
@@ -307,32 +313,24 @@ def _shrinking(*, log=False):
 
 class TestTimeVaryingZoom:
     def test_zoom_at_resolves_a_callable(self):
-        cam = Camera(zoom=lambda s: 1.0 + s)
-        assert np.isclose(cam.zoom_at(0.0), 1.0)
-        assert np.isclose(cam.zoom_at(0.5), 1.5)
+        view = SystemView(_binary(), zoom=lambda s: 1.0 + s)
+        assert np.isclose(view.zoom_at(0.0), 1.0)
+        assert np.isclose(view.zoom_at(0.5), 1.5)
 
     def test_zoom_at_is_vectorised(self):
-        cam = Camera(zoom=lambda s: 1.0 + s)
-        out = cam.zoom_at(np.array([0.0, 0.5, 1.0]))
+        view = SystemView(_binary(), zoom=lambda s: 1.0 + s)
+        out = view.zoom_at(np.array([0.0, 0.5, 1.0]))
         assert np.allclose(out, [1.0, 1.5, 2.0])
 
     def test_zoom_at_passes_a_float_through(self):
-        cam = Camera(zoom=2.5)
-        assert np.isclose(cam.zoom_at(0.7), 2.5)
+        view = SystemView(_binary(), zoom=2.5)
+        assert np.isclose(view.zoom_at(0.7), 2.5)
 
-    def test_apply_requires_an_explicit_zoom_for_a_callable(self):
-        # Only the caller knows the current progress, so apply() cannot
-        # guess; it must be told.
-        cam = Camera(zoom=lambda s: 1.0 + s)
-        with pytest.raises(ValueError, match="zoom is a callable"):
-            cam.apply(np.zeros((2, 3)))
-
-    def test_apply_takes_a_per_position_zoom(self):
+    def test_project_takes_a_per_position_zoom(self):
         # A trail spans a range of progress, so each sample needs its own
         # zoom when the zoom varies over time.
-        cam = Camera()
         pos = np.array([[1.0, 0.0, 0.0], [1.0, 0.0, 0.0]])
-        out = cam.apply(pos, zoom=np.array([1.0, 3.0]))
+        out = project(pos, zoom=np.array([1.0, 3.0]))
         assert np.allclose(out[:, 0], [1.0, 3.0])
 
     def test_zoom_to_fit_keeps_a_shrinking_system_the_same_size(self):
@@ -346,8 +344,8 @@ class TestTimeVaryingZoom:
             view.progress.set_value(s)
             view.refresh()
             f = sys.evaluate(s)
-            z = view.camera.zoom_at(s)
-            seps.append(np.linalg.norm(view.camera.apply(f.pos[a], zoom=z) - view.camera.apply(f.pos[b], zoom=z)))
+            z = view.zoom_at(s)
+            seps.append(np.linalg.norm(project(f.pos[a], zoom=z) - project(f.pos[b], zoom=z)))
         assert np.allclose(seps, seps[0])
 
     def test_fixed_zoom_lets_a_shrinking_system_shrink(self):
@@ -356,9 +354,9 @@ class TestTimeVaryingZoom:
         view = SystemView(sys)
         a, b = sys.find("a"), sys.find("b")
         f0, f1 = sys.evaluate(0.0), sys.evaluate(1.0)
-        z = view.camera.zoom
-        sep0 = np.linalg.norm(view.camera.apply(f0.pos[a], zoom=z) - view.camera.apply(f0.pos[b], zoom=z))
-        sep1 = np.linalg.norm(view.camera.apply(f1.pos[a], zoom=z) - view.camera.apply(f1.pos[b], zoom=z))
+        z = view.zoom
+        sep0 = np.linalg.norm(project(f0.pos[a], zoom=z) - project(f0.pos[b], zoom=z))
+        sep1 = np.linalg.norm(project(f1.pos[a], zoom=z) - project(f1.pos[b], zoom=z))
         assert sep1 < sep0 / 5.0
 
     def test_zoom_to_fit_leaves_the_physics_alone(self):
@@ -391,27 +389,27 @@ def _collapsing():
     return System(g, TimeMap.linear(0.0, 100.0))
 
 
-class TestAnchoredCamera:
+class TestAnchoredPan:
     def test_pan_is_a_callable_when_anchored(self):
-        view = SystemView(_collapsing(), camera=Camera(anchor=True))
-        assert callable(view.camera.pan)
+        view = SystemView(_collapsing(), anchor=True)
+        assert callable(view.pan)
 
     def test_pan_is_static_by_default(self):
         view = SystemView(_collapsing())
-        assert not callable(view.camera.pan)
-        assert np.allclose(view.camera.pan, [0.0, 0.0])
+        assert not callable(view.pan)
+        assert np.allclose(view.pan, [0.0, 0.0])
 
     def test_anchor_puts_the_barycentre_at_the_origin(self):
         # The whole point: the centre of mass sits at the centre of the
         # screen, so the bodies orbit the middle rather than the origin.
         sys = _collapsing()
-        view = SystemView(sys, camera=Camera(anchor=True, ease=0.0))
+        view = SystemView(sys, anchor=True, ease=0.0)
         a, b = sys.find("a"), sys.find("b")
         for s in [0.0, 0.25, 0.75, 1.0]:
             f = sys.evaluate(s)
-            z, p = view.camera.zoom_at(s), view.camera.pan_at(s)
-            pa = view.camera.apply(f.pos[a], zoom=z, pan=p)
-            pb = view.camera.apply(f.pos[b], zoom=z, pan=p)
+            z, p = view.zoom_at(s), view.pan_at(s)
+            pa = project(f.pos[a], zoom=z, pan=p)
+            pb = project(f.pos[b], zoom=z, pan=p)
             ma = float(np.asarray(a.mass_at(f.t)))
             mb = float(np.asarray(b.mass_at(f.t)))
             com = (ma * pa + mb * pb) / (ma + mb)
@@ -420,47 +418,43 @@ class TestAnchoredCamera:
     def test_anchor_eases_instead_of_snapping(self):
         # At the mass drop the barycentre jumps; the camera must glide.
         sys = _collapsing()
-        view = SystemView(sys, camera=Camera(anchor=True, ease=0.2))
-        before = view.camera.pan_at(0.499)
-        after = view.camera.pan_at(0.501)
-        settled = view.camera.pan_at(0.9)
+        view = SystemView(sys, anchor=True, ease=0.2)
+        before = view.pan_at(0.499)
+        after = view.pan_at(0.501)
+        settled = view.pan_at(0.9)
         assert np.linalg.norm(after - before) < 0.5 * np.linalg.norm(settled - before)
 
     def test_anchor_ease_zero_snaps(self):
         sys = _collapsing()
-        view = SystemView(sys, camera=Camera(anchor=True, ease=0.0))
-        assert not np.allclose(view.camera.pan_at(0.499), view.camera.pan_at(0.501))
+        view = SystemView(sys, anchor=True, ease=0.0)
+        assert not np.allclose(view.pan_at(0.499), view.pan_at(0.501))
 
     def test_anchor_keeps_every_body_in_frame(self):
         sys = _collapsing()
-        view = SystemView(sys, camera=Camera(anchor=True, ease=0.05))
+        view = SystemView(sys, anchor=True, ease=0.05)
         half = min(view.frame) / 2.0
         for s in np.linspace(0.0, 1.0, 101):
             f = sys.evaluate(s)
-            z, p = view.camera.zoom_at(s), view.camera.pan_at(s)
+            z, p = view.zoom_at(s), view.pan_at(s)
             for n in (sys.find("a"), sys.find("b")):
-                q = view.camera.apply(f.pos[n], zoom=z, pan=p)
+                q = project(f.pos[n], zoom=z, pan=p)
                 assert np.hypot(q[0], q[1]) <= half
 
     def test_anchor_leaves_the_physics_alone(self):
         sys = _collapsing()
         before = sys.evaluate(0.5).pos[sys.find("a")].copy()
-        SystemView(sys, camera=Camera(anchor=True))
+        SystemView(sys, anchor=True)
         assert np.allclose(sys.evaluate(0.5).pos[sys.find("a")], before)
 
-    def test_anchor_is_a_camera_property(self):
-        cam = Camera(anchor=True, ease=0.2)
-        assert cam.anchor is True
-        assert np.isclose(cam.ease, 0.2)
+    def test_view_defaults_to_not_anchored(self):
+        view = SystemView(_collapsing())
+        assert view.anchor is False
+        assert np.isclose(view.ease, 0.05)
 
-    def test_camera_defaults_to_not_anchored(self):
-        cam = Camera()
-        assert cam.anchor is False
-        assert np.isclose(cam.ease, 0.05)
-
-    def test_view_reads_the_anchor_from_the_camera(self):
-        view = SystemView(_collapsing(), camera=Camera(anchor=True, ease=0.0))
-        assert callable(view.camera.pan)
+    def test_view_keeps_the_ease_it_was_given(self):
+        view = SystemView(_collapsing(), anchor=True, ease=0.2)
+        assert view.anchor is True
+        assert np.isclose(view.ease, 0.2)
 
     def test_zoom_to_fit_returns_the_view(self):
         view = SystemView(_binary())

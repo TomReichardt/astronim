@@ -185,11 +185,11 @@ which is derived from the positions and masses rather than stored — it
 leaps from 0.16 AU to 1.43 AU at the collapse and orbits there
 afterwards.
 
-`SystemView(..., camera=Camera(anchor=True))` keeps that barycentre at
-the centre of the screen and pans the camera to follow it. The pan is
-eased rather than snapped, so when the barycentre leaps the camera
-glides across instead of cutting. The bodies keep their true positions
-throughout — only the camera moves.
+`SystemView(..., anchor=True)` keeps that barycentre at the centre of
+the screen and pans the view to follow it. The pan is eased rather than
+snapped, so when the barycentre leaps the view glides across instead of
+cutting. The bodies keep their true positions throughout — only the pan
+moves.
 
 This is the honest version of the event: the mass really does vanish in
 an instant, and the visual half handles it with no drama.

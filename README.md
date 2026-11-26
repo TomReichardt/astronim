@@ -125,19 +125,19 @@ uv run python my_script.py --disable_caching
 A `System` is **purely physical**.  `System.evaluate()` returns
 positions and radii in your own units (AU, solar radii, ...).  Turning
 them into screen coordinates is a *rendering* concern, owned by
-`SystemView` and its `Camera`.
+`SystemView`.
 
 ### One zoom for everything
 
 All lengths in a system (orbit separations and body radii) are assumed
 to be in the **same physical units**.  The screen conversion is then a
-single linear zoom, held by the camera:
+single linear zoom, held by the view:
 
 ```python
-from astronim.render import Camera
+from astronim.render import SystemView
 
-cam = Camera(zoom=0.36)   # scene units per physical unit
-cam.apply([1.0, 0.0, 0.0])  # -> [0.36, 0.0, 0.0]
+view = SystemView(system, zoom=0.36)   # scene units per physical unit
+view.zoom_at(0.0)                      # -> 0.36
 ```
 
 Because separations and radii share that one zoom, drawn sizes are
@@ -273,15 +273,15 @@ the result legible.
 ### Anchoring the camera to the barycentre
 
 If you *do* want the barycentre centred — for a system whose centre
-drifts, or one placed off-origin — that is a camera property:
+drifts, or one placed off-origin — ask the view to anchor:
 
 ```python
-view = SystemView(system, camera=Camera(anchor=True, ease=0.04))
+view = SystemView(system, anchor=True, ease=0.04)
 ```
 
 The pan is eased rather than snapped, so when the barycentre moves the
-camera glides across instead of cutting.  The bodies keep their true
-positions throughout — only the camera moves.
+view glides across instead of cutting.  The bodies keep their true
+positions throughout — only the pan moves.
 
 The easing is applied to the *masses*, not to the camera position.  The
 barycentre is a mass-weighted mean, so smoothing the mass history
@@ -324,22 +324,36 @@ than a per-frame rendering choice.
 > **Note:** when proper coordinate systems land, the view's zoom will
 > likely become part of the coordinate transform.
 
-## Viewing angle (camera)
+## Viewing angle
 
-`SystemView` accepts a `Camera` that turns the 3D scene positions into
-2D screen coordinates, so you can view the system from any angle:
+astronim does not have its own camera.  The viewing *orientation* is
+manim's: pass the scene's camera to `SystemView` and it reads the
+rotation off it, so a `ThreeDCamera` gives you a tilted view for free:
 
 ```python
-from astronim.render import Camera, SystemView
+from manim import Scene, ThreeDCamera
+from astronim.render import SystemView
 
-view = SystemView(system, camera=Camera(direction=(0.0, 1.0, 0.0)))
+class Tilted(Scene):
+    def construct(self):
+        self.camera = ThreeDCamera(phi=60 * DEGREES, theta=-45 * DEGREES)
+        self.add(SystemView(system, camera=self.camera))
 ```
 
-The camera applies three transforms in order: orientation, then `zoom`,
+The projection is exactly manim's — `projection.project` uses the same
+rotation matrix `ThreeDCamera` does — so astronim's bodies land where
+manim's own mobjects would.  The default 2D camera has no rotation,
+which is the top-down view astronim has always drawn.
+
+The view applies three transforms in order: orientation, then `zoom`,
 then `pan`.  All three are pure post-hoc operations, so they commute
 with the orbital mechanics and can be changed at any time without
-touching the physics.  The default camera looks down the `-z` axis (the
-standard top-down view) with `zoom=1` and no pan, which is the identity.
+touching the physics.
+
+Because artists draw in the screen plane, a flat shape like a disc or a
+label stays readable from any angle without extra work.  A scene that
+wants manim to billboard a mobject explicitly can use
+`camera.add_fixed_orientation_mobjects`.
 
 ## Project Structure
 
@@ -369,9 +383,9 @@ astronim/
 │   ├── render/              # manim rendering layer
 │   │   ├── assembly.py      #   assemble(): System -> list of artists
 │   │   ├── framing.py       #   fit_zoom, fit_zoom_at, anchor_pan
-│   │   ├── view.py          #   SystemView (owns the Camera), play_progress
+│   │   ├── view.py          #   SystemView (owns the zoom), play_progress
 │   │   ├── base.py          #   Artist base, to_manim_color, sample_path
-│   │   ├── camera.py        #   Camera (orientation, zoom, pan), DEFAULT_FRAME
+│   │   ├── projection.py    #   3D -> screen (orientation, zoom, pan)
 │   │   └── artists/         #   Sphere, Trail, OrbitGuide, Barycentre,
 │   │                         #   Ring, Label, Clock, Stream, Hotspot artists
 ├── examples/                 # Example animation scripts

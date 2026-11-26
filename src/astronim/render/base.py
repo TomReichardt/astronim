@@ -14,17 +14,18 @@ plain value, a :class:`~astronim.quantities.Quantity`, or any callable
 ``t -> value``; :func:`resolve` evaluates those per frame, so the look
 can follow the physics.
 
-:class:`BillboardArtist` is an :class:`Artist` that can orient itself to
-face the camera (a "billboard"), so flat shapes like discs and labels
-stay readable from any viewing angle.
+An artist draws in the screen plane, so a flat shape like a disc or a
+label stays readable from any viewing angle without any extra work.  A
+scene that wants manim to billboard a mobject explicitly can use
+``camera.add_fixed_orientation_mobjects``.
 """
 
 import copy
 
 import numpy as np
-from manim import UP, ManimColor, VGroup
+from manim import ManimColor, VGroup
 
-__all__ = ["Artist", "BillboardArtist", "to_manim_color", "sample_path", "resolve"]
+__all__ = ["Artist", "to_manim_color", "sample_path", "resolve"]
 
 
 def resolve(value, frame):
@@ -202,39 +203,6 @@ class Artist(VGroup):
             The evaluated frame.
         """
         raise NotImplementedError
-
-
-class BillboardArtist(Artist):
-    """An :class:`Artist` whose mobject always faces the camera.
-
-    Subclasses draw a flat shape (a disc, an annulus, a label) that
-    should stay readable from any viewing angle.  The mobject is
-    oriented to face the camera each frame, so it never appears edge-on.
-
-    Subclasses build their submobjects in ``__init__`` and override
-    :meth:`update_from_frame` to position and style them; call
-    :meth:`face_camera` from there to orient the whole artist.
-    """
-
-    def face_camera(self, frame):
-        """Orient this artist to face the camera.
-
-        Uses ``frame.camera`` (a :class:`~astronim.render.camera.Camera`)
-        if present; otherwise the default top-down view (no rotation).
-
-        Parameters
-        ----------
-        frame : Frame
-            The evaluated frame.
-        """
-        camera = getattr(frame, "camera", None)
-        if camera is None:
-            return
-        # Point the mobject's normal along the camera's viewing direction.
-        self.set_rotation(
-            np.arctan2(camera.direction[1], camera.direction[0]),
-            axis=UP,
-        )
 
 
 def _vertex_turns(p):

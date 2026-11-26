@@ -15,8 +15,7 @@ class SphereArtist(Artist):
     ``'color'`` and ``'opacity'``), so e.g. ``SphereArtist(star,
     fill_key="surface_color")`` works with any property you attached to the
     body.  Radius comes from ``frame.radius`` (already mapped to scene units
-    by the view's :class:`~astronim.render.camera.Camera`) times
-    ``radius_scale``.  ``glow`` adds a soft halo of that relative size.
+    by the view) times ``radius_scale``.  ``glow`` adds a soft halo of that relative size.
 
     Parameters
     ----------

@@ -19,6 +19,7 @@ from astronim.render import (
 )
 from astronim.render.artists.stream import _centreline, _ribbon
 from astronim.render.base import _vec3
+from astronim.render.projection import project, rotation
 
 
 class _StubArtist(Artist):
@@ -265,10 +266,9 @@ def _transfer_system():
 def _projected(view):
     """The frame as the artists see it: positions already in scene units."""
     frame = view.system.evaluate(view.progress.get_value())
-    frame.camera = view.camera
     s = float(np.asarray(frame.s).reshape(-1)[0])
-    zoom = view.camera.zoom_at(s)
-    frame.pos = {n: view.camera.apply(p, zoom=zoom) for n, p in frame.pos.items()}
+    zoom = view.zoom_at(s)
+    frame.pos = {n: project(p, zoom=zoom) for n, p in frame.pos.items()}
     frame.radius = {b: r * view.body_scale * zoom for b, r in frame.radius.items()}
     frame.zoom = zoom
     return frame
@@ -584,7 +584,7 @@ class TestStreamArtists:
         view.progress.set_value(0.5)
         view.refresh()
         frame = sys.evaluate(0.5)
-        expected = view.camera.apply(frame.pos[sys.find("accretor")], zoom=view.camera.zoom_at(0.5))
+        expected = project(frame.pos[sys.find("accretor")], zoom=view.zoom_at(0.5))
         assert np.allclose(disk.rings[0].get_center(), expected, atol=1e-6)
 
     def test_disk_starts_at_the_accretor_surface(self):
@@ -667,7 +667,7 @@ class TestPipeline:
         from astronim.render import fit_zoom
 
         sys = _binary()
-        assert np.isclose(fit_zoom(sys, (14.0, 8.0)), SystemView(sys, frame=(14.0, 8.0)).camera.zoom)
+        assert np.isclose(fit_zoom(sys, (14.0, 8.0)), SystemView(sys, frame=(14.0, 8.0)).zoom)
 
     def test_fit_zoom_at_varies_with_progress(self):
         from astronim.render import fit_zoom_at
@@ -675,8 +675,8 @@ class TestPipeline:
         sys = _binary()
         assert np.isclose(fit_zoom_at(sys, 0.0, (14.0, 8.0)), fit_zoom_at(sys, 1.0, (14.0, 8.0)))
 
-    def test_frame_to_screen_is_the_identity_without_a_camera(self):
-        # A frame straight from System.evaluate has no camera, so the
+    def test_frame_to_screen_is_the_identity_without_a_view(self):
+        # A frame straight from System.evaluate has no rotation, so the
         # mapping is a no-op rather than an error.
         frame = _binary().evaluate(0.0)
         pts = np.array([[1.0, 2.0, 0.0]])
@@ -693,6 +693,6 @@ class TestPipeline:
         sys = _binary()
         view = SystemView(sys)
         frame = sys.evaluate(0.5)
-        frame.camera, frame.zoom = view.camera, view.camera.zoom_at(0.5)
+        frame.rot, frame.zoom = rotation(view.camera), view.zoom_at(0.5)
         p = np.asarray(frame.pos[sys.find("a")], dtype=float)
-        assert np.allclose(frame.to_screen(p), view.camera.apply(p, zoom=frame.zoom, pan=view.camera.pan_at(0.5)))
+        assert np.allclose(frame.to_screen(p), project(p, rot=frame.rot, zoom=frame.zoom, pan=view.pan_at(0.5)))

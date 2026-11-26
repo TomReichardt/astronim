@@ -9,19 +9,29 @@ Building a visualisation is four steps, each in its own module:
 3. **Frame it** -- :func:`~astronim.render.framing.fit_zoom` and friends
    choose the zoom and pan.
 4. **Render it** -- this module: ``SystemView`` owns the progress
-   tracker, the camera and the artists, and redraws them each frame.
+   tracker, the zoom and the artists, and redraws them each frame.
 
 ``SystemView`` is the only piece that has to exist for all four; the
 other three are plain functions you can call on their own.
+
+The *orientation* is not astronim's: it comes from the scene's own
+manim camera, read via :func:`~astronim.render.projection.rotation`.  A
+scene rendered with a ``ThreeDCamera`` therefore gets a tilted view for
+free, and one rendered with the default 2D camera gets the top-down view
+it always had.
 """
 
+import numpy as np
 from manim import ValueTracker, VGroup, linear
 
 from .assembly import assemble
-from .camera import DEFAULT_FRAME, Camera
 from .framing import anchor_pan, fit_zoom, fit_zoom_at
+from .projection import project, rotation
 
-__all__ = ["SystemView", "play_progress"]
+__all__ = ["SystemView", "play_progress", "DEFAULT_FRAME"]
+
+#: Default manim frame size in scene units (width, height).
+DEFAULT_FRAME = (14.222, 8.0)
 
 
 class SystemView(VGroup):
@@ -40,10 +50,11 @@ class SystemView(VGroup):
         :func:`~astronim.render.assembly.assemble`.
     progress : float, optional
         Initial progress value.
-    camera : Camera, optional
-        Camera used to turn 3D positions into screen coordinates.  Its
-        ``zoom`` is set from ``zoom`` (or the auto-fit), so pass a camera
-        for its orientation, not its zoom.
+    camera : manim.Camera, optional
+        The scene's camera, used only for its orientation.  Pass
+        ``self.camera`` from a ``ThreeDCamera`` scene to get a tilted
+        view; ``None`` (default) is the top-down view.  The zoom is
+        astronim's, not the camera's -- see ``zoom``.
     zoom : float, callable, or None, optional
         Scene units per system unit.  ``None`` (default) auto-fits the
         system to ``frame``.  Pass a callable of the animation progress
@@ -69,8 +80,12 @@ class SystemView(VGroup):
     ----------
     progress : ValueTracker
         The animation progress.
-    camera : Camera
-        The camera, including the current ``zoom``.
+    camera : manim.Camera or None
+        The scene's camera, read for its orientation each frame.
+    zoom : float or callable
+        Scene units per system unit, or a callable of the progress.
+    pan : array_like or callable
+        ``(2,)`` screen offset, or a callable of the progress.
     artists : list of Artist
         The artists, in draw order.
     """
@@ -86,19 +101,20 @@ class SystemView(VGroup):
         frame=DEFAULT_FRAME,
         body_scale: float = 1.0,
         margin: float = 0.9,
+        anchor: bool = False,
+        ease: float = 0.05,
         **kwargs,
     ):
         super().__init__(**kwargs)
         self.system = system
         self.progress = ValueTracker(progress)
-        self.camera = camera if camera is not None else Camera()
+        self.camera = camera
         self.frame = frame
         self.body_scale = float(body_scale)
-        self.camera.zoom = (
-            fit_zoom(system, frame, margin, self.body_scale, anchor=self.camera.anchor) if zoom is None else zoom
-        )
-        if self.camera.anchor:
-            self.camera.pan = anchor_pan(system, self.camera.zoom, ease=self.camera.ease)
+        self.anchor = bool(anchor)
+        self.ease = float(ease)
+        self.zoom = fit_zoom(system, frame, margin, self.body_scale, anchor=self.anchor) if zoom is None else zoom
+        self.pan = anchor_pan(system, self.zoom, ease=self.ease) if self.anchor else (0.0, 0.0)
         self.artists = assemble(system, artists)
         for a in self.artists:  # list order is draw order
             self.add(a)
@@ -134,7 +150,7 @@ class SystemView(VGroup):
         if body_scale is not None:
             self.body_scale = float(body_scale)
         self.frame = frame
-        self.camera.zoom = fit_zoom(self.system, frame, margin, self.body_scale)
+        self.zoom = fit_zoom(self.system, frame, margin, self.body_scale, anchor=self.anchor)
         self.refresh()
         return self
 
@@ -167,7 +183,7 @@ class SystemView(VGroup):
         if body_scale is not None:
             self.body_scale = float(body_scale)
         frame, scale = self.frame, self.body_scale
-        self.camera.zoom = lambda s: fit_zoom_at(self.system, s, frame, margin, scale)
+        self.zoom = lambda s: fit_zoom_at(self.system, s, frame, margin, scale)
         self.refresh()
         return self
 
@@ -180,27 +196,69 @@ class SystemView(VGroup):
             ``self``, for chaining.
         """
         frame = self.system.evaluate(self.progress.get_value())
-        frame.camera = self.camera
         # The system returns positions and radii in its own units (log-
         # compressed when it was built with log=True).  Turning them into
-        # screen coordinates is this layer's job, and the camera does all
-        # of it: orientation, then zoom, then pan.  Radii are lengths, so
-        # they take the zoom (and the body exaggeration) but not the pan.
+        # screen coordinates is this layer's job: the scene's camera says
+        # which way to look, and the zoom and pan say how big and where.
+        # Radii are lengths, so they take the zoom (and the body
+        # exaggeration) but not the pan.
         #
         # The zoom is resolved once per frame so a time-varying zoom is
         # consistent across positions and radii.
         s = frame.progress
-        zoom = self.camera.zoom_at(s)
-        pan = self.camera.pan_at(s)
-        frame.pos = {n: self.camera.apply(p, zoom=zoom, pan=pan) for n, p in frame.pos.items()}
+        zoom = self.zoom_at(s)
+        pan = self.pan_at(s)
+        rot = rotation(self.camera)
+        frame.pos = {n: project(p, rot=rot, zoom=zoom, pan=pan) for n, p in frame.pos.items()}
         frame.radius = {b: r * self.body_scale * zoom for b, r in frame.radius.items()}
         frame.zoom = zoom
+        frame.rot = rot
         for a in self.artists:
             if a.shown(frame):
                 a.update_from_frame(frame)
             else:
                 a.set_opacity(0.0)
         return self
+
+    def zoom_at(self, s):
+        """The zoom in effect at animation progress ``s``.
+
+        Parameters
+        ----------
+        s : float or array_like
+            Animation progress.  An array gives one zoom per value, which
+            is what a trail needs when the zoom varies over time.
+
+        Returns
+        -------
+        float or ndarray
+            Scene units per system unit.
+        """
+        if not callable(self.zoom):
+            return float(self.zoom)
+        s = np.asarray(s, dtype=float)
+        return float(self.zoom(float(s))) if s.ndim == 0 else np.asarray(self.zoom(s), dtype=float)
+
+    def pan_at(self, s):
+        """The pan in effect at animation progress ``s``.
+
+        Parameters
+        ----------
+        s : float or array_like
+            Animation progress.  An array gives one ``(x, y)`` offset per
+            value, which is what a trail needs when the pan varies over
+            time.
+
+        Returns
+        -------
+        ndarray
+            ``(2,)`` for scalar ``s``, ``(n, 2)`` for an array.
+        """
+        if not callable(self.pan):
+            return np.asarray(self.pan, dtype=float)
+        s = np.asarray(s, dtype=float)
+        out = self.pan(float(s)) if s.ndim == 0 else self.pan(s)
+        return np.asarray(out, dtype=float)
 
     def add_artist(self, artist):
         """Add an artist to this view (e.g. a ``ClockArtist`` overlay).

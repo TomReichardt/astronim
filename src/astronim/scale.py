@@ -14,7 +14,7 @@ layer can fit it to the frame.
 Log compression of *orbits* is not a rendering concern — it changes
 which orbit is drawn — so it lives on the geometry as
 ``System(..., log=True)``.  The render layer's own mapping is a plain
-linear zoom, owned by :class:`~astronim.render.camera.Camera`.
+linear zoom, owned by :class:`~astronim.render.view.SystemView`.
 """
 
 import numpy as np

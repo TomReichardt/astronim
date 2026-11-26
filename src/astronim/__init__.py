@@ -43,8 +43,6 @@ from .quantities import (
 from .render import (
     Artist,
     BarycentreArtist,
-    BillboardArtist,
-    Camera,
     ClockArtist,
     LabelArtist,
     OrbitGuideArtist,
@@ -102,8 +100,6 @@ __all__ = [
     "linear_scale",
     # Render layer
     "Artist",
-    "BillboardArtist",
-    "Camera",
     "SphereArtist",
     "TrailArtist",
     "sample_path",
