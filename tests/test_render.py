@@ -615,6 +615,58 @@ class TestStreamArtists:
         assert np.all(np.diff(ops) < 1e-9)
 
 
+def _ringed(*, camera=None):
+    """A planet with one ring, viewed through ``camera``."""
+    from astronim import ConcentricGroup, Ring
+
+    planet = Body("planet", mass=1.0, radius=0.5)
+    ring = Ring("rings", inner=1.0, outer=2.0)
+    system = System(ConcentricGroup((planet, ring), name="sys"), TimeMap.linear(0.0, 100.0))
+    return SystemView(system, camera=camera)
+
+
+def _extents(points):
+    """The ``(x, y)`` extent of a point cloud, centred on its mean."""
+    d = points - points.mean(axis=0)
+    return float(d[:, 0].max() - d[:, 0].min()), float(d[:, 1].max() - d[:, 1].min())
+
+
+class TestRingArtist:
+    def test_ring_is_a_circle_from_above(self):
+        # The default view looks straight down, so the ring is a circle.
+        from astronim.render.artists.ring import RingArtist
+
+        view = _ringed()
+        art = next(a for a in view.artists if isinstance(a, RingArtist))
+        x, y = _extents(art.ann.points)
+        assert np.isclose(x, y)
+
+    def test_ring_is_an_ellipse_when_tilted(self):
+        # The ring lies in the system's equatorial plane, so a tilted
+        # camera must foreshorten it rather than draw a circle.
+        from manim import ThreeDCamera
+
+        from astronim.render.artists.ring import RingArtist
+
+        cam = ThreeDCamera(phi=0.9, theta=-1.2, focal_distance=1e9)
+        view = _ringed(camera=cam)
+        art = next(a for a in view.artists if isinstance(a, RingArtist))
+        x, y = _extents(art.ann.points)
+        assert not np.isclose(x, y)
+        # Foreshortening shrinks one axis but never grows either.
+        assert min(x, y) < max(x, y)
+
+    def test_ring_keeps_its_radii(self):
+        # The ellipse is a projection of the same annulus, so its larger
+        # extent is still the outer radius times the zoom.
+        from astronim.render.artists.ring import RingArtist
+
+        view = _ringed()
+        art = next(a for a in view.artists if isinstance(a, RingArtist))
+        x, _ = _extents(art.ann.points)
+        assert np.isclose(x, 2.0 * 2.0 * view.zoom)
+
+
 class TestPipeline:
     """The four steps of building a visualisation, each usable alone."""
 

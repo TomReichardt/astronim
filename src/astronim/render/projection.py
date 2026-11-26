@@ -16,7 +16,7 @@ where the camera is pointing.
 
 import numpy as np
 
-__all__ = ["rotation", "project"]
+__all__ = ["rotation", "screen_matrix", "project"]
 
 #: The rotation of a camera that looks straight down ``z``.
 IDENTITY = np.eye(3)
@@ -44,6 +44,33 @@ def rotation(camera=None):
     if get is None:
         return IDENTITY.copy()
     return np.asarray(get(), dtype=float)
+
+
+def screen_matrix(rot=IDENTITY, zoom=1.0):
+    """The linear part of the projection, as a ``(3, 3)`` matrix.
+
+    :func:`project` is affine: a rotation, then a zoom on the screen
+    plane, then a pan.  Anything that needs to map a *shape* rather than
+    a point -- a ring that should draw as an ellipse under a tilted
+    camera, say -- can apply this matrix to the shape's control points
+    and get the same answer as projecting each point.
+
+    Parameters
+    ----------
+    rot : array_like, optional
+        Shape ``(3, 3)`` rotation matrix, as returned by
+        :func:`rotation`.
+    zoom : float, optional
+        Scene units per system unit.
+
+    Returns
+    -------
+    ndarray
+        Shape ``(3, 3)`` matrix ``M`` with ``project(p) == p @ M.T``
+        (ignoring the pan).
+    """
+    scale = np.diag([zoom, zoom, 1.0])
+    return scale @ np.asarray(rot, dtype=float)
 
 
 def project(points, rot=IDENTITY, zoom=1.0, pan=(0.0, 0.0)):
