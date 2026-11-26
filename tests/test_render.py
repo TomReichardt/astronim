@@ -779,6 +779,102 @@ class TestBillboarding:
         assert view in scene.mobjects
 
 
+class TestPinToFrame:
+    """A HUD or billboard mobject must stay registered as it changes.
+
+    manim registers the submobjects that exist when you call it.  A
+    ``Text`` rebuilt with ``become`` gets new glyphs, and those are not
+    in the registry -- so they get projected like ordinary geometry and
+    drift while the rest of the text stays put.  ``pin_to_frame`` keeps
+    the registry in step with the family.
+    """
+
+    @staticmethod
+    def _camera():
+        from manim import ThreeDCamera
+
+        return ThreeDCamera()
+
+    def test_registering_once_misses_new_glyphs(self):
+        # The bug, stated as a test: this is what manim does on its own.
+        from manim import Text
+
+        cam = self._camera()
+        text = Text("t = 0 kyr", font_size=24)
+        cam.add_fixed_in_frame_mobjects(text)
+        text.become(Text("t = 250 kyr", font_size=24))
+        assert set(text.get_family()) - cam.fixed_in_frame_mobjects
+
+    def test_pin_to_frame_covers_new_glyphs(self):
+        from manim import Text
+
+        from astronim.render import pin_to_frame
+
+        cam = self._camera()
+        text = Text("t = 0 kyr", font_size=24)
+        pin_to_frame(cam, text)
+        text.become(Text("t = 250 kyr", font_size=24))
+        text.update(0)
+        assert not set(text.get_family()) - cam.fixed_in_frame_mobjects
+
+    def test_pin_to_frame_covers_new_glyphs_for_a_billboard(self):
+        from manim import Text
+
+        from astronim.render import pin_to_frame
+
+        cam = self._camera()
+        text = Text("1.0", font_size=24)
+        pin_to_frame(cam, text, billboard=True)
+        text.become(Text("12.5", font_size=24))
+        text.update(0)
+        assert not set(text.get_family()) - set(cam.fixed_orientation_mobjects)
+
+    def test_pin_to_frame_drops_glyphs_that_go_away(self):
+        from manim import Text
+
+        from astronim.render import pin_to_frame
+
+        cam = self._camera()
+        text = Text("t = 250 kyr", font_size=24)
+        pin_to_frame(cam, text)
+        text.become(Text("t = 0", font_size=24))
+        text.update(0)
+        assert not set(cam.fixed_in_frame_mobjects) - set(text.get_family())
+
+    def test_pin_to_frame_is_a_no_op_on_a_plain_camera(self):
+        from manim import Camera, Text
+
+        from astronim.render import pin_to_frame
+
+        cam = Camera()
+        text = Text("t = 0", font_size=24)
+        assert pin_to_frame(cam, text) is text
+
+    def test_a_clock_stays_registered_as_it_ticks(self):
+        # The end-to-end case: a clock's label changes every frame.
+        from manim import Scene, ThreeDCamera
+
+        from astronim.render import ClockArtist
+
+        class Tilted(Scene):
+            def __init__(self, **kwargs):
+                super().__init__(camera_class=ThreeDCamera, **kwargs)
+
+            def construct(self):
+                pass
+
+        scene = Tilted()
+        view = _ringed()
+        clock = ClockArtist(unit="kyr")
+        view.add_artist(clock)
+        view.add_to(scene)
+        for step in range(1, 6):
+            view.progress.set_value(step / 5)
+            view.refresh()
+            clock.update(0)
+            assert not set(clock.get_family()) - scene.camera.fixed_in_frame_mobjects
+
+
 class TestPipeline:
     """The four steps of building a visualisation, each usable alone."""
 

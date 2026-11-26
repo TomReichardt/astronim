@@ -25,7 +25,70 @@ import copy
 import numpy as np
 from manim import ManimColor, VGroup
 
-__all__ = ["Artist", "to_manim_color", "sample_path", "resolve"]
+__all__ = ["Artist", "pin_to_frame", "to_manim_color", "sample_path", "resolve"]
+
+
+def pin_to_frame(camera, mobject, *, billboard=False):
+    """Keep ``mobject``'s whole family registered on ``camera``.
+
+    manim's ``add_fixed_in_frame_mobjects`` and
+    ``add_fixed_orientation_mobjects`` register every submobject that
+    exists *at the moment you call them*.  A ``Text`` that is later
+    rebuilt with ``become`` gets brand new glyph submobjects, and those
+    are not in the registry -- so they are projected like ordinary
+    geometry and drift, rotate or foreshorten while the rest of the text
+    stays put.  The same happens to a ``DecimalNumber`` whose digit count
+    changes.
+
+    This installs an updater that re-registers whenever the family
+    changes, so the registry always matches what is actually drawn.
+
+    The updater must run *after* whatever rebuilds the mobject.  A
+    ``SystemView`` refreshes its artists from its own updater, and manim
+    runs a parent's updaters before its children's, so an updater on the
+    artist is already late enough.
+
+    Parameters
+    ----------
+    camera : Camera
+        The scene's camera.  A camera without the fixed-mobject API (the
+        plain 2D one) is ignored, so this is safe to call anywhere.
+    mobject : Mobject
+        The mobject to keep registered.
+    billboard : bool, optional
+        Register for fixed *orientation* (face the viewer) instead of
+        fixed *position* (stay put on screen).
+
+    Returns
+    -------
+    Mobject
+        ``mobject``, for chaining.
+    """
+    if billboard:
+        add = getattr(camera, "add_fixed_orientation_mobjects", None)
+        remove = getattr(camera, "remove_fixed_orientation_mobjects", None)
+    else:
+        add = getattr(camera, "add_fixed_in_frame_mobjects", None)
+        remove = getattr(camera, "remove_fixed_in_frame_mobjects", None)
+    if add is None:
+        return mobject
+
+    known = set()
+
+    def sync(m, _dt=0):
+        nonlocal known
+        family = set(m.get_family())
+        if family == known:
+            return
+        if family - known:
+            add(*(family - known))
+        if remove is not None and known - family:
+            remove(*(known - family))
+        known = family
+
+    mobject.add_updater(sync)
+    sync(mobject)
+    return mobject
 
 
 def resolve(value, frame):

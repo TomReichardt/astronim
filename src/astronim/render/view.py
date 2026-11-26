@@ -32,6 +32,7 @@ set ``billboard`` or ``hud`` need to be registered on it.
 from manim import ValueTracker, VGroup, linear
 
 from .assembly import assemble
+from .base import pin_to_frame
 
 __all__ = ["SystemView", "play_progress", "DEFAULT_FRAME"]
 
@@ -116,11 +117,14 @@ class SystemView(VGroup):
         billboards = [a for a in self.artists if getattr(a, "billboard", False)]
         hud = [a for a in self.artists if getattr(a, "hud", False)]
         # Register on the camera rather than the scene, so the view stays
-        # one mobject and can still be transformed as a whole.
-        if billboards and hasattr(camera, "add_fixed_orientation_mobjects"):
-            camera.add_fixed_orientation_mobjects(*billboards)
-        if hud and hasattr(camera, "add_fixed_in_frame_mobjects"):
-            camera.add_fixed_in_frame_mobjects(*hud)
+        # one mobject and can still be transformed as a whole.  Use
+        # pin_to_frame rather than the camera's own methods: those
+        # register only the submobjects that exist right now, and a text
+        # artist rebuilds its glyphs every time the label changes.
+        for artist in billboards:
+            pin_to_frame(camera, artist, billboard=True)
+        for artist in hud:
+            pin_to_frame(camera, artist)
         scene.add(self)
         return self
 

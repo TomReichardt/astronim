@@ -50,7 +50,7 @@ from .artists import (
     WavefrontArtist,
 )
 from .assembly import assemble
-from .base import Artist, resolve, sample_path, to_manim_color
+from .base import Artist, pin_to_frame, resolve, sample_path, to_manim_color
 from .view import DEFAULT_FRAME, SystemView, play_progress
 
 __all__ = [
@@ -64,6 +64,7 @@ __all__ = [
     "resolve",
     "sample_path",
     "to_manim_color",
+    "pin_to_frame",
     # Concrete artists
     "SphereArtist",
     "TrailArtist",

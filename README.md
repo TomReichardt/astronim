@@ -377,6 +377,27 @@ and billboarding is a camera setting.  On a plain 2D `Scene` there is
 nothing to register — the 2D camera ignores `z`, so the call is a no-op
 and the output is pixel-identical.
 
+### Keeping a HUD in sync
+
+manim's `add_fixed_in_frame_mobjects` registers the submobjects that
+exist *at the moment you call it*.  A `Text` rebuilt with `become` gets
+brand new glyphs, and those are not in the registry — so they are
+projected like ordinary geometry and drift while the rest of the text
+stays put.  A clock going from `t = 9` to `t = 10` is the classic case.
+
+`add_to` therefore uses `pin_to_frame`, which installs an updater that
+re-registers whenever the family changes:
+
+```python
+from astronim.render import pin_to_frame
+
+pin_to_frame(scene.camera, label)                  # stay put on screen
+pin_to_frame(scene.camera, label, billboard=True)  # face the viewer
+```
+
+Use it directly if you add your own HUD mobject outside a `SystemView`.
+It is a no-op on a plain 2D camera.
+
 The default 2D camera ignores `z` entirely, so a scene that does not ask
 for a `ThreeDCamera` gets exactly the top-down view astronim has always
 drawn.
