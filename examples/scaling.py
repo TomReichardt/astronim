@@ -2,9 +2,12 @@
 """The different ways to scale a system onto the screen.
 
 A ``System`` is purely physical: it knows nothing about the screen.
-Turning its lengths into screen coordinates is the job of ``SystemView``,
-which owns a ``Camera``.  This example renders the *same* physical system
-six ways so the differences are visible side by side.
+Turning its lengths into scene units is a single constant,
+``system.scale``, measured once from the system's whole extent.
+``SystemView`` applies it and nothing else -- zooming and panning are
+ordinary manim, done on the scene's camera.  This example renders the
+*same* physical system six ways so the differences are visible side by
+side.
 
 The system is deliberately wide: five planets from 0.4 AU out to 30 AU,
 with bodies far smaller than the gaps between them.  That is exactly the
@@ -13,7 +16,7 @@ case where the choice of scale matters.
 Scenes (each rendered to its own file):
 
 1. **Linear, automatic** (``SystemView(system)``) — the default.  A
-   faithful linear zoom fitted to the frame.  The outer planet sets the
+   faithful linear scale fitted to the frame.  The outer planet sets the
    scale, so the inner planets crowd together near the star.
 2. **Log orbits** (``System(..., log=True)``) — the semi-major axis is
    log-compressed *before* the Kepler solve, so each decade of distance
@@ -23,14 +26,14 @@ Scenes (each rendered to its own file):
 3. **Body exaggeration** (``body_scale=8.0``) — the orbits are unchanged
    but every body is drawn eight times larger than its true size, so the
    planets are visible at all.
-4. **Explicit zoom** (``zoom=0.06``) — an explicit zoom is used as-is,
+4. **Explicit scale** (``scale=0.06``) — an explicit scale is used as-is,
    with no auto-fit.  Here it is deliberately smaller than the auto-fit,
    so the whole system sits in the middle.
 5. **Margin** (``margin=0.5``) — auto-fit, but only half the frame
    half-height is used, leaving a wide border.
-6. **Re-fitting** (``view.fit()``) — starts with a wide margin, then
-   re-fits to use the whole frame part-way through, showing that the
-   view's zoom can be changed at any time without touching the physics.
+6. **Re-fitting** (``view.scale = ...``) — starts with a wide margin,
+   then re-fits to use the whole frame part-way through, showing that the
+   scale can be changed at any time without touching the physics.
 
 Run with:  uv run python examples/scaling.py --disable_caching
 """
@@ -47,7 +50,7 @@ from astronim import (
     TimeMap,
 )
 from astronim.render import DEFAULT_FRAME, ClockArtist, SystemView, play_progress
-from astronim.scale import system_extent
+from astronim.scale import fit_scale, system_extent
 
 RUN_TIME = 12.0
 T_END = 1e6  # yr
@@ -88,7 +91,7 @@ class LinearAuto(Scene):
         self.camera.background_color = "#0b0d12"
         view = SystemView(build_system())
         view.add_artist(_clock())
-        self.add(view)
+        view.add_to(self)
         self.wait(1)
         play_progress(self, view, to=1.0, run_time=RUN_TIME)
         self.wait(2)
@@ -101,7 +104,7 @@ class LogAuto(Scene):
         self.camera.background_color = "#0b0d12"
         view = SystemView(build_system(log=True))
         view.add_artist(_clock())
-        self.add(view)
+        view.add_to(self)
         self.wait(1)
         play_progress(self, view, to=1.0, run_time=RUN_TIME)
         self.wait(2)
@@ -112,22 +115,25 @@ class BodyScale(Scene):
 
     def construct(self):
         self.camera.background_color = "#0b0d12"
-        view = SystemView(build_system(), body_scale=8.0)
+        system = build_system()
+        # Bodies drawn larger than life must still fit, so the scale is
+        # measured with the exaggeration applied.
+        view = SystemView(system, scale=fit_scale(system, body_scale=8.0))
         view.add_artist(_clock())
-        self.add(view)
+        view.add_to(self)
         self.wait(1)
         play_progress(self, view, to=1.0, run_time=RUN_TIME)
         self.wait(2)
 
 
 class ExplicitRange(Scene):
-    """An explicit zoom, used as-is: no auto-fit, a smaller scale."""
+    """An explicit scale, used as-is: no auto-fit, a smaller scale."""
 
     def construct(self):
         self.camera.background_color = "#0b0d12"
-        view = SystemView(build_system(), zoom=0.06)
+        view = SystemView(build_system(), scale=0.06)
         view.add_artist(_clock())
-        self.add(view)
+        view.add_to(self)
         self.wait(1)
         play_progress(self, view, to=1.0, run_time=RUN_TIME)
         self.wait(2)
@@ -138,9 +144,10 @@ class Margin(Scene):
 
     def construct(self):
         self.camera.background_color = "#0b0d12"
-        view = SystemView(build_system(), margin=0.5)
+        system = build_system()
+        view = SystemView(system, scale=fit_scale(system, margin=0.5))
         view.add_artist(_clock())
-        self.add(view)
+        view.add_to(self)
         self.wait(1)
         play_progress(self, view, to=1.0, run_time=RUN_TIME)
         self.wait(2)
@@ -151,13 +158,15 @@ class Refit(Scene):
 
     def construct(self):
         self.camera.background_color = "#0b0d12"
-        view = SystemView(build_system(), margin=0.4)
+        system = build_system()
+        view = SystemView(system, scale=fit_scale(system, margin=0.4))
         view.add_artist(_clock())
-        self.add(view)
+        view.add_to(self)
         self.wait(1)
         play_progress(self, view, to=0.5, run_time=RUN_TIME / 2)
-        # Re-fit in place: the physics is untouched, only the mapping changes.
-        view.fit(margin=0.9)
+        # Re-fit in place: the physics is untouched, only the unit
+        # conversion changes.
+        view.scale = fit_scale(system, margin=0.9)
         self.wait(1)
         play_progress(self, view, to=1.0, run_time=RUN_TIME / 2)
         self.wait(2)

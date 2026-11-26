@@ -53,6 +53,8 @@ class ClockArtist(Artist):
         self.fmt = fmt
         self.font_size, self.corner = font_size, corner
         self._last = None
+        # Screen furniture: pinned to the corner, not to the world.
+        self.hud = True
         self.text = Text(self.fmt(0.0), font_size=font_size).to_corner(corner)
         self.add(self.text)
 

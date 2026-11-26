@@ -63,6 +63,8 @@ class RateArtist(Artist):
         self.gap, self.threshold = float(gap), float(threshold)
         self.font_size = int(font_size)
         self.stroke_color = to_manim_color(parse_color(color))
+        # Text must stay readable from any angle.
+        self.billboard = True
         self.text = Text("", font_size=self.font_size, color=self.stroke_color)
         self.add(self.text)
         self._last = None

@@ -14,12 +14,12 @@ layer can fit it to the frame.
 Log compression of *orbits* is not a rendering concern — it changes
 which orbit is drawn — so it lives on the geometry as
 ``System(..., log=True)``.  The render layer's own mapping is a plain
-linear zoom, owned by :class:`~astronim.render.view.SystemView`.
+linear scale, :func:`fit_scale`.
 """
 
 import numpy as np
 
-__all__ = ["Scale", "log_scale", "linear_scale", "system_extent", "system_extent_at"]
+__all__ = ["Scale", "log_scale", "linear_scale", "system_extent", "system_extent_at", "fit_scale"]
 
 
 class Scale:
@@ -186,8 +186,7 @@ def system_extent(system, body_scale: float = 1.0, *, t=None):
     t : array_like, optional
         Simulation time(s) to measure at.  Defaults to the system's whole
         ``t_grid``, i.e. the extent over its entire life.  Pass a single
-        time to measure the extent at that instant, which is what a
-        time-varying zoom needs.
+        time to measure the extent at that instant.
 
     Returns
     -------
@@ -212,7 +211,7 @@ def system_extent_at(system, t, body_scale: float = 1.0):
 
     The per-instant counterpart of :func:`system_extent`: instead of one
     ``(lo, hi)`` over the system's whole life, this gives the extent at
-    every time, which is what a time-varying zoom needs.
+    every time.
 
     Parameters
     ----------
@@ -235,3 +234,41 @@ def system_extent_at(system, t, body_scale: float = 1.0):
     hi = v.max(axis=-1)
     hi = np.where(hi > 0, hi, 1.0)
     return hi.reshape(t.shape) if t.ndim > 0 else float(hi.reshape(-1)[0])
+
+
+def fit_scale(system, frame=(14.222, 8.0), margin: float = 0.9, body_scale: float = 1.0):
+    """The factor that maps a system's own units onto the scene.
+
+    A system is built in whatever units its physics uses -- AU,
+    solar radii, or log-compressed units -- and those can span orders of
+    magnitude.  Manim, meanwhile, draws in scene units where the frame is
+    about 14 wide.  This is the one number that converts between them::
+
+        scene_point = fit_scale(system) * system_point
+
+    It is measured over the system's *whole life*, so a system that grows
+    or shrinks never overflows the frame.  It is a constant, computed
+    once, so it is a plain unit conversion rather than a camera move --
+    zooming and panning are the scene's business, not the system's.
+
+    Parameters
+    ----------
+    system : System
+        The system to measure.
+    frame : tuple of float, optional
+        ``(width, height)`` of the frame in scene units.
+    margin : float, optional
+        Fraction of the frame half-height the largest extent may occupy.
+    body_scale : float, optional
+        Factor applied to body radii before measuring, so bodies drawn
+        larger than life are still fitted.
+
+    Returns
+    -------
+    float
+        Scene units per system unit.
+    """
+    width, height = frame
+    half = min(width, height) / 2.0 * margin
+    _, hi = system_extent(system, body_scale)
+    return half / hi if hi > 0 else 1.0

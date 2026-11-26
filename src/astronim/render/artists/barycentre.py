@@ -32,6 +32,8 @@ class BarycentreArtist(Artist):
         self.stroke_color, self.opacity = color, opacity
         self.dot = Circle(radius=1.0, stroke_width=0, fill_opacity=1.0)
         self.radius = radius
+        # A marker, not a physical object: it should stay circular.
+        self.billboard = True
         self.add(self.dot)
 
     def update_from_frame(self, frame):

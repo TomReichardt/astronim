@@ -26,11 +26,14 @@ barycentre is fixed (nothing external pushes on the pair) and the bodies
 would recoil.  But this is a movie, and a companion that teleports reads
 as a bug while a camera that glides reads as a consequence.
 
-So the camera is *anchored*: ``SystemView(..., anchor=True)`` keeps the
-barycentre at the centre of the screen and pans to follow it.  The pan
-is eased rather than snapped, so when the barycentre leaps the camera
-glides across over a fraction of a second instead of cutting.  The
-bodies keep their true positions throughout -- only the camera moves.
+So the camera is *anchored*: an updater keeps the barycentre at the
+centre of the screen and pans to follow it.  The pan is eased rather
+than snapped, so when the barycentre leaps the camera glides across over
+a fraction of a second instead of cutting.  The bodies keep their true
+positions throughout -- only the camera moves.
+
+This is ordinary manim: the view is a plain mobject, so panning it is
+``view.move_to(...)``.  Nothing in ``SystemView`` knows about it.
 
 A small ``MassCentreArtist`` marks the barycentre, and each body leaves
 a fading trail, so the orbit stays legible while the camera is moving.
@@ -183,6 +186,60 @@ def phase_at(t: float) -> str:
     return "neutron star"
 
 
+def _barycentre_pan(system, star, companion, *, ease=0.04, n=2001):
+    """A ``s -> (2,)`` pan that keeps the barycentre centred, eased.
+
+    The barycentre is a *derived* quantity: when a mass changes, it
+    moves.  Pinning it to the centre of the screen is the right way to
+    look at such a system, but snapping the view to the new position
+    makes the jump read as a glitch.
+
+    The easing is applied to the *masses*, not to the view: the
+    barycentre is a mass-weighted mean, so easing the mass history makes
+    the barycentre itself move smoothly, and the view can then track it
+    exactly.  Easing the view instead would leave it permanently lagging
+    a barycentre that keeps moving.  The bodies keep their true positions
+    throughout -- only the view moves.
+
+    Parameters
+    ----------
+    system : System
+        The system to follow.
+    star, companion : Node
+        The two bodies whose barycentre is tracked.
+    ease : float, optional
+        Fraction of the animation over which the view settles on a new
+        barycentre.  ``0`` snaps immediately.
+    n : int, optional
+        Number of samples on the pan curve.
+
+    Returns
+    -------
+    callable
+        ``s -> (2,)`` pan in scene units.
+    """
+    s_grid = np.linspace(0.0, 1.0, n)
+    frame = system.evaluate(s_grid, with_props=False)
+    acc = np.zeros((n, 3), dtype=float)
+    total = np.zeros(n, dtype=float)
+    for b in (star, companion):
+        m = np.asarray(b.mass_at(frame.t), dtype=float)
+        m = np.where(np.asarray(frame.active[b], dtype=bool), m, 0.0)
+        # One-pole low-pass over the mass history.
+        alpha = max(float(ease), 1e-9)
+        out = np.empty_like(m)
+        out[0] = m[0]
+        for i in range(1, n):
+            out[i] = out[i - 1] + alpha * (m[i] - out[i - 1])
+        acc += out[:, None] * np.asarray(frame.pos[b], dtype=float)
+        total += out
+    target = (acc / np.maximum(total, 1e-30)[:, None])[:, :2] * system.scale
+    return lambda s: np.stack(
+        [np.interp(s, s_grid, target[:, 0]), np.interp(s, s_grid, target[:, 1])],
+        axis=-1,
+    )
+
+
 class CoreCollapseTable(Scene):
     """Render a massive star collapsing beside its companion."""
 
@@ -193,7 +250,7 @@ class CoreCollapseTable(Scene):
         star = system.find("collapse")
         companion = system.find("companion")
 
-        view = SystemView(system, anchor=True, ease=0.04)
+        view = SystemView(system)
         view.add_artist(StarfieldArtist())
         view.add_artist(TrailArtist(star, window=0.14, color="#ffd9a0", width=2.4, opacity=0.9))
         view.add_artist(TrailArtist(companion, window=0.14, width=2.4, opacity=0.9))
@@ -210,7 +267,12 @@ class CoreCollapseTable(Scene):
             )
         )
 
-        self.add(view)
+        # Keep the barycentre centred by panning the view -- an ordinary
+        # mobject transform, eased so a mass step glides instead of cutting.
+        pan = _barycentre_pan(system, star, companion, ease=0.04)
+        view.add_updater(lambda m: m.move_to([-pan(m.progress.get_value())[0], -pan(m.progress.get_value())[1], 0.0]))
+
+        view.add_to(self)
         self.wait(1)
         play_progress(self, view, to=1.0, run_time=RUN_TIME)
         self.wait(2)

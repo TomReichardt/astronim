@@ -108,7 +108,7 @@ class Defaults(Scene):
         self.camera.background_color = "#0b0d12"
         view = SystemView(build_system())
         view.add_artist(ClockArtist(unit="kyr"))
-        self.add(view)
+        view.add_to(self)
         self.wait(1)
         play_progress(self, view, to=1.0, run_time=RUN_TIME)
         self.wait(2)
@@ -138,7 +138,7 @@ class StyleNodes(Scene):
 
         view = SystemView(system)
         view.add_artist(ClockArtist(unit="kyr"))
-        self.add(view)
+        view.add_to(self)
         self.wait(1)
         play_progress(self, view, to=1.0, run_time=RUN_TIME)
         self.wait(2)
@@ -171,7 +171,7 @@ class StyleGuides(Scene):
 
         view = SystemView(system)
         view.add_artist(ClockArtist(unit="kyr"))
-        self.add(view)
+        view.add_to(self)
         self.wait(1)
         play_progress(self, view, to=1.0, run_time=RUN_TIME)
         self.wait(2)
@@ -199,7 +199,7 @@ class Trails(Scene):
 
         view = SystemView(system)
         view.add_artist(ClockArtist(unit="kyr"))
-        self.add(view)
+        view.add_to(self)
         self.wait(1)
         play_progress(self, view, to=1.0, run_time=RUN_TIME)
         self.wait(2)
@@ -221,7 +221,7 @@ class CustomArtist(Scene):
         view.add_artist(Halo(system.find("star"), color="#ffd27a", scale=2.2))
         view.add_artist(Halo(system.find("planet"), color="#4aa3ff", scale=3.0))
         view.add_artist(ClockArtist(unit="kyr"))
-        self.add(view)
+        view.add_to(self)
         self.wait(1)
         play_progress(self, view, to=1.0, run_time=RUN_TIME)
         self.wait(2)

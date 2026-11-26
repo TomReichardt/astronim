@@ -19,7 +19,6 @@ from astronim.render import (
 )
 from astronim.render.artists.stream import _centreline, _ribbon
 from astronim.render.base import _vec3
-from astronim.render.projection import project, rotation
 
 
 class _StubArtist(Artist):
@@ -265,13 +264,7 @@ def _transfer_system():
 
 def _projected(view):
     """The frame as the artists see it: positions already in scene units."""
-    frame = view.system.evaluate(view.progress.get_value())
-    s = float(np.asarray(frame.s).reshape(-1)[0])
-    zoom = view.zoom_at(s)
-    frame.pos = {n: project(p, zoom=zoom) for n, p in frame.pos.items()}
-    frame.radius = {b: r * view.body_scale * zoom for b, r in frame.radius.items()}
-    frame.project = view._projection(rotation(view.camera))
-    return frame
+    return view.system.evaluate(view.progress.get_value())
 
 
 def _disk_line(r_acc, q=0.5, with_sep=False):
@@ -294,7 +287,7 @@ def _disk_line(r_acc, q=0.5, with_sep=False):
     line = _centreline(frame, "donor", "accretor")
     if not with_sep:
         return line
-    sep = float(np.linalg.norm(_vec3(frame.pos[sys.find("accretor")]) - _vec3(frame.pos[sys.find("donor")])))
+    sep = float(np.linalg.norm(_vec3(frame[sys.find("accretor")].pos) - _vec3(frame[sys.find("donor")].pos)))
     return line, sep
 
 
@@ -406,8 +399,8 @@ class TestStreamArtists:
         frame = _projected(view)
         line = _centreline(frame, "donor", "accretor")
         centre = line.sample(200)
-        p0 = _vec3(frame.pos[sys.find("donor")])
-        p2 = _vec3(frame.pos[sys.find("accretor")])
+        p0 = _vec3(frame[sys.find("donor")].pos)
+        p2 = _vec3(frame[sys.find("accretor")].pos)
         assert np.linalg.norm(centre[0] - p0) < 1e-6
         assert np.linalg.norm(centre[-1] - p2) >= 0.98 * line.r2
 
@@ -584,7 +577,7 @@ class TestStreamArtists:
         view.progress.set_value(0.5)
         view.refresh()
         frame = sys.evaluate(0.5)
-        expected = project(frame.pos[sys.find("accretor")], zoom=view.zoom_at(0.5))
+        expected = frame[sys.find("accretor")].pos
         assert np.allclose(disk.rings[0].get_center(), expected, atol=1e-6)
 
     def test_disk_starts_at_the_accretor_surface(self):
@@ -615,14 +608,14 @@ class TestStreamArtists:
         assert np.all(np.diff(ops) < 1e-9)
 
 
-def _ringed(*, camera=None):
-    """A planet with one ring, viewed through ``camera``."""
+def _ringed():
+    """A planet with one ring."""
     from astronim import ConcentricGroup, Ring
 
     planet = Body("planet", mass=1.0, radius=0.5)
     ring = Ring("rings", inner=1.0, outer=2.0)
     system = System(ConcentricGroup((planet, ring), name="sys"), TimeMap.linear(0.0, 100.0))
-    return SystemView(system, camera=camera)
+    return SystemView(system)
 
 
 def _extents(points):
@@ -633,7 +626,8 @@ def _extents(points):
 
 class TestRingArtist:
     def test_ring_is_a_circle_from_above(self):
-        # The default view looks straight down, so the ring is a circle.
+        # The ring is built flat in the system's equatorial plane, so a
+        # top-down camera draws it as a circle.
         from astronim.render.artists.ring import RingArtist
 
         view = _ringed()
@@ -641,30 +635,148 @@ class TestRingArtist:
         x, y = _extents(art.ann.points)
         assert np.isclose(x, y)
 
-    def test_ring_is_an_ellipse_when_tilted(self):
-        # The ring lies in the system's equatorial plane, so a tilted
-        # camera must foreshorten it rather than draw a circle.
-        from manim import ThreeDCamera
-
+    def test_ring_lies_flat_in_the_equatorial_plane(self):
+        # The ring is not pre-foreshortened: it is flat, and the camera
+        # does the foreshortening.  A tilted camera therefore draws an
+        # ellipse without astronim doing anything.
         from astronim.render.artists.ring import RingArtist
 
-        cam = ThreeDCamera(phi=0.9, theta=-1.2, focal_distance=1e9)
-        view = _ringed(camera=cam)
+        view = _ringed()
         art = next(a for a in view.artists if isinstance(a, RingArtist))
-        x, y = _extents(art.ann.points)
-        assert not np.isclose(x, y)
-        # Foreshortening shrinks one axis but never grows either.
-        assert min(x, y) < max(x, y)
+        assert np.allclose(art.ann.points[:, 2], 0.0)
 
     def test_ring_keeps_its_radii(self):
-        # The ellipse is a projection of the same annulus, so its larger
-        # extent is still the outer radius times the zoom.
+        # The annulus is built at the ring's own radii, in scene units.
         from astronim.render.artists.ring import RingArtist
 
         view = _ringed()
         art = next(a for a in view.artists if isinstance(a, RingArtist))
         x, _ = _extents(art.ann.points)
-        assert np.isclose(x, 2.0 * 2.0 * view.zoom)
+        assert np.isclose(x, 2.0 * 2.0 * view.scale)
+
+
+class TestBillboarding:
+    """Which artists face the viewer, and which foreshorten.
+
+    A body is a sphere, so its disc must stay circular however the camera
+    is tilted.  A ring really does lie in a plane, so it must foreshorten.
+    A clock is screen furniture, so it must not move at all.
+    """
+
+    @staticmethod
+    def _tilted_camera():
+        from manim import DEGREES, ThreeDCamera
+
+        cam = ThreeDCamera()
+        cam.phi_tracker.set_value(65 * DEGREES)
+        cam.theta_tracker.set_value(-30 * DEGREES)
+        cam.focal_distance = 1e9
+        cam.reset_rotation_matrix()
+        return cam
+
+    def test_a_sphere_is_billboarded(self):
+        from astronim.render.artists.sphere import SphereArtist
+
+        view = _ringed()
+        art = next(a for a in view.artists if isinstance(a, SphereArtist))
+        assert art.billboard is True
+
+    def test_a_ring_is_not_billboarded(self):
+        # A ring lies in a plane, so it must foreshorten.
+        from astronim.render.artists.ring import RingArtist
+
+        view = _ringed()
+        art = next(a for a in view.artists if isinstance(a, RingArtist))
+        assert art.billboard is False
+
+    def test_a_clock_is_hud(self):
+        from astronim.render import ClockArtist
+
+        assert ClockArtist().hud is True
+
+    def test_a_caption_is_hud(self):
+        from astronim.render import CaptionArtist
+
+        sys = _binary()
+        assert CaptionArtist(sys.find("a")).hud is True
+
+    def test_a_starfield_is_hud(self):
+        from astronim.render import StarfieldArtist
+
+        assert StarfieldArtist().hud is True
+
+    def test_billboarding_keeps_a_sphere_circular(self):
+        # The camera, not astronim, does the work: a billboarded disc
+        # survives a tilt unchanged.
+        from astronim.render.artists.sphere import SphereArtist
+
+        cam = self._tilted_camera()
+        view = _ringed()
+        art = next(a for a in view.artists if isinstance(a, SphereArtist))
+        cam.add_fixed_orientation_mobjects(art)
+        x, y = _extents(cam.transform_points_pre_display(art, art.disc.points.copy()))
+        assert np.isclose(x, y)
+
+    def test_a_ring_foreshortens_under_the_same_camera(self):
+        # The same tilt that leaves the sphere circular must squash the
+        # ring, or the ring is not really lying in a plane.
+        from astronim.render.artists.ring import RingArtist
+
+        cam = self._tilted_camera()
+        view = _ringed()
+        art = next(a for a in view.artists if isinstance(a, RingArtist))
+        x, y = _extents(cam.transform_points_pre_display(art, art.ann.points.copy()))
+        assert not np.isclose(x, y)
+
+    def test_add_to_registers_billboards_on_a_three_d_camera(self):
+        from manim import Scene, ThreeDCamera
+
+        from astronim.render.artists.sphere import SphereArtist
+
+        class Tilted(Scene):
+            def __init__(self, **kwargs):
+                super().__init__(camera_class=ThreeDCamera, **kwargs)
+
+            def construct(self):
+                pass
+
+        scene = Tilted()
+        view = _ringed()
+        view.add_to(scene)
+        art = next(a for a in view.artists if isinstance(a, SphereArtist))
+        assert art in scene.camera.fixed_orientation_mobjects
+
+    def test_add_to_pins_hud_on_a_three_d_camera(self):
+        from manim import Scene, ThreeDCamera
+
+        from astronim.render import ClockArtist
+
+        class Tilted(Scene):
+            def __init__(self, **kwargs):
+                super().__init__(camera_class=ThreeDCamera, **kwargs)
+
+            def construct(self):
+                pass
+
+        scene = Tilted()
+        view = _ringed()
+        clock = ClockArtist()
+        view.add_artist(clock)
+        view.add_to(scene)
+        assert clock.text in scene.camera.fixed_in_frame_mobjects
+
+    def test_add_to_works_on_a_plain_scene(self):
+        # A 2D camera ignores z, so there is nothing to register.
+        from manim import Scene
+
+        class Flat(Scene):
+            def construct(self):
+                pass
+
+        scene = Flat()
+        view = _ringed()
+        view.add_to(scene)
+        assert view in scene.mobjects
 
 
 class TestPipeline:
@@ -708,45 +820,29 @@ class TestPipeline:
         assert trail.orbits == (bin_, 1.0)
         assert trail.stroke_width == 3.0
 
-    def test_fit_zoom_is_a_plain_function(self):
-        # Step 3 does not need a SystemView either.
-        from astronim.render import fit_zoom
+    def test_fit_scale_is_a_plain_function(self):
+        # The fit does not need a SystemView either.
+        from astronim.scale import fit_scale
 
-        zoom = fit_zoom(_binary(), (14.0, 8.0))
-        assert zoom > 0
+        assert fit_scale(_binary(), (14.0, 8.0)) > 0
 
-    def test_fit_zoom_matches_the_view_default(self):
-        from astronim.render import fit_zoom
-
-        sys = _binary()
-        assert np.isclose(fit_zoom(sys, (14.0, 8.0)), SystemView(sys, frame=(14.0, 8.0)).zoom)
-
-    def test_fit_zoom_at_varies_with_progress(self):
-        from astronim.render import fit_zoom_at
+    def test_fit_scale_matches_the_system_default(self):
+        from astronim.scale import fit_scale
 
         sys = _binary()
-        assert np.isclose(fit_zoom_at(sys, 0.0, (14.0, 8.0)), fit_zoom_at(sys, 1.0, (14.0, 8.0)))
+        assert np.isclose(fit_scale(sys, (14.0, 8.0)), sys.scale)
 
-    def test_frame_to_screen_is_the_identity_without_a_view(self):
-        # A frame straight from System.evaluate has no projection, so the
-        # mapping is a no-op rather than an error.
+    def test_to_scene_is_the_identity_at_scale_one(self):
+        # A frame with no scale leaves points alone, so a caller that has
+        # already converted them is not converted twice.
         frame = _binary().evaluate(0.0)
+        frame.scale = 1.0
         pts = np.array([[1.0, 2.0, 0.0]])
-        assert np.allclose(frame.to_screen(pts), pts)
+        assert np.allclose(frame.to_scene(pts), pts)
 
-    def test_frame_to_screen_uses_the_frames_projection(self):
-        # The view hands the frame a mapping; to_screen is that mapping.
-        frame = _binary().evaluate(0.0)
-        frame.project = lambda pts, s: np.asarray(pts, dtype=float) * 2.0
-        pts = np.array([[1.0, 2.0, 0.0]])
-        assert np.allclose(frame.to_screen(pts), pts * 2.0)
-
-    def test_frame_to_screen_matches_the_view(self):
+    def test_to_scene_matches_the_node_state(self):
         # An artist drawing a curve must land where the view put the bodies.
         sys = _binary()
-        view = SystemView(sys)
         frame = sys.evaluate(0.5)
-        frame.project = view._projection(rotation(view.camera))
-        p = np.asarray(frame.pos[sys.find("a")], dtype=float)
-        expected = project(p, rot=rotation(view.camera), zoom=view.zoom_at(0.5), pan=view.pan_at(0.5))
-        assert np.allclose(frame.to_screen(p), expected)
+        a = sys.find("a")
+        assert np.allclose(frame.to_scene(frame.pos[a]), frame[a].pos)

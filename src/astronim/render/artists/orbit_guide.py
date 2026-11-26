@@ -49,8 +49,7 @@ class OrbitGuideArtist(Artist):
         width = resolve(self.stroke_width, frame)
         opacity = resolve(self.opacity, frame)
         for curve, pts in zip(self.curves, mech.orbit_curve(g, frame.progress, n), strict=False):
-            # orbit_curve works in the system's own units; the frame maps
-            # them to screen coordinates.  The whole curve is drawn at the
-            # current instant, so one zoom and one pan apply to all of it.
-            curve.set_points_as_corners(frame.to_screen(pts))
+            # orbit_curve works in the system's own units; to_scene converts
+            # them to scene units.  The camera does the projecting.
+            curve.set_points_as_corners(frame.to_scene(pts))
             curve.set_stroke(col, width=width, opacity=opacity if on else 0.0)

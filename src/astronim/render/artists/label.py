@@ -33,6 +33,8 @@ class LabelArtist(Artist):
         self.body, self.gap = body, gap
         self.font_size = font_size
         self.stroke_color = color
+        # Text must stay readable from any angle.
+        self.billboard = True
         self.text = Text(text or body.name, font_size=font_size, color=to_manim_color(parse_color(color)))
         self.add(self.text)
 

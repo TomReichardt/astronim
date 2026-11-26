@@ -34,7 +34,7 @@ import numpy as np
 
 from ..bodies import Body
 from ..nodes import Group, Node, Switch
-from ..scale import log_scale, system_extent
+from ..scale import fit_scale, log_scale, system_extent
 from .mechanics import for_placement
 from .timemap import TimeMap
 
@@ -57,12 +57,13 @@ class NodeState:
     Attributes
     ----------
     pos : ndarray
-        ``(..., 3)`` position, in whatever units the frame carries
-        (scene units once the view has projected it).
+        ``(..., 3)`` position, in scene units -- the frame's ``scale``
+        has already been applied, so an artist can place a mobject at it
+        directly.
     active : bool or ndarray
         False for nodes in an inactive ``Switch`` stage.
     radius : float or ndarray or None
-        Radius, for bodies only.
+        Radius in scene units, for bodies only.
     props : dict or None
         Body properties (``color``, ``opacity``, ...), for bodies only.
     """
@@ -99,11 +100,11 @@ class Frame:
     props : dict
         Body -> ``{name: value}``; ``'color'`` is ``(..., 3)`` RGB, the
         rest scalar.
-    project : callable or None
-        ``(points, s=None) -> points``, mapping this frame's units to
-        screen coordinates.  The render layer supplies it; ``None`` means
-        the frame is already in the units the caller wants, so
-        :meth:`to_screen` is the identity.
+    scale : float
+        Scene units per system unit.  The render layer sets this so
+        artists can convert their geometry with :meth:`to_scene`; a frame
+        straight from :meth:`System.evaluate` carries the system's own
+        ``scale``.
     """
 
     system: "System"
@@ -113,7 +114,7 @@ class Frame:
     active: dict
     radius: dict
     props: dict
-    project: object = None
+    scale: float = 1.0
 
     def __getitem__(self, ref) -> NodeState:
         """Everything this frame knows about one node.
@@ -135,10 +136,11 @@ class Frame:
             Its position, active mask, radius and properties.
         """
         node = self.system.resolve(ref)
+        radius = self.radius.get(node)
         return NodeState(
-            pos=self.pos[node],
+            pos=np.asarray(self.pos[node], dtype=float) * self.scale,
             active=self.active[node],
-            radius=self.radius.get(node),
+            radius=None if radius is None else np.asarray(radius, dtype=float) * self.scale,
             props=self.props.get(node),
         )
 
@@ -161,34 +163,26 @@ class Frame:
         """
         return float(np.asarray(self.t).reshape(-1)[0])
 
-    def to_screen(self, points, s=None):
-        """Map system-unit positions to screen coordinates.
+    def to_scene(self, points):
+        """Convert system-unit positions to scene units.
 
-        An artist that needs to draw something the frame does not already
-        contain (an orbit curve, a trail, a ring) maps it the same way the
-        view mapped ``pos``.  A frame straight from
-        :meth:`System.evaluate` has no projection, so this is the identity
-        -- the frame is already in the units the caller asked for.
+        An artist that draws something the frame does not already contain
+        (an orbit curve, a trail, a ring) converts it with this, so it
+        lands where the bodies did.  It is a plain multiplication by
+        :attr:`scale` -- a unit conversion, not a projection: the camera
+        does the projecting.
 
         Parameters
         ----------
         points : array_like
             Shape ``(..., 3)`` positions in the system's own units.
-        s : float or array_like, optional
-            Progress value(s) the points correspond to.  Needed when the
-            projection varies over time, so each point gets its own.
-            Defaults to the frame's own ``s``.
 
         Returns
         -------
         ndarray
-            Shape ``(..., 3)`` screen positions, with ``z`` the depth
-            along the viewing direction.
+            Shape ``(..., 3)`` positions in scene units.
         """
-        points = np.asarray(points, dtype=float)
-        if self.project is None:
-            return points
-        return self.project(points, self.s if s is None else s)
+        return np.asarray(points, dtype=float) * self.scale
 
     def centre_of_mass(self, nodes=None):
         """Mass-weighted mean position of the active bodies.
@@ -349,12 +343,26 @@ class System:
         # semi-major axis the Kepler solve sees.  Build the map once, from
         # the system's own extent, so it is fixed for the system's life.
         #
-        # The span is arbitrary: it is a pure scale factor, and the render
-        # layer's linear zoom cancels it exactly.  Using 1.0 keeps this
+        # The span is arbitrary: it is a pure scale factor, and the
+        # system's own ``scale`` cancels it exactly.  Using 1.0 keeps this
         # layer free of any screen geometry.
+        #
+        # ``scale`` is measured after the map exists, because measuring it
+        # evaluates the system, and a log system's positions are already
+        # compressed.  Both need a placeholder first: evaluating reads
+        # ``scale``, and a log system's evaluation reads ``log_map``.
+        self.scale = 1.0
         if self.log:
             lo, hi = system_extent(self)
             self.log_map = log_scale(lo, hi, span=1.0, center=False)
+
+        # The system's own units are whatever its physics uses (AU, solar
+        # radii, log-compressed units), and they can span orders of
+        # magnitude.  ``scale`` is the single constant that converts them
+        # to scene units, measured once over the system's whole life so it
+        # never overflows the frame.  It is a unit conversion, not a camera
+        # move: zooming and panning belong to the scene.
+        self.scale = fit_scale(self)
 
     # -- lookup -----------------------------------------------------------
     def nodes_of(self, cls):
@@ -523,11 +531,11 @@ class System:
         pos, act = {}, {}
         self._place(self.root, np.zeros(s.shape + (3,)), np.ones(s.shape, dtype=bool), s, t, pos, act)
         if not with_props:
-            return Frame(self, s, t, pos, act, {}, {})
+            return Frame(self, s, t, pos, act, {}, {}, self.scale)
         bodies = self.nodes_of(Body)
         radius = {b: np.asarray(b.props["radius"](t), dtype=float) for b in bodies}
         props = {b: {k: v(t) for k, v in b.props.items()} for b in bodies}
-        return Frame(self, s, t, pos, act, radius, props)
+        return Frame(self, s, t, pos, act, radius, props, self.scale)
 
     # -- diagnostics (delegated to orbit.diagnostics) ---------------------
     def tree_str(self, s: float = 0.0) -> str:

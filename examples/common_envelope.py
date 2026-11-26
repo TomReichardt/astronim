@@ -107,7 +107,7 @@ class CommonEnvelopeScene(Scene):
         for artist in transfer.artists:
             view.add_artist(artist)
 
-        self.add(view)
+        view.add_to(self)
         play_progress(self, view, to=1.0, run_time=RUN_TIME)
         self.wait(1)
 

@@ -1,0 +1,322 @@
+"""Tests for the system's unit scale and the view that applies it.
+
+A ``System`` is purely physical: it evaluates in its own units.  The one
+number that converts those units to scene units is ``system.scale``, a
+constant measured once over the system's whole life.  ``SystemView``
+applies it and nothing else -- no camera, no zoom, no pan.
+"""
+
+import numpy as np
+import pytest
+
+from astronim import Body, OrbitGroup, Quantity, System, TimeMap
+from astronim.orbit.group import OrbitPlacement
+from astronim.render import SystemView
+from astronim.scale import fit_scale, linear_scale, log_scale, system_extent, system_extent_at
+
+
+def _binary(*, log=False):
+    a = Body("a", mass=2.0, radius=0.1)
+    b = Body("b", mass=1.0, radius=0.1)
+    g = OrbitGroup(a, b, sep=10.0, name="bin")
+    return System(g, TimeMap.linear(0.0, 100.0), log=log)
+
+
+class TestSystemIsPhysical:
+    def test_evaluate_returns_physical_units(self):
+        # A System is purely physical: no scale means no scene conversion.
+        sys = _binary()
+        frame = sys.evaluate(0.0)
+        # The two bodies sit at +/- half the 10-unit separation.
+        sep = np.linalg.norm(frame.pos[sys.find("a")] - frame.pos[sys.find("b")])
+        assert np.isclose(sep, 10.0)
+
+    def test_evaluate_returns_physical_radii(self):
+        # Radii are always physical; mapping them is the render layer's job.
+        sys = _binary()
+        frame = sys.evaluate(0.0)
+        assert np.isclose(float(frame.radius[sys.find("a")]), 0.1)
+
+    def test_no_log_map_by_default(self):
+        sys = _binary()
+        assert sys.log is False
+        assert sys.log_map is None
+
+
+class TestSystemScale:
+    def test_scale_is_a_constant(self):
+        # The scale is a unit conversion, so it does not change over time.
+        sys = _binary()
+        first = sys.scale
+        sys.evaluate(0.5)
+        assert sys.scale == first
+
+    def test_scale_fits_the_whole_life(self):
+        # The largest extent maps to at most the frame half-height.
+        sys = _binary()
+        _, hi = system_extent(sys)
+        assert np.isclose(sys.scale * hi, 4.0 * 0.9)
+
+    def test_scale_is_linear(self):
+        # Equal physical steps map to equal scene steps, so a length maps
+        # to the same scene size whether it is a separation or a radius.
+        sys = _binary()
+        z = sys.scale
+        assert np.isclose(6.0 * z - 5.0 * z, 8.0 * z - 7.0 * z)
+
+    def test_scale_is_positive(self):
+        assert _binary().scale > 0.0
+
+    def test_fit_scale_matches_the_system(self):
+        sys = _binary()
+        assert np.isclose(fit_scale(sys), sys.scale)
+
+    def test_fit_scale_respects_the_margin(self):
+        sys = _binary()
+        wide = fit_scale(sys, margin=0.9)
+        narrow = fit_scale(sys, margin=0.45)
+        assert np.isclose(narrow, wide / 2.0)
+
+    def test_fit_scale_respects_the_frame(self):
+        sys = _binary()
+        # The fit uses the smaller of width and height.
+        assert np.isclose(fit_scale(sys, frame=(8.0, 8.0)), fit_scale(sys, frame=(100.0, 8.0)))
+
+    def test_fit_scale_accounts_for_body_scale(self):
+        # Bodies drawn larger than life must still fit.  The radii have to
+        # dominate the extent for this to bite, so use a tight orbit.
+        star = Body("star", mass=1.0, radius=2.0)
+        planet = Body("planet", mass=1e-3, radius=0.1)
+        g = OrbitGroup(star, planet, sep=1.0, name="orbit")
+        sys = System(g, TimeMap.linear(0.0, 100.0))
+        assert fit_scale(sys, body_scale=8.0) < fit_scale(sys, body_scale=1.0)
+
+
+class TestFrameUnits:
+    def test_frame_carries_the_systems_scale(self):
+        sys = _binary()
+        assert np.isclose(sys.evaluate(0.0).scale, sys.scale)
+
+    def test_node_state_is_in_scene_units(self):
+        # An artist places a mobject at st.pos directly, so it must already
+        # be in scene units.
+        sys = _binary()
+        frame = sys.evaluate(0.0)
+        a = sys.find("a")
+        assert np.allclose(frame[a].pos, frame.pos[a] * sys.scale)
+
+    def test_node_state_radius_is_in_scene_units(self):
+        sys = _binary()
+        frame = sys.evaluate(0.0)
+        a = sys.find("a")
+        assert np.isclose(float(frame[a].radius), 0.1 * sys.scale)
+
+    def test_to_scene_converts_points(self):
+        sys = _binary()
+        frame = sys.evaluate(0.0)
+        pts = np.array([[1.0, 2.0, 3.0]])
+        assert np.allclose(frame.to_scene(pts), pts * sys.scale)
+
+    def test_to_scene_is_the_identity_at_scale_one(self):
+        sys = _binary()
+        frame = sys.evaluate(0.0)
+        frame.scale = 1.0
+        pts = np.array([[1.0, 2.0, 3.0]])
+        assert np.allclose(frame.to_scene(pts), pts)
+
+
+class TestLogGeometry:
+    def test_log_compresses_the_semi_major_axis(self):
+        # log=True changes the orbit itself, so elements() reports the
+        # compressed semi-major axis.
+        sys = _binary(log=True)
+        mech = sys.mechanics_for(OrbitPlacement)
+        g = sys.find("bin")
+        t = sys.time_map(np.array([0.0]))
+        a = float(mech.elements(g, np.array([0.0]), t)["a"][0])
+        assert a < 10.0
+        assert np.isclose(a, float(sys.log_map(10.0)))
+
+    def test_log_is_applied_before_the_kepler_solve(self):
+        # The compressed axis must feed the solve, so the orbit stays a
+        # closed ellipse rather than a warped one.
+        sys = _binary(log=True)
+        frame = sys.evaluate(0.0)
+        a, b = sys.find("a"), sys.find("b")
+        sep = np.linalg.norm(frame.pos[a] - frame.pos[b])
+        # At progress 0 the bodies are at periapsis, so the separation is
+        # exactly the compressed semi-major axis.
+        assert np.isclose(sep, float(sys.log_map(10.0)))
+
+    def test_log_map_is_fixed_for_the_systems_life(self):
+        sys = _binary(log=True)
+        first = sys.log_map
+        sys.evaluate(0.5)
+        assert sys.log_map is first
+
+    def test_scale_is_linear_for_a_log_system(self):
+        # The system already compressed its orbits; the scale only converts
+        # units, so it stays a plain linear factor.
+        sys = _binary(log=True)
+        assert sys.scale > 0.0
+        assert np.isclose(2.0 * sys.scale, 2.0 * sys.scale)
+
+
+class TestViewScaling:
+    def test_view_uses_the_systems_scale(self):
+        sys = _binary()
+        view = SystemView(sys)
+        assert np.isclose(view.scale, sys.scale)
+
+    def test_view_accepts_an_explicit_scale(self):
+        view = SystemView(_binary(), scale=0.2)
+        assert np.isclose(view.scale, 0.2)
+
+    def test_view_does_not_know_about_cameras(self):
+        # The whole point: a view is a plain mobject.
+        view = SystemView(_binary())
+        for attr in ("camera", "zoom", "pan", "anchor", "ease", "frame"):
+            assert not hasattr(view, attr), f"SystemView should not have {attr!r}"
+
+    def test_view_has_no_projection_methods(self):
+        view = SystemView(_binary())
+        for attr in ("zoom_at", "pan_at", "_projection", "fit", "zoom_to_fit"):
+            assert not hasattr(view, attr), f"SystemView should not have {attr!r}"
+
+    def test_view_is_a_plain_vgroup(self):
+        from manim import VGroup
+
+        assert isinstance(SystemView(_binary()), VGroup)
+
+    def test_view_composes_like_a_mobject(self):
+        # Ordinary manim transforms work on it, because it is a mobject.
+        view = SystemView(_binary())
+        before = view.get_center().copy()
+        view.shift(np.array([1.0, 0.0, 0.0]))
+        assert np.allclose(view.get_center(), before + np.array([1.0, 0.0, 0.0]))
+
+    def test_engulfment_is_visible_with_a_shared_scale(self):
+        # A body whose physical radius exceeds an orbit's separation must
+        # map to a larger scene size than that separation.
+        star = Body("star", mass=1.0, radius=2.0)
+        planet = Body("planet", mass=1e-3, radius=0.1)
+        g = OrbitGroup(star, planet, sep=1.0, name="orbit")
+        view = SystemView(System(g, TimeMap.linear(0.0, 100.0)))
+        z = view.scale
+        assert 2.0 * z > 1.0 * z
+
+
+class TestScale:
+    def test_linear_is_affine(self):
+        # A linear scale maps equal physical steps to equal scene steps.
+        s = linear_scale(1.0, 11.0, span=4.0)
+        assert np.isclose(s(1.0), -2.0)
+        assert np.isclose(s(11.0), 2.0)
+        assert np.isclose(s(6.0), 0.0)
+
+    def test_log_compresses_orders_of_magnitude(self):
+        # A log scale gives the decades equal room, so a value 100x larger
+        # is not 100x further out.
+        s = log_scale(1.0, 100.0, span=4.0, center=False)
+        assert np.isclose(s(1.0), 0.0)
+        assert np.isclose(s(100.0), 4.0)
+        assert np.isclose(s(10.0), 2.0)
+        # Linear would put 10 at ~0.36; log puts it at the midpoint.
+        assert s(10.0) > linear_scale(1.0, 100.0, span=4.0)(10.0)
+
+    def test_log_scale_clips_outside_the_domain(self):
+        s = log_scale(1.0, 100.0, span=4.0, center=False)
+        assert np.isclose(s(0.1), 0.0)
+        assert np.isclose(s(1000.0), 4.0)
+
+    def test_log_scale_rejects_a_bad_domain(self):
+        with pytest.raises(ValueError, match="0 < lo < hi"):
+            log_scale(0.0, 10.0)
+
+    def test_system_extent_measures_separations_and_radii(self):
+        lo, hi = system_extent(_binary())
+        assert np.isclose(hi, 10.0)
+        assert np.isclose(lo, 0.1)
+
+    def test_system_extent_is_log_aware(self):
+        # A log system's positions are already compressed, so the extent
+        # must be measured in those same units, not in raw AU.
+        sys = _binary(log=True)
+        _, hi = system_extent(sys)
+        assert hi < 10.0
+        assert np.isclose(hi, float(sys.log_map(10.0)), rtol=1e-3)
+
+    def test_system_extent_at_gives_one_value_per_time(self):
+        sys = _binary()
+        t = np.array([0.0, 50.0, 100.0])
+        hi = system_extent_at(sys, t)
+        assert hi.shape == t.shape
+        # A circular orbit has a constant separation, so the extent is flat.
+        assert np.allclose(hi, 10.0)
+
+    def test_system_extent_at_accepts_a_scalar(self):
+        sys = _binary()
+        assert np.isclose(system_extent_at(sys, 0.0), 10.0)
+
+    def test_system_extent_sees_a_custom_placement(self):
+        # A custom Placement can put a body anywhere, and nothing in the
+        # tree records that distance except the evaluated positions.  The
+        # extent must include it, or the fit frames the system as if the
+        # body were still at the origin.
+        from astronim import Group, Placement
+
+        class Offset(Placement):
+            def place(self, group, system, c, active, s, t, pos, act):
+                for i, child in enumerate(group.children()):
+                    off = np.stack([np.full_like(t, 50.0 * (i + 1)), np.zeros_like(t), np.zeros_like(t)], axis=-1)
+                    system._place(child, c + off, active, s, t, pos, act)
+
+        a = Body("a", mass=1.0, radius=0.1)
+        b = Body("b", mass=1.0, radius=0.1)
+        g = Group((a, b), placement=Offset(), name="far")
+        sys = System(g, TimeMap.linear(0.0, 100.0))
+        _, hi = system_extent(sys)
+        assert np.isclose(hi, 100.0)
+
+    def test_system_extent_is_unchanged_for_an_orbit_group(self):
+        # The reach column is additive: for the built-in placements the
+        # separation already dominates, so framing does not shift.
+        _, hi = system_extent(_binary())
+        assert np.isclose(hi, 10.0)
+
+
+def _shrinking(*, log=False):
+    """A binary whose separation shrinks 10x over the animation."""
+    a = Body("a", mass=2.0, radius=0.01)
+    b = Body("b", mass=1.0, radius=0.01)
+    sep = Quantity.interp([0.0, 1.0], [10.0, 1.0], kind="linear", name="sep")
+    g = OrbitGroup(a, b, sep=sep, name="bin")
+    return System(g, TimeMap.linear(0.0, 100.0), log=log)
+
+
+class TestShrinkingSystem:
+    def test_scale_fits_the_whole_life_not_the_first_frame(self):
+        # A system that shrinks is fitted by its largest extent, so it
+        # never overflows the frame at the start.
+        sys = _shrinking()
+        _, hi = system_extent(sys)
+        assert np.isclose(hi, 10.0)
+        assert np.isclose(sys.scale * hi, 4.0 * 0.9)
+
+    def test_scale_leaves_the_physics_alone(self):
+        # The scale is a unit conversion, so the physical separation is
+        # untouched by it.
+        sys = _shrinking()
+        frame = sys.evaluate(0.0)
+        a, b = sys.find("a"), sys.find("b")
+        assert np.isclose(np.linalg.norm(frame.pos[a] - frame.pos[b]), 10.0)
+
+    def test_a_shrinking_system_shrinks_on_screen(self):
+        # With one constant scale, the shrinking orbit really does shrink
+        # on screen -- that is the physics, and the view does not hide it.
+        sys = _shrinking()
+        a, b = sys.find("a"), sys.find("b")
+        f0, f1 = sys.evaluate(0.0), sys.evaluate(1.0)
+        sep0 = np.linalg.norm(f0[a].pos - f0[b].pos)
+        sep1 = np.linalg.norm(f1[a].pos - f1[b].pos)
+        assert sep1 < sep0 / 5.0

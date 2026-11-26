@@ -40,6 +40,9 @@ class StarfieldArtist(Artist):
         super().__init__(name=name)
         rng = np.random.default_rng(seed)
         half_w, half_h = extent
+        # A backdrop, not part of the system: it should not tilt with the
+        # camera, or the stars would slide around as the view rotates.
+        self.hud = True
         self.dots = VGroup()
         for _ in range(int(n)):
             x = rng.uniform(-half_w, half_w)

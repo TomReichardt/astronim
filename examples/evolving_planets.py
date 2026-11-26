@@ -34,6 +34,7 @@ from astronim.render import (
     SystemView,
     play_progress,
 )
+from astronim.scale import fit_scale
 
 RUN_TIME = 40.0
 T_END = 1.2e9  # yr
@@ -89,12 +90,13 @@ class EvolvingPlanets(Scene):
 
         # All lengths are in AU, so the default linear length scale draws
         # the star's size physically comparable to the orbits: as it grows
-        # past ~1 AU it visibly engulfs the inner planet.  ``body_scale``
-        # exaggerates the bodies a little so the planets stay visible.
-        view = SystemView(system, body_scale=3.0)
+        # past ~1 AU it visibly engulfs the inner planet.  The bodies are
+        # exaggerated a little so the planets stay visible, and the scale
+        # is measured with that exaggeration applied so they still fit.
+        view = SystemView(system, scale=fit_scale(system, body_scale=3.0))
         view.add_artist(ClockArtist(unit="Gyr"))
 
-        self.add(view)
+        view.add_to(self)
         self.wait(1)
         play_progress(self, view, to=1.0, run_time=RUN_TIME)
         self.wait(2)

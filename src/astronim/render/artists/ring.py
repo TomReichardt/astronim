@@ -18,10 +18,10 @@ class RingArtist(Artist):
     set of discrete bodies, so it rides along with the parent rather
     than being a set of orbiting dots.
 
-    The annulus is built flat in the system's own units and then mapped
-    through the projection, so a tilted camera draws it as an ellipse
-    rather than a circle -- the ring really does lie in the system's
-    equatorial plane.
+    The annulus is built flat in the system's equatorial plane, so a
+    tilted camera draws it as an ellipse rather than a circle -- the
+    ring really does lie in that plane, and the camera does the
+    foreshortening.
 
     ``glow`` adds a soft halo: a larger, semi-transparent annulus
     behind the ring.  Manim has no native glow effect, so this is done
@@ -49,7 +49,7 @@ class RingArtist(Artist):
 
     def _build(self, frame):
         r = frame.system.resolve(self.ring)
-        inner, outer = self._radii(r)
+        inner, outer = self._radii(r, frame.scale)
         self.ann = Annulus(
             inner_radius=inner,
             outer_radius=outer,
@@ -60,32 +60,29 @@ class RingArtist(Artist):
         self._built = True
 
     @staticmethod
-    def _radii(r):
-        """``(inner, outer)`` radii of the ring, in the system's units."""
-        return float(r.inner(0.0)), float(r.outer(0.0))
+    def _radii(r, scale):
+        """``(inner, outer)`` radii of the ring, in scene units."""
+        return float(r.inner(0.0)) * scale, float(r.outer(0.0)) * scale
 
     @staticmethod
-    def _shape(inner, outer, frame):
-        """A flat annulus in the system's units, mapped to the screen.
+    def _shape(inner, outer):
+        """A flat annulus in scene units, centred on the origin.
 
-        The projection is affine, so mapping the control points of a
-        flat annulus gives exactly the curve you would get by projecting
-        every point of it -- which is an ellipse under a tilted camera.
+        The ring lies in the system's equatorial plane, so it is built
+        flat and left for the camera to foreshorten: a tilted camera
+        draws it as an ellipse, a top-down one as a circle.
 
         Parameters
         ----------
         inner, outer : float
-            Radii in the system's own units.
-        frame : Frame
-            The evaluated frame, supplying the projection.
+            Radii in scene units.
 
         Returns
         -------
         ndarray
-            Shape ``(n, 3)`` screen points, centred on the origin.
+            Shape ``(n, 3)`` points, centred on the origin.
         """
-        flat = Annulus(inner_radius=inner, outer_radius=outer, fill_opacity=1.0, stroke_width=0)
-        return frame.to_screen(flat.points)
+        return Annulus(inner_radius=inner, outer_radius=outer, fill_opacity=1.0, stroke_width=0).points
 
     def update_from_frame(self, frame):
         r = frame.system.resolve(self.ring)
@@ -94,15 +91,15 @@ class RingArtist(Artist):
             self._build(frame)
         centre = _vec3(st.pos)
         col = to_manim_color(parse_color(r.color))
-        inner, outer = self._radii(r)
-        self.ann.set_points(self._shape(inner, outer, frame))
+        inner, outer = self._radii(r, frame.scale)
+        self.ann.set_points(self._shape(inner, outer))
         self.ann.move_to(centre)
         self.ann.set_fill(col, opacity=r.opacity if bool(st.active) else 0.0)
         glow = float(resolve(self.glow, frame))
         if glow > 0:
             width = outer - inner
             self.halo.set_points(
-                self._shape(inner - glow * width, outer + glow * width, frame),
+                self._shape(inner - glow * width, outer + glow * width),
             )
             self.halo.move_to(centre)
             self.halo.set_fill(col, opacity=0.22 * r.opacity if bool(st.active) else 0.0)

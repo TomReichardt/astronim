@@ -54,9 +54,9 @@ uv run python examples/inspiralling_binary.py --disable_caching
 
 Two stars on a circular orbit that slowly spirals together as the orbit
 decays. Demonstrates a log-interpolated shrinking separation on a plain
-`TimeMap.linear` with a fixed camera, so the inspiral is actually
-visible — `zoom_to_fit()` would rescale every frame to keep the binary
-the same size on screen, cancelling the shrinking orbit exactly.
+`TimeMap.linear` with a fixed scale, so the inspiral is actually
+visible — the scale is measured once over the system's whole life, so
+the shrinking orbit really does shrink on screen.
 
 ## Mass Transfer
 
@@ -185,11 +185,13 @@ which is derived from the positions and masses rather than stored — it
 leaps from 0.16 AU to 1.43 AU at the collapse and orbits there
 afterwards.
 
-`SystemView(..., anchor=True)` keeps that barycentre at the centre of
-the screen and pans the view to follow it. The pan is eased rather than
-snapped, so when the barycentre leaps the view glides across instead of
-cutting. The bodies keep their true positions throughout — only the pan
-moves.
+An updater keeps that barycentre at the centre of the screen by panning
+the view to follow it. The pan is eased rather than snapped, so when the
+barycentre leaps the view glides across instead of cutting. The bodies
+keep their true positions throughout — only the view moves.
+
+This is ordinary manim: the view is a plain mobject, so panning it is
+`view.move_to(...)`. Nothing in `SystemView` knows about it.
 
 This is the honest version of the event: the mass really does vanish in
 an instant, and the visual half handles it with no drama.
@@ -227,22 +229,24 @@ scaling option is visible side by side. The system is deliberately wide
 which is exactly the case where the choice of scale matters.
 
 - **Linear, automatic** — `SystemView(system)`. The default: a faithful
-  linear zoom fitted to the frame. The outer planet sets the scale, so
+  linear scale fitted to the frame. The outer planet sets the scale, so
   the inner planets crowd together near the star.
 - **Log orbits** — `System(..., log=True)`. The semi-major axis is
   log-compressed before the Kepler solve, so each decade of distance
   gets equal room. This changes the orbits themselves, which is why it
   lives on the geometry rather than the view.
-- **Body exaggeration** — `SystemView(system, body_scale=8.0)`. The
-  orbits are unchanged but every body is drawn eight times larger than
-  its true size, so the planets are visible at all.
-- **Explicit zoom** — `SystemView(system, zoom=0.06)`. An explicit zoom
-  is used as-is, with no auto-fit.
-- **Margin** — `SystemView(system, margin=0.5)`. Auto-fit, but only half
-  the frame half-height is used, leaving a wide border.
-- **Re-fitting** — `view.fit(margin=0.9)` part-way through. Shows that
-  the view's zoom can be changed at any time without touching the
-  physics.
+- **Body exaggeration** — `SystemView(system, scale=fit_scale(system,
+  body_scale=8.0))`. The orbits are unchanged but every body is drawn
+  eight times larger than its true size, so the planets are visible at
+  all.
+- **Explicit scale** — `SystemView(system, scale=0.06)`. An explicit
+  scale is used as-is, with no auto-fit.
+- **Margin** — `SystemView(system, scale=fit_scale(system, margin=0.5))`.
+  Auto-fit, but only half the frame half-height is used, leaving a wide
+  border.
+- **Re-fitting** — `view.scale = fit_scale(system, margin=0.9)` part-way
+  through. Shows that the scale can be changed at any time without
+  touching the physics.
 
 The script also prints a numeric table showing how each option maps the
 same physical lengths, which is often clearer than the animation.
@@ -287,7 +291,7 @@ class MyCustomScene(Scene):
         self.camera.background_color = "#0b0d12"
         system = build_system()
         view = SystemView(system)
-        self.add(view)
+        view.add_to(self)
         play_progress(self, view, to=1.0, run_time=20.0)
 
 

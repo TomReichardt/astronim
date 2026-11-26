@@ -74,14 +74,13 @@ The package is built around a small set of composable primitives:
   `System`'s `speed` argument.
 - **`SystemView`** + artists - the render layer that draws the system.
 
-Building a visualisation is four steps, each with its own module:
+Building a visualisation is three steps, each with its own module:
 
 1. **Build the system** — `System`, pure physics, no manim.
 2. **Assemble the artists** — `assemble()` asks each node how it looks.
-3. **Frame it** — `fit_zoom()` / `anchor_pan()` choose the zoom and pan.
-4. **Render it** — `SystemView` draws it.
+3. **Render it** — `SystemView` draws it.
 
-`SystemView` does steps 2 and 3 for you, so the common case is one line.
+`SystemView` does steps 2 for you, so the common case is one line.
 
 ```python
 from astronim import (
@@ -105,7 +104,7 @@ class MyScene(Scene):
     def construct(self):
         self.camera.background_color = "#0b0d12"
         view = SystemView(build_system())
-        self.add(view)
+        view.add_to(self)
         play_progress(self, view, to=1.0, run_time=20.0)
 
 
@@ -124,52 +123,53 @@ uv run python my_script.py --disable_caching
 
 A `System` is **purely physical**.  `System.evaluate()` returns
 positions and radii in your own units (AU, solar radii, ...).  Turning
-them into screen coordinates is a *rendering* concern, owned by
-`SystemView`.
+them into scene units is a single constant, `system.scale`, measured
+once from the system's whole extent.
 
-### One zoom for everything
+### One scale for everything
 
 All lengths in a system (orbit separations and body radii) are assumed
-to be in the **same physical units**.  The screen conversion is then a
-single linear zoom, held by the view:
+to be in the **same physical units**.  The conversion to scene units is
+then a single linear factor:
 
 ```python
-from astronim.render import SystemView
-
-view = SystemView(system, zoom=0.36)   # scene units per physical unit
-view.zoom_at(0.0)                      # -> 0.36
+system.scale          # scene units per physical unit, e.g. 0.36
 ```
 
-Because separations and radii share that one zoom, drawn sizes are
+Because separations and radii share that one factor, drawn sizes are
 physically comparable — a body whose physical radius exceeds an orbit's
 separation visibly reaches past it (e.g. a star engulfing a planet).
 
-### Choosing the zoom on a view
+### Choosing the scale
 
-`SystemView` auto-fits the zoom by default, and takes a few knobs:
+`System` measures the scale itself, and `SystemView` uses it.  You can
+override it, or measure it with different knobs:
 
 ```python
-# Automatic (the default): fitted to the system and frame.
+from astronim.render import SystemView
+from astronim.scale import fit_scale
+
+# Automatic (the default): fitted to the system's whole life.
 view = SystemView(system)
 
 # Automatic, with bodies drawn 3x their true size.
-view = SystemView(system, body_scale=3.0)
+view = SystemView(system, scale=fit_scale(system, body_scale=3.0))
 
-# Fully explicit: no auto-fit, this zoom is used as-is.
-view = SystemView(system, zoom=0.06)
+# Fully explicit: no auto-fit, this scale is used as-is.
+view = SystemView(system, scale=0.06)
 ```
 
 | knob | meaning | automatic default |
 | --- | --- | --- |
-| `zoom` | scene units per physical unit | fitted to the system's extent |
+| `scale` | scene units per physical unit | fitted to the system's extent |
 | `body_scale` | radius exaggeration factor | `1.0` (faithful) |
 | `margin` | fraction of the frame half-height to fill | `0.9` |
 
-The view's zoom is always **linear**.  Log compression is not a
-rendering concern — it changes which orbit is drawn — so it lives on the
-geometry instead (see below).
+The scale is always **linear**.  Log compression is not a rendering
+concern — it changes which orbit is drawn — so it lives on the geometry
+instead (see below).
 
-`body_scale` multiplies a body's physical radius *before* the zoom, so
+`body_scale` multiplies a body's physical radius *before* the scale, so
 it changes how large bodies look relative to the orbits without touching
 the orbits themselves.  `body_scale=1.0` (the default) is physically
 faithful.  Individual artists can still tweak their own size with
@@ -196,45 +196,48 @@ body that engulfs an orbit visibly does so).
 
 ### Re-fitting to a different frame
 
-`frame` is the `(width, height)` of the view in scene units and
+`frame` is the `(width, height)` of the frame in scene units and
 `margin` is the fraction of the frame half-height the largest extent may
-occupy.  Re-fit at any time with `SystemView.fit()`:
+occupy.  Re-measure at any time with `fit_scale()`:
 
 ```python
-view.fit(frame=(14.222, 8.0), margin=0.9)   # fit to the manim frame
-view.fit(margin=0.5)                        # leave a wide border
+from astronim.scale import fit_scale
+
+view.scale = fit_scale(system, frame=(14.222, 8.0), margin=0.9)
+view.scale = fit_scale(system, margin=0.5)   # leave a wide border
 ```
 
 This is useful after changing the system, or when a 3D camera changes
 how much of the scene is visible.
 
-### Zooming over time
+### Zooming and panning
+
+Zooming and panning are **not** astronim's business.  A `SystemView` is
+a plain manim `VGroup`, so you do them the ordinary manim way — on the
+scene's camera, or with a mobject transform:
+
+```python
+# Pan: an ordinary mobject transform.
+view.add_updater(lambda m: m.move_to(-barycentre(m.progress.get_value())))
+
+# Zoom: the camera's job.
+self.camera.frame.set_width(8.0)          # MovingCameraScene
+```
 
 A system that shrinks or grows dramatically (an inspiralling binary, an
-expanding envelope) will vanish into a dot or overflow the frame if the
-zoom is fixed.  `zoom_to_fit()` recomputes the zoom every frame from the
-system's extent *at that moment*, so the system keeps a constant size on
-screen:
+expanding envelope) keeps its *physical* size on screen, because the
+scale is measured once over the system's whole life.  If you want it to
+hold a constant *screen* size instead, that is a camera zoom, and you
+animate it like any other camera move.
 
-```python
-view = SystemView(system).zoom_to_fit()
-```
+### Why the scale is on the System
 
-The zoom is still a pure post-hoc transform, so the physics is untouched
-— only the magnification changes.  You can also pass your own callable
-of the animation progress `s`:
-
-```python
-view = SystemView(system, zoom=lambda s: 7.2 * (1.0 + 4.0 * s))
-```
-
-### Why zoom is not on the System
-
-Keeping the zoom on the view means the same physical system can be
-drawn at different zooms, in different frames, or from different
-cameras without touching the physics.  It also means `System` has no
-dependency on manim's frame size, so it can be inspected and tested
-purely in physical units.
+The scale is a unit conversion — "how many scene units is one AU" — so
+it belongs with the units it converts.  Measuring it once, from the
+system's whole extent, means it is a constant: it never overflows the
+frame, and it never changes under the artists' feet.  `System` still has
+no dependency on manim's frame size beyond the default `(14.222, 8.0)`,
+so it can be inspected and tested purely in physical units.
 
 ### Who moves when the masses change
 
@@ -270,24 +273,30 @@ That is not what a real supernova does, but astronim is an animation
 library rather than a simulation code, and holding the orbit fixed keeps
 the result legible.
 
-### Anchoring the camera to the barycentre
+### Anchoring the view to the barycentre
 
 If you *do* want the barycentre centred — for a system whose centre
-drifts, or one placed off-origin — ask the view to anchor:
+drifts, or one placed off-origin — pan the view with an updater.  It is
+an ordinary mobject transform, so nothing in `SystemView` needs to know
+about it:
 
 ```python
-view = SystemView(system, anchor=True, ease=0.04)
+pan = barycentre_pan(system, ease=0.04)   # s -> (2,) scene units
+view.add_updater(lambda m: m.move_to([-pan(m.progress.get_value())[0],
+                                      -pan(m.progress.get_value())[1], 0.0]))
 ```
 
 The pan is eased rather than snapped, so when the barycentre moves the
 view glides across instead of cutting.  The bodies keep their true
-positions throughout — only the pan moves.
+positions throughout — only the view moves.
 
-The easing is applied to the *masses*, not to the camera position.  The
+The easing is applied to the *masses*, not to the view position.  The
 barycentre is a mass-weighted mean, so smoothing the mass history
-smooths the barycentre itself, and the camera can then track it exactly.
-Smoothing the camera position directly would leave it permanently
-lagging a barycentre that keeps orbiting, and never settling on it.
+smooths the barycentre itself, and the view can then track it exactly.
+Smoothing the view position directly would leave it permanently lagging
+a barycentre that keeps orbiting, and never settling on it.
+
+`examples/core_collapse_table.py` has a worked `_barycentre_pan` helper.
 
 ### Driving a group from a table
 
@@ -321,39 +330,56 @@ semi-major axis the Kepler solve sees, so it cannot be applied after the
 fact.  It is therefore a `System` constructor argument, set once, rather
 than a per-frame rendering choice.
 
-> **Note:** when proper coordinate systems land, the view's zoom will
-> likely become part of the coordinate transform.
-
 ## Viewing angle
 
-astronim does not have its own camera.  The viewing *orientation* is
-manim's: pass the scene's camera to `SystemView` and it reads the
-rotation off it, so a `ThreeDCamera` gives you a tilted view for free:
+astronim does not have its own camera, and `SystemView` knows nothing
+about cameras.  Artists place their mobjects in 3D, so the scene's own
+camera projects them — a `ThreeDCamera` gives you a tilted view for
+free:
 
 ```python
-from manim import Scene, ThreeDCamera
+from manim import DEGREES, Scene, ThreeDCamera
 from astronim.render import SystemView
 
 class Tilted(Scene):
+    def __init__(self, **kwargs):
+        super().__init__(camera_class=ThreeDCamera, **kwargs)
+        self.camera.phi_tracker.set_value(60 * DEGREES)
+        self.camera.theta_tracker.set_value(-45 * DEGREES)
+        self.camera.focal_distance = 1e9   # orthographic
+
     def construct(self):
-        self.camera = ThreeDCamera(phi=60 * DEGREES, theta=-45 * DEGREES)
-        self.add(SystemView(system, camera=self.camera))
+        view = SystemView(system)
+        view.add_to(self)
 ```
 
-The projection is exactly manim's — `projection.project` uses the same
-rotation matrix `ThreeDCamera` does — so astronim's bodies land where
-manim's own mobjects would.  The default 2D camera has no rotation,
-which is the top-down view astronim has always drawn.
+> **Gotcha:** setting `self.camera.phi = ...` after construction does
+> nothing — `get_phi()` reads `phi_tracker`.  Use
+> `phi_tracker.set_value(...)` and then `reset_rotation_matrix()`.
 
-The view applies three transforms in order: orientation, then `zoom`,
-then `pan`.  All three are pure post-hoc operations, so they commute
-with the orbital mechanics and can be changed at any time without
-touching the physics.
+Because the projection is manim's own, a flat shape like a ring or a
+disc foreshortens correctly with no help from astronim: a ring really
+does lie in the system's equatorial plane, so a tilted camera draws it
+as an ellipse.
 
-Because artists draw in the screen plane, a flat shape like a disc or a
-label stays readable from any angle without extra work.  A scene that
-wants manim to billboard a mobject explicitly can use
-`camera.add_fixed_orientation_mobjects`.
+A body, though, is a sphere, and a sphere must stay circular from every
+angle.  Artists therefore declare how they want to be treated, and
+`view.add_to(scene)` tells the camera:
+
+| Flag | Meaning | Artists |
+| --- | --- | --- |
+| `billboard = True` | Always face the viewer | `SphereArtist`, `BarycentreArtist`, `LabelArtist`, `RateArtist` |
+| `hud = True` | Pinned to the screen, never moves | `ClockArtist`, `CaptionArtist`, `StarfieldArtist` |
+
+This is why the view is added with `view.add_to(self)` rather than
+`self.add(view)`: the camera is only known once the view joins a scene,
+and billboarding is a camera setting.  On a plain 2D `Scene` there is
+nothing to register — the 2D camera ignores `z`, so the call is a no-op
+and the output is pixel-identical.
+
+The default 2D camera ignores `z` entirely, so a scene that does not ask
+for a `ThreeDCamera` gets exactly the top-down view astronim has always
+drawn.
 
 ## Project Structure
 
@@ -379,13 +405,11 @@ astronim/
 │   ├── table.py             # Table (CSV/dict -> Quantity timelines)
 │   ├── placements.py        # TablePlacement (drive a group from a table)
 │   ├── events.py            # Event, MassTransfer (process events)
-│   ├── scale.py             # Scale, log_scale, linear_scale, system_extent
+│   ├── scale.py             # Scale, log_scale, linear_scale, fit_scale
 │   ├── render/              # manim rendering layer
 │   │   ├── assembly.py      #   assemble(): System -> list of artists
-│   │   ├── framing.py       #   fit_zoom, fit_zoom_at, anchor_pan
-│   │   ├── view.py          #   SystemView (owns the zoom), play_progress
+│   │   ├── view.py          #   SystemView, play_progress
 │   │   ├── base.py          #   Artist base, to_manim_color, sample_path
-│   │   ├── projection.py    #   3D -> screen (orientation, zoom, pan)
 │   │   └── artists/         #   Sphere, Trail, OrbitGuide, Barycentre,
 │   │                         #   Ring, Label, Clock, Stream, Hotspot artists
 ├── examples/                 # Example animation scripts
@@ -657,28 +681,27 @@ can use the earlier stages without manim.
   Quantity / ColorQuantity     System.evaluate(s)          assemble()
   (time-varying values)        -> Frame (positions,         │
        │                            radii, props)           ▼
-       ▼                                 │             fit_zoom()
-  Body (leaf)  ──►  Group / Switch  ──►  System  ──►        │
-  (mass, radius,     (tree: OrbitGroup,  (ties tree to       ▼
-   colour, ...)       ConcentricGroup,    TimeMap +      SystemView
-                       Ring, ...)          Mechanics)    + artists
-                                                              │
-                                                              ▼
-                                                        play_progress
+       ▼                                 │             SystemView
+  Body (leaf)  ──►  Group / Switch  ──►  System  ──►    + artists
+  (mass, radius,     (tree: OrbitGroup,  (ties tree to       │
+   colour, ...)       ConcentricGroup,    TimeMap +          ▼
+                       Ring, ...)          Mechanics)    play_progress
 ```
 
-The render half is four steps, one module each:
+The render half is three steps, one module each:
 
 | Step | Module | What it does |
 | --- | --- | --- |
 | 1. Build | `systems`, `orbit`, `bodies` | A `System`: pure physics, no manim. |
 | 2. Assemble | `render/assembly.py` | `assemble()` asks each node for its artists. |
-| 3. Frame | `render/framing.py` | `fit_zoom()` / `anchor_pan()` pick zoom and pan. |
-| 4. Render | `render/view.py` | `SystemView` draws it. |
+| 3. Render | `render/view.py` | `SystemView` draws it. |
 
-Steps 2 and 3 are plain functions, so you can call them on their own —
-to inspect the artist list, or to work out a zoom before animating.
-`SystemView` calls both for you.
+Step 2 is a plain function, so you can call it on its own to inspect the
+artist list.  `SystemView` calls it for you.
+
+Zooming, panning and tilting are **not** steps here: a `SystemView` is a
+plain manim `VGroup`, so those are ordinary manim, done on the scene's
+camera.
 
 - **`quantities`** — the foundation.  `Quantity` is a scalar function of
   time; `ColorQuantity` returns RGB.  Everything that varies (mass,
@@ -837,10 +860,10 @@ def update_from_frame(self, frame):
 ```
 
 `frame.progress` is the animation progress (0 to 1) and `frame.now` is
-the simulation time it maps to, both as plain floats.  `frame.zoom` is
-the scene units per system unit, for artists that need to convert a
-length.  That is the whole interface — an artist never touches the
-`System` directly.
+the simulation time it maps to, both as plain floats.  `frame.scale` is
+the scene units per system unit, and `frame.to_scene(points)` applies it
+— for artists that need to convert a length or a curve.  That is the
+whole interface — an artist never touches the `System` directly.
 
 The key idea: **`System` is the only thing that knows about time and
 space.**  It owns the `TimeMap` and the `Mechanics` (which own the speed

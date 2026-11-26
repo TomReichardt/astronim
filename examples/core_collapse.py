@@ -145,7 +145,7 @@ class CoreCollapse(Scene):
             )
         )
 
-        self.add(view)
+        view.add_to(self)
         self.wait(1)
         play_progress(self, view, to=1.0, run_time=RUN_TIME)
         self.wait(2)

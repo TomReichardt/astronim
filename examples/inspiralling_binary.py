@@ -6,10 +6,9 @@ decays.  This demonstrates:
 
   * a ``Group`` whose separation shrinks dramatically (log-interpolated)
     as the orbit decays,
-  * a plain ``TimeMap.linear`` and a fixed camera, so the inspiral is
-    actually *visible*: ``zoom_to_fit()`` would rescale every frame to
-    keep the binary the same size on screen, which cancels the shrinking
-    orbit exactly.
+  * a plain ``TimeMap.linear`` and a fixed scale, so the inspiral is
+    actually *visible*: the scale is measured once over the system's
+    whole life, so the shrinking orbit really does shrink on screen.
 
 Run with:  uv run python examples/inspiralling_binary.py --disable_caching
 """
@@ -64,7 +63,7 @@ class InspirallingBinary(Scene):
         view = SystemView(system)
         view.add_artist(ClockArtist(unit="kyr"))
 
-        self.add(view)
+        view.add_to(self)
         self.wait(1)
         play_progress(self, view, to=1.0, run_time=RUN_TIME)
         self.wait(2)

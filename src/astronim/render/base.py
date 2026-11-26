@@ -152,6 +152,17 @@ class Artist(VGroup):
     def __init__(self, *, name=None, **kwargs):
         super().__init__(name=name, **kwargs)
         self.visible = True
+        #: Whether this artist draws a flat shape that should always face
+        #: the viewer.  A body is a sphere, so its disc must stay circular
+        #: however the camera is tilted; a ring or a disc really does lie
+        #: in a plane, so it must foreshorten.  ``SystemView.add_to``
+        #: reads this and asks the camera to billboard the artist.
+        self.billboard = False
+        #: Whether this artist is screen furniture -- a clock, a caption --
+        #: that must stay put on screen however the camera moves.
+        #: ``SystemView.add_to`` reads this and pins the artist to the
+        #: frame.
+        self.hud = False
 
     def __deepcopy__(self, memo):
         """Copy this artist, keeping the nodes it draws.

@@ -58,6 +58,8 @@ class CaptionArtist(Artist):
         self.font_size = int(font_size)
         self.stroke_color = to_manim_color(parse_color(color))
         self.corner = corner
+        # Screen furniture: pinned to the corner, not to the world.
+        self.hud = True
 
         self.phase_text = Text("", font_size=self.font_size, color=self.stroke_color)
         self.mass_text = Text("", font_size=self.font_size - 6, color=self.stroke_color)

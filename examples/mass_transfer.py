@@ -132,7 +132,7 @@ class MassTransferScene(Scene):
             view.add_artist(artist)
         view.add_artist(RateArtist(system.find("donor"), transfer.rate))
 
-        self.add(view)
+        view.add_to(self)
         self.wait(1)
         play_progress(self, view, to=1.0, run_time=RUN_TIME)
         self.wait(2)

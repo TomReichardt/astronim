@@ -54,6 +54,9 @@ class SphereArtist(Artist):
         self.body = body
         self.fill_key, self.opacity_key = fill_key, opacity_key
         self.radius_scale, self.min_radius, self.glow = radius_scale, min_radius, glow
+        # A body is a sphere, so its disc must stay circular however the
+        # camera is tilted.
+        self.billboard = True
         self.disc = Circle(radius=1.0, stroke_width=0, fill_opacity=1.0)
         self.halo = Circle(radius=1.0, stroke_width=0, fill_opacity=0.0)
         self.add(self.halo, self.disc)
