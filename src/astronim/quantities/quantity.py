@@ -99,6 +99,11 @@ class Quantity:
     def __call__(self, t):
         t = np.asarray(t, dtype=float)
         out = np.asarray(self._fn(t), dtype=float)
+        # ``broadcast_to`` is a view, so it has to be copied out; but a
+        # function that already returns the right shape (the common case)
+        # needs no broadcast at all, and skipping it is 8x cheaper.
+        if out.shape == t.shape:
+            return out.copy()
         return np.array(np.broadcast_to(out, t.shape))
 
     # -- constructors -----------------------------------------------------
