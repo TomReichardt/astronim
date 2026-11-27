@@ -9,7 +9,7 @@ import numpy as np
 
 TWO_PI = 2.0 * np.pi
 
-__all__ = ["solve_kepler", "true_anomaly", "TWO_PI"]
+__all__ = ["solve_kepler", "true_anomaly", "kepler_position", "TWO_PI"]
 
 
 def solve_kepler(M, e):
@@ -56,3 +56,36 @@ def true_anomaly(E, e):
     """
     e = np.clip(np.asarray(e, dtype=float), 0.0, 0.999)
     return 2.0 * np.arctan2(np.sqrt(1.0 + e) * np.sin(E / 2.0), np.sqrt(1.0 - e) * np.cos(E / 2.0))
+
+
+def kepler_position(a, e, w, M, direction: int = 1):
+    """Position on an ellipse, relative to the focus, in the orbital plane.
+
+    This is the whole of the Kepler geometry: solve for the eccentric
+    anomaly, convert to the true anomaly, and put the radius at the
+    angle ``w + direction * nu``.  The orbit lies in the ``z = 0`` plane.
+
+    Parameters
+    ----------
+    a : array_like
+        Semi-major axis.
+    e : array_like
+        Eccentricity in ``[0, 1)`` (clipped to 0.999).
+    w : array_like
+        Argument of periapsis (radians).
+    M : array_like
+        Mean anomaly (radians).
+    direction : int, optional
+        ``+1`` counter-clockwise, ``-1`` clockwise.
+
+    Returns
+    -------
+    ndarray
+        The position vector, shape ``(...t, 3)``.
+    """
+    e = np.clip(np.asarray(e, dtype=float), 0.0, 0.999)
+    E = solve_kepler(M, e)
+    nu = true_anomaly(E, e)
+    r = np.asarray(a, dtype=float) * (1.0 - e * np.cos(E))
+    th = np.asarray(w, dtype=float) + direction * nu
+    return r[..., None] * np.stack([np.cos(th), np.sin(th), np.zeros_like(th)], axis=-1)
