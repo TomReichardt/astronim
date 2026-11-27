@@ -72,27 +72,6 @@ class TimeMap:
         return cls(lambda s: t0 + s * (t1 - t0), t0, t1)
 
     @classmethod
-    def log_to_end(cls, t0, t1, floor):
-        """Equal screen time per factor-of-e in ``(t1 - t + floor)``: zooms in on the end.
-
-        Parameters
-        ----------
-        t0, t1 : float
-            Simulation time at progress 0 and 1.
-        floor : float
-            Smallest time-to-end resolved (same units as ``t``); must be > 0.
-
-        Returns
-        -------
-        TimeMap
-            The log-to-end map.
-        """
-        if floor <= 0:
-            raise ValueError("floor must be > 0")
-        span = (t1 - t0) + floor
-        return cls(lambda s: t1 + floor - span ** (1.0 - s) * floor**s, t0, t1)
-
-    @classmethod
     def keyframes(cls, s_knots, t_knots):
         """Piecewise-linear map through ``(s, t)`` knots.
 
@@ -138,27 +117,6 @@ class TimeMap:
             raise ValueError("need one positive weight per phase")
         s_knots = np.concatenate([[0.0], np.cumsum(w) / w.sum()])
         return cls.keyframes(s_knots, breaks)
-
-    @classmethod
-    def from_density(cls, t0, t1, density, n: int = 20001):
-        """Screen time proportional to a density.
-
-        Parameters
-        ----------
-        t0, t1 : float
-            Simulation time range.
-        density : Quantity or coercible
-            A positive density (Quantity-like).
-        n : int, optional
-            Number of grid points.
-
-        Returns
-        -------
-        TimeMap
-            The density-weighted map.
-        """
-        tg = np.linspace(t0, t1, n)
-        return cls._from_grid(tg, as_quantity(density)(tg))
 
     @classmethod
     def adaptive(cls, t0, t1, quantities, floor: float = 0.25, n: int = 20001, smooth: float = 0.005):

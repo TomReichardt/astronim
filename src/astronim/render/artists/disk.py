@@ -3,7 +3,7 @@
 from manim import Annulus
 
 from ...quantities import parse_color
-from ..base import Artist, _vec3, resolve, to_manim_color
+from ..base import Artist, resolve, to_manim_color, vec3
 
 __all__ = ["DiskArtist"]
 
@@ -85,7 +85,7 @@ class DiskArtist(Artist):
         if not bool(st.active):
             return None
         return (
-            _vec3(st.pos),
+            vec3(st.pos),
             float(resolve(self.inner, frame)),
             float(resolve(self.outer, frame)),
             float(resolve(self.level, frame)),

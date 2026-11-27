@@ -18,7 +18,7 @@ from astronim.render import (
     SystemView,
 )
 from astronim.render.artists.stream import _centreline, _ribbon
-from astronim.render.base import _vec3
+from astronim.render.base import vec3
 
 
 class _StubArtist(Artist):
@@ -287,7 +287,7 @@ def _disk_line(r_acc, q=0.5, with_sep=False):
     line = _centreline(frame, "donor", "accretor")
     if not with_sep:
         return line
-    sep = float(np.linalg.norm(_vec3(frame[sys.find("accretor")].pos) - _vec3(frame[sys.find("donor")].pos)))
+    sep = float(np.linalg.norm(vec3(frame[sys.find("accretor")].pos) - vec3(frame[sys.find("donor")].pos)))
     return line, sep
 
 
@@ -399,8 +399,8 @@ class TestStreamArtists:
         frame = _projected(view)
         line = _centreline(frame, "donor", "accretor")
         centre = line.sample(200)
-        p0 = _vec3(frame[sys.find("donor")].pos)
-        p2 = _vec3(frame[sys.find("accretor")].pos)
+        p0 = vec3(frame[sys.find("donor")].pos)
+        p2 = vec3(frame[sys.find("accretor")].pos)
         assert np.linalg.norm(centre[0] - p0) < 1e-6
         assert np.linalg.norm(centre[-1] - p2) >= 0.98 * line.r2
 
@@ -435,7 +435,7 @@ class TestStreamArtists:
         view.progress.set_value(0.5)
         view.refresh()
         assert len(stream.bands) == 4
-        centre = _vec3(_projected(view).pos[sys.find("accretor")])
+        centre = vec3(_projected(view).pos[sys.find("accretor")])
         closest = []
         for band in stream.bands:
             assert len(band.points) > 0

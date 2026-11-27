@@ -3,7 +3,7 @@
 from manim import Annulus
 
 from ...quantities import parse_color
-from ..base import Artist, _vec3, resolve, to_manim_color
+from ..base import Artist, resolve, to_manim_color, vec3
 
 __all__ = ["RingArtist"]
 
@@ -89,7 +89,7 @@ class RingArtist(Artist):
         st = frame[r]
         if not self._built:
             self._build(frame)
-        centre = _vec3(st.pos)
+        centre = vec3(st.pos)
         col = to_manim_color(parse_color(r.color))
         inner, outer = self._radii(r, frame.scale)
         self.ann.set_points(self._shape(inner, outer))

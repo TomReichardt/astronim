@@ -63,12 +63,6 @@ class TestTablePlacement:
         frame = sys.evaluate(0.0)
         assert np.allclose(frame.pos[a][:2], [1.5, -2.5])
 
-    def test_describe(self):
-        tab = _table()
-        a = Body("a")
-        p = TablePlacement({a: (tab.quantity("ax"), tab.quantity("ay"))})
-        assert "table-driven" in p.describe(0.0)
-
 
 class TestGroupFromTable:
     """Test the Group.from_table convenience constructor."""

@@ -26,7 +26,7 @@ from scipy.integrate import solve_ivp
 from scipy.optimize import brentq
 
 from ...quantities import as_quantity, parse_color
-from ..base import Artist, _vec3, to_manim_color
+from ..base import Artist, to_manim_color, vec3
 from .disk import DiskArtist
 
 __all__ = ["StreamArtist", "StreamParticlesArtist", "AccretionDiskArtist"]
@@ -281,7 +281,7 @@ def _centreline(frame, source, target, n=400):
     sysm = frame.system
     src, tgt = sysm.resolve(source), sysm.resolve(target)
     st0, st2 = frame[src], frame[tgt]
-    p0, p2 = _vec3(st0.pos), _vec3(st2.pos)
+    p0, p2 = vec3(st0.pos), vec3(st2.pos)
     r0 = max(float(st0.radius or 0.0), 0.02)
     r2 = max(float(st2.radius or 0.0), 0.02)
     d = p2 - p0
@@ -714,7 +714,7 @@ class AccretionDiskArtist(DiskArtist):
         # ring is still visible.
         inner = line.r2
         outer = max(line.disk, inner * 1.3)
-        return _vec3(frame[tgt].pos), inner, outer, level
+        return vec3(frame[tgt].pos), inner, outer, level
 
     def update_from_frame(self, frame):
         geometry = self._geometry(frame)

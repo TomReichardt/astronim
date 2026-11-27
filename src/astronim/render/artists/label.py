@@ -3,7 +3,7 @@
 from manim import UP, Text
 
 from ...quantities import parse_color
-from ..base import Artist, _vec3, resolve, to_manim_color
+from ..base import Artist, resolve, to_manim_color, vec3
 
 __all__ = ["LabelArtist"]
 
@@ -40,7 +40,7 @@ class LabelArtist(Artist):
 
     def update_from_frame(self, frame):
         st = frame[self.body]
-        p = _vec3(st.pos)
+        p = vec3(st.pos)
         r = max(float(st.radius), 0.03)
         gap = float(resolve(self.gap, frame))
         size = resolve(self.font_size, frame)

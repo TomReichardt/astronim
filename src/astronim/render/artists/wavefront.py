@@ -11,7 +11,7 @@ import numpy as np
 from manim import Circle
 
 from ...quantities import parse_color
-from ..base import Artist, _vec3, to_manim_color
+from ..base import Artist, to_manim_color, vec3
 
 __all__ = ["WavefrontArtist"]
 
@@ -85,7 +85,7 @@ class WavefrontArtist(Artist):
             The evaluated frame.
         """
         node = frame.system.resolve(self.node)
-        centre = _vec3(frame[node].pos)
+        centre = vec3(frame[node].pos)
 
         amp = 1.0
         if self.amplitude is not None:

@@ -4,7 +4,7 @@ import numpy as np
 from manim import VMobject
 
 from ...quantities import parse_color
-from ..base import Artist, _vec3, resolve, sample_path, to_manim_color
+from ..base import Artist, resolve, sample_path, to_manim_color, vec3
 
 __all__ = ["TrailArtist"]
 
@@ -108,7 +108,7 @@ class TrailArtist(Artist):
         # them to scene units.  The camera does the projecting.
         pts = frame.to_scene(pts)
         if self.relative_to is not None:
-            pts = pts + _vec3(frame[self.relative_to].pos)
+            pts = pts + vec3(frame[self.relative_to].pos)
         ss, pts = ss[act], pts[act]
         col = self._colour(frame)
         width = resolve(self.stroke_width, frame)

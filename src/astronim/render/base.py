@@ -4,7 +4,7 @@
 a :class:`~astronim.systems.base.System`.  It is a manim ``VGroup``, so
 an artist *is* a mobject: ``set_opacity``, ``move_to``, ``animate`` and
 every other manim operation work on it directly.  ``to_manim_color`` and
-``_vec3`` are small helpers shared by the artists; ``sample_path``
+``vec3`` are small helpers shared by the artists; ``sample_path``
 samples a node's on-screen path so it can be drawn as a smooth curve;
 ``resolve`` turns a style attribute into a value for one frame.
 
@@ -28,7 +28,7 @@ import copy
 import numpy as np
 from manim import ManimColor, VGroup
 
-__all__ = ["Artist", "pin_to_frame", "to_manim_color", "sample_path", "resolve"]
+__all__ = ["Artist", "pin_to_frame", "to_manim_color", "vec3", "sample_path", "resolve"]
 
 
 def pin_to_frame(camera, mobject, *, billboard=False):
@@ -140,7 +140,25 @@ def to_manim_color(rgb):
     return ManimColor.from_rgb(rgb)
 
 
-def _vec3(x):
+def vec3(x):
+    """Coerce a position to a plain ``(3,)`` float array.
+
+    Frames carry positions as ``(..., 3)`` arrays so they can be
+    evaluated in bulk, but an artist drawing one mobject wants a single
+    point.  This flattens the common case and raises if the input is not
+    a single 3-vector, which catches a batch frame reaching an artist
+    that expected a scalar one.
+
+    Parameters
+    ----------
+    x : array_like
+        A single 3-vector.
+
+    Returns
+    -------
+    ndarray
+        Shape ``(3,)``, dtype float.
+    """
     return np.asarray(x, dtype=float).reshape(3)
 
 

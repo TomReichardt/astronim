@@ -59,7 +59,3 @@ class TablePlacement(Placement):
             y = np.asarray(y(ctx.t), dtype=float)
             offset = np.stack([x, y, np.zeros_like(x)], axis=-1)
             ctx.place(child, ctx.c + offset)
-
-    def describe(self, t):
-        """One-line summary for :meth:`System.tree_str`."""
-        return f"  table-driven ({len(self.offsets)} offsets)"

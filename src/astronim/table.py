@@ -122,17 +122,6 @@ class Table:
         columns = {name: data[name] for name in col_names}
         return cls(columns, time, time_scale)
 
-    @property
-    def time_range(self):
-        """Minimum and maximum of the time column.
-
-        Returns
-        -------
-        tuple of float
-            ``(t_min, t_max)``.
-        """
-        return float(np.nanmin(self.t)), float(np.nanmax(self.t))
-
     def __getitem__(self, name: str):
         return self.columns[name]
 
