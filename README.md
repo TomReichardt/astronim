@@ -59,17 +59,17 @@ The package is built around a small set of composable primitives:
   `Ring`s at the same centre (e.g. planetary rings; multiple rings
   show gaps).
 - **`System`** - the base class for any animated system: a root node,
-  a `TimeMap` (how screen time maps to simulation time), a `speed`
-  policy (how fast objects move relative to the animation time), and a
-  dict of `Mechanics` (keyed by placement type) that provide the
-  physics.  It is purely physical: positions and radii come back in your
-  own units, and the render layer does the screen conversion.
-- **`Mechanics`** - pluggable physics attached to a `System`. `System`
-  auto-detects which mechanics it needs from the placement types in the
-  tree (via the `PLACEMENT_MECHANICS` registry), or you can supply them
-  explicitly.
-- **`OrbitMechanics`** - the Kepler mechanics: evaluates the whole
-  tree with genuine orbital mechanics. This is what you use for binary
+  a `TimeMap` (how screen time maps to simulation time), and a `speed`
+  policy (how fast objects move relative to the animation time).  It is
+  purely physical: positions and radii come back in your own units, and
+  the render layer does the screen conversion.
+- **`Placement`** - the physics of a group, owned by the group itself.
+  A placement positions its group's children at each progress value, and
+  may precompute anything that needs the whole animation (an orbit's
+  accumulated phase, say) in `prepare()`.  There is no registry and no
+  second object: to add a phenomenon you write one `Placement`.
+- **`OrbitPlacement`** - the Kepler placement: positions a two-body
+  group with genuine orbital mechanics. This is what you use for binary
   stars, planets, and compact objects. Its speed is set through the
   `System`'s `speed` argument.
 - **`SystemView`** + artists - the render layer that draws the system.
@@ -414,12 +414,10 @@ astronim/
 │   ├── quantities/          # Quantity, ColorQuantity (scipy interpolation)
 │   ├── systems/             # THE GENERIC FRAMEWORK (no phenomenon here)
 │   │   ├── base.py          #   System, Frame
-│   │   ├── mechanics.py     #   Mechanics base + PLACEMENT_MECHANICS registry
 │   │   ├── timemap.py       #   TimeMap (screen time -> sim time)
 │   │   └── diagnostics.py   #   tree_str (generic hierarchy outline)
 │   ├── orbit/               # ONE PHENOMENON: orbits (a worked example)
 │   │   ├── group.py         #   OrbitGroup, ConcentricGroup + placements
-│   │   ├── mechanics.py     #   OrbitMechanics (Kepler evaluation)
 │   │   ├── speed.py         #   FixedOrbits, FixedPeriod, RawScale
 │   │   ├── kepler.py        #   solve_kepler, true_anomaly
 │   │   └── diagnostics.py   #   check_layout, check_motion
@@ -439,7 +437,7 @@ astronim/
 ```
 
 The split between `systems/` and `orbit/` is deliberate: `systems/` is the
-*generic* framework (trees, time mapping, pluggable mechanics) and knows
+*generic* framework (trees, time mapping, placements) and knows
 nothing about orbits, while `orbit/` is one complete phenomenon.  Adding
 another phenomenon means adding another package like `orbit/` — see
 [Adding a new phenomenon](#adding-a-new-phenomenon).
@@ -448,34 +446,32 @@ another phenomenon means adding another package like `orbit/` — see
 
 The framework is built so that a new kind of physics — mass transfer, a
 gravitational-wave event, an asteroid belt — is a *new package*, not an
-edit to `System`.  You need three small pieces and two registrations.
+edit to `System`.  You need two small pieces, and only the first is
+required.
 
-1. **A `Placement`** — how a group's children are arranged.  It gets the
-   group's barycentre and fills in each child's position:
+1. **A `Placement`** — how a group's children are arranged.  It gets a
+   context holding the group's barycentre and fills in each child's
+   position.  It owns its own physics, so there is no second class to
+   write and no registry to update:
 
    ```python
    from astronim.nodes import Placement
 
    class StreamPlacement(Placement):
-       def place(self, group, system, c, active, s, t, pos, act):
-           mech = system.mechanics_for(StreamPlacement)
-           for child, offset in zip(group.children(), mech.offsets(s)):
-               system._place(child, c + offset, active, s, t, pos, act)
+       def place(self, group, ctx):
+           for child, offset in zip(group.children(), self.offsets(ctx.s)):
+               ctx.place(child, ctx.c + offset)
+
+       def offsets(self, s):
+           ...
    ```
 
-2. **A `Mechanics`** — the shared physics that no single node can know
-   (rates, phases, anything global).  Set `placement_type` so `System`
-   can auto-detect it:
+   If the motion depends on an integral over the whole animation (an
+   orbit's accumulated phase, say), override `prepare(system, group)` to
+   precompute it once.  The base implementation just records the system
+   and group.
 
-   ```python
-   from astronim.systems.mechanics import Mechanics
-
-   class StreamMechanics(Mechanics):
-       placement_type = StreamPlacement
-       def offsets(self, s): ...
-   ```
-
-3. **An `Artist`** — how it is drawn (only if the built-in artists do not
+2. **An `Artist`** — how it is drawn (only if the built-in artists do not
    fit):
 
    ```python
@@ -488,21 +484,16 @@ edit to `System`.  You need three small pieces and two registrations.
 Then give the group its artists, and the generic machinery picks it up:
 
 ```python
-from astronim.systems.mechanics import PLACEMENT_MECHANICS
-
 class StreamGroup(Group):
     def artists(self, system):
         return [BeltArtist(self)]
-
-PLACEMENT_MECHANICS[StreamPlacement] = StreamMechanics
 ```
 
-`System` finds the mechanics by walking the tree's placement types,
-`SystemView` asks each node for its artists, and `tree_str` shows your
-node's own numbers if you override `Node.describe`.  Nothing in
-`systems/` or `render/` needs to change — `tests/test_extensibility.py`
-builds a whole new phenomenon this way and asserts the framework modules
-never import it.
+`System` prepares every placement in the tree, `SystemView` asks each
+node for its artists, and `tree_str` shows your node's own numbers if you
+override `Node.describe`.  Nothing in `systems/` or `render/` needs to
+change — `tests/test_extensibility.py` builds a whole new phenomenon this
+way and asserts the framework modules never import it.
 
 ## Events: things that happen at a certain time
 
@@ -706,7 +697,7 @@ can use the earlier stages without manim.
   Body (leaf)  ──►  Group / Switch  ──►  System  ──►    + artists
   (mass, radius,     (tree: OrbitGroup,  (ties tree to       │
    colour, ...)       ConcentricGroup,    TimeMap +          ▼
-                       Ring, ...)          Mechanics)    play_progress
+                       Ring, ...)          placements)   play_progress
 ```
 
 The render half is three steps, one module each:
@@ -733,13 +724,12 @@ camera.
   representing a single ring band.
 - **`nodes`** — the generic tree.  `Node`/`Leaf`/`Group`/`Switch` and
   the `Placement` strategy interface.  Nothing here knows about orbits.
-- **`systems`** — the generic framework.  `System` owns the tree, the
-  `TimeMap` and a dict of `Mechanics` (keyed by placement type) that
-  provide the physics; it auto-detects which mechanics it needs from the
-  placement types in the tree.  `tree_str` prints the hierarchy.
+- **`systems`** — the generic framework.  `System` owns the tree and the
+  `TimeMap`, and prepares every `Placement` in the tree.  `tree_str`
+  prints the hierarchy.
 - **`orbit`** — one phenomenon, end to end.  `OrbitGroup` (two sub-trees
   orbiting their barycentre) and `ConcentricGroup` (a central body and
-  its `Ring`s) are placements; `OrbitMechanics` is the Kepler physics
+  its `Ring`s) are placements; `OrbitPlacement` is the Kepler physics
   (phase accumulation, osculating elements, orbit queries); `speed`
   policies fix the visual orbital rate; `diagnostics` checks layout and
   motion before rendering.  `Switch` (different sub-trees in different
@@ -887,8 +877,8 @@ the scene units per system unit, and `frame.to_scene(points)` applies it
 whole interface — an artist never touches the `System` directly.
 
 The key idea: **`System` is the only thing that knows about time and
-space.**  It owns the `TimeMap` and the `Mechanics` (which own the speed
-policy and phase accumulation).
+space.**  It owns the `TimeMap` and prepares the `Placement`s (which own
+the speed policy and phase accumulation).
 Everything else (bodies, groups, quantities) is pure data with no
 notion of animation progress.  To query the tree by node type, use
 ``system.nodes_of(Body)`` (or any node class) rather than a growing

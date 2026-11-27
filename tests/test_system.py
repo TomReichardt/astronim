@@ -1,4 +1,4 @@
-"""Tests for the System base class and the OrbitMechanics."""
+"""Tests for the System base class and the orbit placement."""
 
 import numpy as np
 import pytest
@@ -8,7 +8,6 @@ from astronim import (
     FixedOrbits,
     Group,
     OrbitGroup,
-    OrbitMechanics,
     OrbitPlacement,
     Switch,
     System,
@@ -84,8 +83,8 @@ class TestSystemBase:
             System(OrbitGroup(g, g2, sep=20.0), TimeMap.linear(0.0, 1.0))
 
 
-class TestOrbitMechanics:
-    """Test the OrbitMechanics attached to a System."""
+class TestOrbitPlacement:
+    """Test the OrbitPlacement attached to a System."""
 
     def test_build(self):
         sys = _binary()
@@ -112,7 +111,7 @@ class TestOrbitMechanics:
 
     def test_bad_clock(self):
         with pytest.raises(ValueError):
-            OrbitMechanics(clock="bogus")
+            OrbitPlacement(10.0, clock="bogus")
 
     def test_switch_evaluation(self):
         a = Body("a", mass=2.0)
@@ -130,30 +129,31 @@ class TestOrbitMechanics:
 
     def test_orbit_state(self):
         sys = _binary()
-        st = sys.mechanics_for(OrbitPlacement).orbit_state("bin", 0.0)
+        g = sys.find("bin")
+        st = g.placement.orbit_state(g, 0.0)
         assert "a" in st
         assert "e" in st
         assert "r" in st
 
-    def test_auto_detect_mechanics(self):
+    def test_placement_is_prepared(self):
         a = Body("a")
         b = Body("b")
         g = OrbitGroup(a, b, sep=10.0)
         sys = System(g, TimeMap.linear(0.0, 1.0))
-        assert OrbitPlacement in sys.mechanics
-        assert isinstance(sys.mechanics[OrbitPlacement], OrbitMechanics)
+        assert g.placement.system is sys
+        assert g.placement.phase_grid() is not None
 
-    def test_speed_applied_to_mechanics(self):
-        # A top-level speed policy is applied to the orbital mechanics.
+    def test_speed_applied_to_placement(self):
+        # A top-level speed policy is applied to the orbital placement.
         a = Body("a", mass=2.0)
         b = Body("b", mass=1.0)
         g = OrbitGroup(a, b, sep=10.0, name="bin")
-        sys = System(
+        System(
             g,
             TimeMap.linear(0.0, 100.0),
             speed=FixedOrbits("bin", 2),
         )
-        mech = sys.mechanics_for(OrbitPlacement)
+        mech = g.placement
         assert isinstance(mech.speed, FixedOrbits)
         # The reference group completes ~2 orbits over the animation.
-        assert np.isclose(mech.orbits_completed("bin", 1.0), 2.0, atol=1e-3)
+        assert np.isclose(mech.orbits_completed(1.0), 2.0, atol=1e-3)

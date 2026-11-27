@@ -3,7 +3,6 @@
 import numpy as np
 from manim import VMobject
 
-from ...orbit.group import OrbitPlacement
 from ...quantities import parse_color
 from ..base import Artist, _vec3, resolve, sample_path, to_manim_color
 
@@ -88,7 +87,7 @@ class TrailArtist(Artist):
         sysm, s = frame.system, frame.progress
         if self.orbits is not None:
             g, n = self.orbits
-            s0 = float(sysm.mechanics_for(OrbitPlacement).s_back(g, s, n))
+            s0 = float(sysm.resolve(g).placement.s_back(s, n))
         else:
             s0 = max(0.0, s - self.window)
         if s - s0 < 1e-9:

@@ -358,20 +358,24 @@ class Placement:
     :class:`~astronim.systems.base.System` calls once at build time.
     """
 
-    def prepare(self, system):
+    def prepare(self, system, group):
         """Precompute anything that needs the whole system.
 
         Called once, after the tree is built and before the first
-        evaluation.  Most placements need nothing here; one whose motion
-        depends on an integral over the whole animation (an orbit's
-        accumulated phase, say) computes it here.
+        evaluation.  The base implementation just records the system and
+        group, which is what most placements need; override it to add
+        precomputation for motion that depends on an integral over the
+        whole animation (an orbit's accumulated phase, say).
 
         Parameters
         ----------
         system : System
             The system this placement belongs to.
+        group : Group
+            The group this placement positions.
         """
-        return
+        self.system = system
+        self.group = group
 
     def place(self, group, ctx):
         """Place ``group``'s children.

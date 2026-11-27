@@ -21,7 +21,7 @@ renderer.  Set it once with ``System(..., log=True)``; the resulting
 :attr:`System.log_map` is then available to the render layer for
 mapping body radii consistently.
 
-Concrete mechanics (e.g. :class:`~astronim.orbit.mechanics.OrbitMechanics`)
+Concrete placements (e.g. :class:`~astronim.orbit.group.OrbitPlacement`)
 provide the physics; this keeps the tree and time logic in one place so
 that non-Kepler systems (an asteroid belt, a planetary ring, a
 mass-transfer stream, ...) can reuse it without reimplementing the
@@ -35,7 +35,6 @@ import numpy as np
 from ..bodies import Body
 from ..nodes import Group, Node, PlacementContext, Switch
 from ..scale import fit_scale, log_scale, system_extent
-from .mechanics import for_placement
 from .timemap import TimeMap
 
 __all__ = ["System", "Frame", "NodeState"]
@@ -242,22 +241,15 @@ class System:
         How fast objects move relative to the animation time.  For
         example ``FixedOrbits("binary", 10)`` makes the reference
         group complete 10 orbits over the whole animation.  This is
-        applied to the orbital mechanics (any mechanics with a
-        ``speed`` attribute); it is the usual way to set the pace of
-        an animation.
-    mechanics : dict or None, optional
-        Placement type -> Mechanics.  If None (default), the needed
-        mechanics are auto-detected from the placement types present in
-        the tree (via the :data:`~astronim.systems.mechanics.PLACEMENT_MECHANICS`
-        registry).  If supplied, these are used and merged with any
-        auto-detected ones for placement types not already covered.
+        applied to every placement that has a ``speed`` attribute; it
+        is the usual way to set the pace of an animation.
     n_samples : int, optional
         Number of samples on the internal progress grid.
     events : sequence of Event, optional
         Events that need the assembled system to work out what they do
         (e.g. :class:`~astronim.events.Supernova`, which has to read the
-        pre-event orbit).  Each is attached after the mechanics are, in
-        the order given.
+        pre-event orbit).  Each is attached after the placements are,
+        in the order given.
     log : bool, optional
         If True, compress the semi-major axis logarithmically before the
         Kepler solve, so orbits spanning orders of magnitude all get
@@ -272,8 +264,8 @@ class System:
     ----------
     nodes : list of Node
         All nodes in the tree (depth-first).
-    mechanics : dict
-        Placement type -> Mechanics (after auto-detection and merge).
+    placements : list of Placement
+        Every placement in the tree, in depth-first order.
     log : bool
         Whether the semi-major axis is log-compressed.
     log_map : Scale or None
@@ -287,7 +279,6 @@ class System:
         time_map: TimeMap,
         *,
         speed=None,
-        mechanics=None,
         n_samples: int = 20001,
         events=None,
         log: bool = False,
@@ -313,28 +304,22 @@ class System:
         self.s_grid = np.linspace(0.0, 1.0, n_samples)
         self.t_grid = self.time_map(self.s_grid)
 
-        # Attach mechanics: auto-detect any placement types in the tree
-        # that have a registered default, then merge with any supplied.
-        self.mechanics = {}
+        # A placement owns its own physics, so it is prepared directly:
+        # no registry, no second object, no lookup by type.  The speed
+        # policy is a property of the whole animation, so it is applied
+        # here rather than passed to every group.
+        self.placements = [p for p in (getattr(n, "placement", None) for n in self.nodes) if p is not None]
+        if self.speed is not None:
+            for p in self.placements:
+                if hasattr(p, "speed"):
+                    p.speed = self.speed
         for n in self.nodes:
             p = getattr(n, "placement", None)
             if p is not None:
-                cls = type(p)
-                if cls not in self.mechanics and for_placement(cls) is not None:
-                    self.mechanics[cls] = for_placement(cls)()
-        if mechanics:
-            for cls, m in mechanics.items():
-                self.mechanics.setdefault(cls, m)
-        # Apply the top-level speed policy to any mechanics that accept one.
-        if self.speed is not None:
-            for m in self.mechanics.values():
-                if hasattr(m, "speed"):
-                    m.speed = self.speed
-        for m in self.mechanics.values():
-            m.attach(self)
+                p.prepare(self, n)
 
         # Events that need the assembled system (they read the pre-event
-        # orbit, so they must run after the mechanics are attached).
+        # orbit, so they must run after the placements are prepared).
         self.events = list(events or ())
         for e in self.events:
             e.attach(self)
@@ -448,8 +433,12 @@ class System:
         """
         return self.time_map.inverse(t)
 
-    def mechanics_for(self, placement_type):
-        """Return the mechanics serving a placement type.
+    def placement_for(self, placement_type):
+        """Return the placement instance of a given type.
+
+        A placement owns its own physics, so this is the way to reach it:
+        ``system.placement_for(OrbitPlacement)`` returns the orbit
+        placement of the first orbit group in the tree.
 
         Parameters
         ----------
@@ -458,11 +447,13 @@ class System:
 
         Returns
         -------
-        Mechanics or None
-            The mechanics attached for ``placement_type``, or None if none
-            is attached.
+        Placement or None
+            The first placement of that type, or None if there is none.
         """
-        return self.mechanics.get(placement_type)
+        for p in self.placements:
+            if isinstance(p, placement_type):
+                return p
+        return None
 
     # -- evaluation -------------------------------------------------------
     def _place(self, node, ctx):

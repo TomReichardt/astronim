@@ -376,7 +376,7 @@ class Supernova(Event):
     def attach(self, system):
         """Compute the post-event elements and the mean-anomaly jump.
 
-        Must run after the system's mechanics are attached, because it
+        Must run after the system's placements are attached, because it
         needs the pre-event orbit at the moment of the explosion.
 
         Parameters
@@ -388,9 +388,9 @@ class Supernova(Event):
         from .orbit.kepler import solve_kepler, true_anomaly
         from .orbit.massloss import lose_mass
 
-        mech = system.mechanics_for(OrbitPlacement)
+        mech = system.placement_for(OrbitPlacement)
         if mech is None:
-            raise ValueError("Supernova needs a system with orbital mechanics")
+            raise ValueError("Supernova needs a system with orbital placements")
         g = self.group
         s = float(system.s_at(self.t))
         t = np.asarray(self.t, dtype=float)
@@ -445,12 +445,12 @@ class Supernova(Event):
         # The mean motion after the event depends on the new separation,
         # so the phase grid has to be rebuilt before the jump is measured
         # against it.
-        mech.recompute_phase(g)
+        mech.recompute_phase()
 
         # The jump keeps the mean anomaly continuous in position: the
         # accumulated phase carries on from M1, not from whatever the new
         # grid happens to give at the event.
-        accumulated = g.phase0 + mech.k * float(np.interp(s, system.s_grid, mech.phase_grid(g)))
+        accumulated = g.phase0 + mech.k * float(np.interp(s, system.s_grid, mech.phase_grid()))
         g.phase_jump = Quantity.step(self.t, 0.0, float(M1) - accumulated)
 
         # The barycentre moves.  A mass step translates the pair by

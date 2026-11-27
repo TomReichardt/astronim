@@ -18,7 +18,6 @@ from .orbit import (
     FixedOrbits,
     FixedPeriod,
     OrbitGroup,
-    OrbitMechanics,
     OrbitPlacement,
     RawScale,
 )
@@ -54,7 +53,7 @@ from .render import (
     to_manim_color,
 )
 from .scale import Scale, linear_scale, log_scale
-from .systems import Frame, Mechanics, System, TimeMap
+from .systems import Frame, System, TimeMap
 from .table import Table
 
 __all__ = [
@@ -88,8 +87,6 @@ __all__ = [
     "FixedPeriod",
     "RawScale",
     "System",
-    "Mechanics",
-    "OrbitMechanics",
     "Frame",
     "G_AU_MSUN_YR",
     "orbit_solve_kepler",

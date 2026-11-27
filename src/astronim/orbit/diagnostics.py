@@ -9,7 +9,7 @@ import numpy as np
 
 from ..bodies import Body
 from ..nodes import Switch
-from .group import OrbitGroup, OrbitPlacement
+from .group import OrbitGroup
 from .kepler import TWO_PI
 
 __all__ = ["check_layout", "check_motion"]
@@ -48,7 +48,7 @@ def _extent(system, node, s, t, act):
         ]
         return np.maximum.reduce(ext)
     if isinstance(node, OrbitGroup):
-        el = system.mechanics_for(OrbitPlacement).elements(node, s, t)
+        el = node.placement.elements(node, s, t)
         apo = el["a"] * (1.0 + el["e"])
         return np.maximum(
             el["wa"] * apo + _extent(system, node.a, s, t, act),
@@ -82,9 +82,8 @@ def check_layout(system, n: int = 2000, tol: float = 0.0, verbose: bool = True):
     t = system.time_map(s)
     frame = system.evaluate(s)
     issues = []
-    mech = system.mechanics_for(OrbitPlacement)
     for g in system.nodes_of(OrbitGroup):
-        el = mech.elements(g, s, t)
+        el = g.placement.elements(g, s, t)
         clear = el["a"] * (1.0 - el["e"]) - _extent(system, g.a, s, t, None) - _extent(system, g.b, s, t, None)
         m = frame[g].active
         if not m.any():
@@ -132,10 +131,9 @@ def check_motion(system, run_time: float, fps: int = 30, max_rad_per_frame: floa
     sub = 8  # sub-samples per frame, so large per-frame steps unwrap correctly
     s = np.linspace(0.0, 1.0, (n - 1) * sub + 1)
     rows = []
-    mech = system.mechanics_for(OrbitPlacement)
     for g in system.nodes_of(OrbitGroup):
-        phi = mech.k * np.interp(s[::sub], system.s_grid, mech._phase[g])
-        theta = np.unwrap(mech.orbit_state(g, s)["theta"])[::sub]
+        phi = g.placement.k * np.interp(s[::sub], system.s_grid, g.placement._phase)
+        theta = np.unwrap(g.placement.orbit_state(g, s)["theta"])[::sub]
         d = np.abs(np.diff(theta))
         worst = float(d.max()) if len(d) else 0.0
         rows.append(

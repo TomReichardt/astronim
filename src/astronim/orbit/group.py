@@ -20,8 +20,12 @@ import numpy as np
 
 from ..nodes import Group, Node, Placement
 from ..quantities import as_quantity
+from .kepler import TWO_PI, solve_kepler, true_anomaly
+from .speed import RawScale
 
-__all__ = ["OrbitGroup", "ConcentricGroup", "OrbitPlacement"]
+G_AU_MSUN_YR = 4.0 * np.pi**2  # G in AU^3 / (Msun yr^2)
+
+__all__ = ["OrbitGroup", "ConcentricGroup", "OrbitPlacement", "ConcentricPlacement", "G_AU_MSUN_YR"]
 
 
 class OrbitPlacement(Placement):
@@ -58,22 +62,274 @@ class OrbitPlacement(Placement):
         phase: float = 0.0,
         periapsis=0.0,
         direction: int = 1,
+        G: float = G_AU_MSUN_YR,
+        clock: str = "screen",
+        speed=None,
     ):
         if direction not in (1, -1):
             raise ValueError("direction must be +1 or -1")
+        if clock not in ("screen", "simulation"):
+            raise ValueError("clock must be 'screen' or 'simulation'")
         self.sep = as_quantity(sep)
         self.ecc = as_quantity(ecc)
         self.phase0 = float(phase)
         self.periapsis = as_quantity(periapsis)
         self.direction = direction
+        self.G = float(G)
+        self.clock = clock
+        self.speed = speed if speed is not None else RawScale(1.0)
+        #: Accumulated phase on the system's ``s_grid``, and the constant
+        #: that scales it to the animation.  Both are filled in by
+        #: :meth:`prepare`.
+        self._phase = None
+        self._k = None
+
+    # -- global precomputation --------------------------------------------
+    def prepare(self, system, group):
+        """Accumulate this orbit's phase over the whole animation.
+
+        The mean anomaly is the integral of the mean motion, so it cannot
+        be derived from one frame: it needs the whole time grid.  That is
+        the only reason a placement has a build-time hook at all.
+
+        Parameters
+        ----------
+        system : System
+            The system this placement belongs to.
+        group : OrbitGroup
+            The group this placement positions.
+        """
+        self.system = system
+        self.group = group
+        self.recompute_phase()
+        self._k = None
+
+    @property
+    def k(self):
+        """The constant that scales accumulated phase to the animation.
+
+        Computed on first use rather than in :meth:`prepare`, because a
+        speed policy reads the *reference* group's phase grid, and that
+        group may be prepared after this one.
+        """
+        if self._k is None:
+            self._k = float(self.speed.factor(self.system))
+        return self._k
+
+    def recompute_phase(self):
+        """Rebuild the phase grid from the group's current quantities.
+
+        Called by :meth:`prepare`, and again by an event that changes a
+        group's separation part-way through the animation (the mean
+        motion after the event depends on the new separation).
+        """
+        system = self.system
+        gamma = float(getattr(self.speed, "gamma", 1.0))
+        # screen clock integrates the rate over progress, simulation clock over simulation time
+        dx = np.diff(system.s_grid if self.clock == "screen" else system.t_grid)
+        M = np.maximum(self.group.mass_at(system.t_grid), 1e-30)
+        a = np.maximum(self.group.sep(system.t_grid), 1e-30)
+        n = np.sqrt(self.G * M / a**3) ** gamma
+        self._phase = np.concatenate([[0.0], np.cumsum(0.5 * (n[1:] + n[:-1]) * dx)])
+
+    def phase_grid(self):
+        """Unscaled accumulated phase on the system's ``s_grid``.
+
+        Returns
+        -------
+        ndarray
+            The accumulated phase at each sample of ``s_grid``.
+        """
+        return self._phase
+
+    def mean_anomaly(self, s):
+        """Mean anomaly at progress ``s``.
+
+        Parameters
+        ----------
+        s : array_like
+            Animation progress value(s).
+
+        Returns
+        -------
+        ndarray
+            The mean anomaly (accumulated, not wrapped).
+        """
+        M = self.phase0 + self.k * np.interp(s, self.system.s_grid, self._phase)
+        jump = getattr(self.group, "phase_jump", None)
+        if jump is not None:
+            M = M + np.asarray(jump(self.system.time_map(s)), dtype=float)
+        return M
+
+    def orbits_completed(self, s: float = 1.0) -> float:
+        """Number of visual orbits completed by progress ``s``.
+
+        Parameters
+        ----------
+        s : float, optional
+            Animation progress (default 1.0).
+
+        Returns
+        -------
+        float
+            The number of completed orbits.
+        """
+        return float(self.k * np.interp(s, self.system.s_grid, self._phase) / TWO_PI)
+
+    def s_back(self, s, n_orbits: float):
+        """Progress at which this orbit was ``n_orbits`` visual orbits earlier.
+
+        Parameters
+        ----------
+        s : float
+            Reference progress.
+        n_orbits : float
+            Number of visual orbits to look back.
+
+        Returns
+        -------
+        float
+            The earlier progress.
+        """
+        scaled = self.k * self._phase
+        target = self.k * np.interp(s, self.system.s_grid, self._phase) - TWO_PI * n_orbits
+        return np.interp(target, scaled, self.system.s_grid)
 
     def place(self, group, ctx):
         a, b = group.children()
-        mech = ctx.system.mechanics[type(self)]
-        el = mech.elements(group, ctx.s, ctx.t)
-        rel = mech.rel_vector(group, el)
+        el = self.elements(group, ctx.s, ctx.t)
+        rel = self.rel_vector(group, el)
         ctx.place(a, ctx.c + el["wa"][..., None] * rel)
         ctx.place(b, ctx.c - el["wb"][..., None] * rel)
+
+    # -- geometry ---------------------------------------------------------
+    def elements(self, g, s, t):
+        """Osculating orbital elements of ``g`` at progress ``s`` / time ``t``.
+
+        The semi-major axis is log-compressed when the system was built
+        with ``log=True`` (see :attr:`~astronim.systems.base.System.log_map`).
+        The compression happens here, before the Kepler solve, so the
+        resulting orbit is a genuine ellipse rather than a warped one.
+
+        Parameters
+        ----------
+        g : OrbitGroup
+            The group to evaluate.
+        s, t : ndarray
+            Progress and simulation-time values.
+
+        Returns
+        -------
+        dict
+            With keys ``a`` (semi-major axis), ``e`` (eccentricity),
+            ``wa``/``wb`` (mass fractions), ``M`` (mean anomaly) and ``w``
+            (argument of periapsis).
+        """
+        ma, mb = g.a.mass_at(t), g.b.mass_at(t)
+        M = np.maximum(ma + mb, 1e-30)
+        a = np.asarray(g.sep(t), dtype=float)
+        log_map = getattr(self.system, "log_map", None)
+        if log_map is not None:
+            a = np.asarray(log_map(a), dtype=float)
+        return dict(
+            a=a,
+            e=np.clip(np.asarray(g.ecc(t), dtype=float), 0.0, 0.99),
+            wa=np.asarray(mb / M, dtype=float),  # a's displacement = wa * relative vector
+            wb=np.asarray(ma / M, dtype=float),  # b's displacement = -wb * relative vector
+            M=np.asarray(self.mean_anomaly(s), dtype=float),
+            w=np.asarray(g.periapsis(t), dtype=float),  # argument of periapsis
+        )
+
+    def rel_vector(self, g, el):
+        """Relative position vector (child a - child b) in system units.
+
+        Parameters
+        ----------
+        g : OrbitGroup
+            The group to evaluate.
+        el : dict
+            Orbital elements from :meth:`elements`.
+
+        Returns
+        -------
+        ndarray
+            The relative vector, shape ``(...t, 3)``.
+        """
+        E = solve_kepler(el["M"], el["e"])
+        nu = true_anomaly(E, el["e"])
+        r = el["a"] * (1.0 - el["e"] * np.cos(E))
+        th = el["w"] + g.direction * nu
+        return r[..., None] * np.stack([np.cos(th), np.sin(th), np.zeros_like(th)], axis=-1)
+
+    def orbit_state(self, g, s):
+        """Orbital elements and instantaneous state of a group at progress ``s``.
+
+        Parameters
+        ----------
+        g : OrbitGroup
+            The group to query.
+        s : float or array_like
+            Animation progress value(s).
+
+        Returns
+        -------
+        dict
+            With keys ``a`` (semi-major axis), ``e`` (eccentricity), ``M``
+            (mean anomaly, accumulated, not wrapped), ``E`` (eccentric
+            anomaly), ``nu`` (true anomaly), ``r`` (separation) and
+            ``theta`` (direction angle of (child a - child b) on screen).
+        """
+        s = np.asarray(s, dtype=float)
+        t = self.system.time_map(s)
+        el = self.elements(g, s, t)
+        E = solve_kepler(el["M"], el["e"])
+        nu = true_anomaly(E, el["e"])
+        return dict(
+            a=el["a"],
+            e=el["e"],
+            M=el["M"],
+            E=E,
+            nu=nu,
+            r=el["a"] * (1.0 - el["e"] * np.cos(E)),
+            theta=el["w"] + g.direction * nu,
+        )
+
+    def orbit_curve(self, g, s: float, n: int = 200):
+        """Instantaneous orbit of a group's two children about its barycentre.
+
+        Parameters
+        ----------
+        g : OrbitGroup
+            The group to query.
+        s : float
+            Animation progress (scalar).
+        n : int, optional
+            Number of points on each curve.
+
+        Returns
+        -------
+        tuple of ndarray
+            ``(curve_a, curve_b)``, each ``(n, 3)``, for the osculating
+            ellipse at progress ``s`` (using that moment's masses,
+            separation, eccentricity).
+
+        Raises
+        ------
+        ValueError
+            If ``s`` is not a scalar.
+        """
+        s = np.asarray(s, dtype=float)
+        if s.ndim != 0:
+            raise ValueError("orbit_curve takes a scalar progress")
+        t = self.system.time_map(s)
+        el = self.elements(g, s, t)
+        centre = self.system.evaluate(s).pos[g]
+        E = np.linspace(0.0, TWO_PI, n)
+        nu = true_anomaly(E, el["e"])
+        r = el["a"] * (1.0 - el["e"] * np.cos(E))
+        th = el["w"] + g.direction * nu
+        rel = r[:, None] * np.stack([np.cos(th), np.sin(th), np.zeros_like(th)], axis=-1)
+        return centre + el["wa"] * rel, centre - el["wb"] * rel
 
 
 class OrbitGroup(Group):
@@ -133,6 +389,9 @@ class OrbitGroup(Group):
         phase: float = 0.0,
         periapsis=0.0,
         direction: int = 1,
+        G: float = G_AU_MSUN_YR,
+        clock: str = "screen",
+        speed=None,
         name: str | None = None,
     ):
         self.a, self.b = a, b
@@ -147,7 +406,16 @@ class OrbitGroup(Group):
         self.phase_jump = as_quantity(0.0)
         super().__init__(
             (a, b),
-            placement=OrbitPlacement(sep, ecc=ecc, phase=phase, periapsis=periapsis, direction=direction),
+            placement=OrbitPlacement(
+                sep,
+                ecc=ecc,
+                phase=phase,
+                periapsis=periapsis,
+                direction=direction,
+                G=G,
+                clock=clock,
+                speed=speed,
+            ),
             name=name or f"({a.name}+{b.name})",
         )
 

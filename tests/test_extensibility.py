@@ -2,9 +2,9 @@
 
 The point of the ``systems`` / ``orbit`` split is extensibility: adding a
 new kind of physics (mass transfer, a gravitational-wave event, an
-asteroid belt, ...) should mean writing a ``Placement``, a ``Mechanics``
-and an ``Artist``, then wiring them up — never editing ``System``,
-``Frame`` or ``SystemView``.
+asteroid belt, ...) should mean writing a ``Placement`` and an
+``Artist``, then wiring them up — never editing ``System``, ``Frame`` or
+``SystemView``.
 
 These tests build a deliberately silly phenomenon (a "pulsar" whose
 children breathe in and out) entirely from the public extension points,
@@ -16,18 +16,24 @@ import numpy as np
 from astronim import Body, System, TimeMap
 from astronim.nodes import Group, Placement
 from astronim.render import Artist, SystemView
-from astronim.systems.mechanics import PLACEMENT_MECHANICS, Mechanics
 
 
 # ---------------------------------------------------------------------------
 # A new phenomenon, defined only through the public extension points.
 # ---------------------------------------------------------------------------
 class BreathingPlacement(Placement):
-    """Children sit on a ring whose radius pulses with progress."""
+    """Children sit on a ring whose radius pulses with progress.
+
+    The placement owns its own physics: there is no second class to
+    write and no registry to update.
+    """
+
+    def radius_at(self, s):
+        """Ring radius at progress ``s`` (pulses between 1 and 3)."""
+        return 2.0 + np.sin(2.0 * np.pi * np.asarray(s, dtype=float))
 
     def place(self, group, ctx):
-        mech = ctx.system.mechanics_for(BreathingPlacement)
-        radius = mech.radius_at(ctx.s)
+        radius = self.radius_at(ctx.s)
         n = len(group.children())
         for i, child in enumerate(group.children()):
             angle = 2.0 * np.pi * i / n
@@ -36,16 +42,6 @@ class BreathingPlacement(Placement):
                 axis=-1,
             )
             ctx.place(child, ctx.c + offset)
-
-
-class BreathingMechanics(Mechanics):
-    """The shared physics for :class:`BreathingPlacement`."""
-
-    placement_type = BreathingPlacement
-
-    def radius_at(self, s):
-        """Ring radius at progress ``s`` (pulses between 1 and 3)."""
-        return 2.0 + np.sin(2.0 * np.pi * np.asarray(s, dtype=float))
 
 
 class BreathingGroup(Group):
@@ -75,10 +71,6 @@ class DotArtist(Artist):
         self.last = np.asarray(frame[self.node].pos, dtype=float)
 
 
-# Register the physics.  The render side needs nothing beyond the class.
-PLACEMENT_MECHANICS[BreathingPlacement] = BreathingMechanics
-
-
 def _breathing_system():
     a = Body("a", mass=1.0, radius=0.1)
     b = Body("b", mass=1.0, radius=0.1)
@@ -87,11 +79,11 @@ def _breathing_system():
 
 
 class TestNewPhenomenon:
-    def test_mechanics_is_auto_detected_from_the_placement(self):
-        # System finds the mechanics by looking at the placement types in
-        # the tree; nothing had to be passed in explicitly.
+    def test_the_placement_is_prepared_by_the_system(self):
+        # System prepares every placement in the tree; nothing had to be
+        # passed in explicitly and there is no registry to update.
         sys = _breathing_system()
-        assert isinstance(sys.mechanics_for(BreathingPlacement), BreathingMechanics)
+        assert sys.find("breath").placement.system is sys
 
     def test_the_generic_evaluator_drives_the_new_placement(self):
         # System.evaluate knows nothing about breathing, yet it places the
@@ -137,13 +129,11 @@ class TestNewPhenomenon:
         import pathlib
 
         import astronim.systems.base as base
-        import astronim.systems.mechanics as mech
 
-        for mod in (base, mech):
-            tree = ast.parse(pathlib.Path(mod.__file__).read_text())
-            for node in tree.body:
-                if isinstance(node, ast.ImportFrom) and node.module:
-                    assert "orbit" not in node.module, f"{mod.__name__} imports {node.module} at module level"
+        tree = ast.parse(pathlib.Path(base.__file__).read_text())
+        for node in tree.body:
+            if isinstance(node, ast.ImportFrom) and node.module:
+                assert "orbit" not in node.module, f"{base.__name__} imports {node.module} at module level"
 
     def test_the_layering_is_one_directional(self):
         # nodes -> systems -> orbit.  The framework must never reach
@@ -160,10 +150,9 @@ class TestNewPhenomenon:
                     if isinstance(node, ast.ImportFrom) and node.module:
                         assert "orbit" not in node.module, f"{f.name} imports {node.module} at module level"
 
-    def test_mechanics_entries_are_isolated(self):
-        # Adding a phenomenon must not disturb the built-in physics.
-        from astronim.orbit.group import OrbitPlacement
-        from astronim.orbit.mechanics import OrbitMechanics
-
-        assert PLACEMENT_MECHANICS[OrbitPlacement] is OrbitMechanics
-        assert PLACEMENT_MECHANICS[BreathingPlacement] is BreathingMechanics
+    def test_placements_are_isolated(self):
+        # Adding a phenomenon must not disturb the built-in physics: each
+        # group owns its own placement instance, so there is no shared
+        # registry to collide in.
+        sys = _breathing_system()
+        assert isinstance(sys.find("breath").placement, BreathingPlacement)

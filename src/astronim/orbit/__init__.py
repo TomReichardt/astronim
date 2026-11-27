@@ -1,4 +1,4 @@
-"""Orbital model: orbit placements, Kepler mechanics and speed policy.
+"""Orbital model: orbit placements, Kepler geometry and speed policy.
 
 This subpackage provides the composable building blocks for a
 hierarchical orbital system:
@@ -15,19 +15,22 @@ Log compression of orbits is geometry, not rendering: pass
 ``log=True`` to :class:`~astronim.systems.base.System` and the
 semi-major axis is compressed before the Kepler solve.
 
-The Kepler mechanics that drives these placements lives here too, as
-:class:`~astronim.orbit.mechanics.OrbitMechanics`, so one phenomenon
-(orbits) is defined in one package.  The generic framework it plugs
-into — ``System``, ``Mechanics``, ``TimeMap`` — lives in
-:mod:`astronim.systems`, and the generic tree nodes in
-:mod:`astronim.nodes`.  Neither is re-exported here: import them from
-where they live.
+The Kepler physics lives on :class:`~astronim.orbit.group.OrbitPlacement`
+itself, so one phenomenon (orbits) is defined in one package.  The
+generic framework it plugs into — ``System``, ``Placement``,
+``TimeMap`` — lives in :mod:`astronim.systems` and :mod:`astronim.nodes`,
+and is not re-exported here: import it from where it lives.
 """
 
 from .diagnostics import check_layout, check_motion
-from .group import ConcentricGroup, ConcentricPlacement, OrbitGroup, OrbitPlacement
+from .group import (
+    G_AU_MSUN_YR,
+    ConcentricGroup,
+    ConcentricPlacement,
+    OrbitGroup,
+    OrbitPlacement,
+)
 from .kepler import solve_kepler, true_anomaly
-from .mechanics import G_AU_MSUN_YR, OrbitMechanics
 from .speed import FixedOrbits, FixedPeriod, RawScale
 
 __all__ = [
@@ -38,7 +41,6 @@ __all__ = [
     "FixedOrbits",
     "FixedPeriod",
     "RawScale",
-    "OrbitMechanics",
     "G_AU_MSUN_YR",
     "solve_kepler",
     "true_anomaly",

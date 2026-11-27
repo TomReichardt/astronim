@@ -2,7 +2,7 @@
 
 A :class:`~astronim.nodes.Placement` is just a strategy for positioning a
 group's children, so driving a group from tabulated data needs no new
-node type, no new mechanics, and no changes to
+node type, no new placement, and no changes to
 :class:`~astronim.systems.base.System`.  That makes this the bridge
 between astronim and an external N-body code: dump positions to a table,
 hand the columns to :class:`TablePlacement`, and the rest of the library

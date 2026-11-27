@@ -10,7 +10,6 @@ import numpy as np
 import pytest
 
 from astronim import Body, OrbitGroup, Quantity, System, TimeMap
-from astronim.orbit.group import OrbitPlacement
 from astronim.render import SystemView
 from astronim.scale import fit_scale, linear_scale, log_scale, system_extent, system_extent_at
 
@@ -130,8 +129,8 @@ class TestLogGeometry:
         # log=True changes the orbit itself, so elements() reports the
         # compressed semi-major axis.
         sys = _binary(log=True)
-        mech = sys.mechanics_for(OrbitPlacement)
         g = sys.find("bin")
+        mech = g.placement
         t = sys.time_map(np.array([0.0]))
         a = float(mech.elements(g, np.array([0.0]), t)["a"][0])
         assert a < 10.0

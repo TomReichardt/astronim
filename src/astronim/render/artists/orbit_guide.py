@@ -3,7 +3,6 @@
 import numpy as np
 from manim import VMobject
 
-from ...orbit.group import OrbitPlacement
 from ...quantities import parse_color
 from ..base import Artist, resolve, to_manim_color
 
@@ -41,7 +40,7 @@ class OrbitGuideArtist(Artist):
     def update_from_frame(self, frame):
         g = frame.system.resolve(self.group)
         on = bool(frame[g].active)
-        mech = frame.system.mechanics_for(OrbitPlacement)
+        mech = g.placement
         # more vertices for eccentric ellipses, whose periapsis end curves tightly
         e = float(mech.orbit_state(g, frame.progress)["e"])
         n = int(resolve(self.n, frame) / np.sqrt(1.0 - e * e))
