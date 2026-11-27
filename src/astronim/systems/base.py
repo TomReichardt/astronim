@@ -318,6 +318,21 @@ class System:
             if p is not None:
                 p.prepare(self, n)
 
+        # The speed policy is one number for the whole animation, and it
+        # may read any group's phase table, so it runs once every table
+        # exists.  ``k`` is then frozen: an event that rebuilds a table
+        # must not rescale the phase the animation has already used.
+        if self.speed is not None:
+            k = self.speed.factor(self)
+            for p in self.placements:
+                if hasattr(p, "k"):
+                    p.k = k
+        else:
+            # No system-wide policy: each placement keeps its own default.
+            for p in self.placements:
+                if hasattr(p, "k"):
+                    p.k = p.speed.factor(self)
+
         # Events that need the assembled system (they read the pre-event
         # orbit, so they must run after the placements are prepared).
         self.events = list(events or ())

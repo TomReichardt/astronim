@@ -141,7 +141,7 @@ class TestOrbitPlacement:
         g = OrbitGroup(a, b, sep=10.0)
         sys = System(g, TimeMap.linear(0.0, 1.0))
         assert g.placement.system is sys
-        assert g.placement.phase_grid() is not None
+        assert g.placement.phase is not None
 
     def test_speed_applied_to_placement(self):
         # A top-level speed policy is applied to the orbital placement.
@@ -157,3 +157,27 @@ class TestOrbitPlacement:
         assert isinstance(mech.speed, FixedOrbits)
         # The reference group completes ~2 orbits over the animation.
         assert np.isclose(mech.orbits_completed(1.0), 2.0, atol=1e-3)
+
+    def test_elements_does_not_need_the_phase_table(self):
+        # ``elements`` is shape only, so it is valid before ``k`` exists.
+        # That is what lets ``rebuild`` and ``elements`` stay independent.
+        a = Body("a", mass=2.0)
+        b = Body("b", mass=1.0)
+        g = OrbitGroup(a, b, sep=10.0, name="bin")
+        System(g, TimeMap.linear(0.0, 100.0))
+        mech = g.placement
+        mech.k = None
+        el = mech.elements(g, np.array([0.0]))
+        assert "M" not in el
+        assert np.isclose(float(el["a"][0]), 10.0)
+
+    def test_k_is_frozen_when_the_phase_is_rebuilt(self):
+        # An event rebuilds the table; ``k`` must not move with it, or
+        # every frame already drawn would be rescaled.
+        sys = _binary()
+        g = sys.find("bin")
+        mech = g.placement
+        k = mech.k
+        g.sep = g.sep.then(50.0, 6.0)
+        mech.rebuild()
+        assert mech.k == k

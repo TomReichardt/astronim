@@ -86,7 +86,7 @@ class FixedOrbits:
             If the reference group has no orbital motion.
         """
         mech = system.resolve(self.ref).placement
-        total = mech.phase_grid()[-1]
+        total = mech.phase[-1]
         if total <= 0:
             raise ValueError("reference group has no orbital motion")
         return TWO_PI * self.n / total
@@ -135,7 +135,7 @@ class FixedPeriod:
             If the reference group has no orbital motion at ``at``.
         """
         mech = system.resolve(self.ref).placement
-        phi, s = mech.phase_grid(), system.s_grid
+        phi, s = mech.phase, system.s_grid
         i = int(np.clip(np.searchsorted(s, self.at), 1, len(s) - 1))
         dphi_ds = (phi[i] - phi[i - 1]) / (s[i] - s[i - 1])
         if dphi_ds <= 0:

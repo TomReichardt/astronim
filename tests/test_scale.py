@@ -132,7 +132,7 @@ class TestLogGeometry:
         g = sys.find("bin")
         mech = g.placement
         t = sys.time_map(np.array([0.0]))
-        a = float(mech.elements(g, np.array([0.0]), t)["a"][0])
+        a = float(mech.elements(g, t)["a"][0])
         assert a < 10.0
         assert np.isclose(a, float(sys.log_map(10.0)))
 

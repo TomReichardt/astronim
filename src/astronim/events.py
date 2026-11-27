@@ -309,7 +309,7 @@ class Supernova(Event):
             The system the event belongs to.
         """
         from .orbit.group import OrbitPlacement
-        from .orbit.kepler import solve_kepler, true_anomaly
+        from .orbit.kepler import kepler_position, solve_kepler, true_anomaly
         from .orbit.massloss import lose_mass
 
         mech = system.placement_for(OrbitPlacement)
@@ -320,11 +320,11 @@ class Supernova(Event):
         t = np.asarray(self.t, dtype=float)
 
         # Pre-event state, from the same code path the animation uses.
-        el = mech.elements(g, s, t)
+        el = mech.elements(g, t)
         a0 = float(np.asarray(el["a"]))
         e0 = float(np.asarray(el["e"]))
         w0 = float(np.asarray(el["w"]))
-        M0 = float(np.asarray(el["M"]))
+        M0 = float(np.asarray(mech.mean_anomaly(s, t)))
         E0 = float(solve_kepler(M0, e0))
         nu0 = float(true_anomaly(E0, e0))
 
@@ -368,20 +368,30 @@ class Supernova(Event):
 
         # The mean motion after the event depends on the new separation,
         # so the phase grid has to be rebuilt before the jump is measured
-        # against it.
-        mech.recompute_phase()
+        # against it.  ``k`` is deliberately left alone: it was fixed when
+        # the animation was built, and rescaling it here would move every
+        # frame before the event.
+        before = mech.phase.copy()
+        mech.rebuild()
+        # The jump below only keeps the bodies in place if the table is
+        # unchanged up to the event.  That holds because ``then`` is a
+        # step, but nothing else enforces it, and a retroactive change
+        # would silently move every frame already drawn.
+        i = int(np.searchsorted(system.s_grid, s))
+        if not np.allclose(mech.phase[:i], before[:i]):
+            raise ValueError("rebuilding the phase changed the orbit before the event")
 
         # The jump keeps the mean anomaly continuous in position: the
         # accumulated phase carries on from M1, not from whatever the new
         # grid happens to give at the event.
-        accumulated = g.phase0 + mech.k * float(np.interp(s, system.s_grid, mech.phase_grid()))
+        accumulated = g.phase0 + mech.k * float(np.interp(s, system.s_grid, mech.phase))
         g.phase_jump = Quantity.step(self.t, 0.0, float(M1) - accumulated)
 
         # The barycentre moves.  A mass step translates the pair by
         # (f' - f) * rel, so the group's centre has to move by the same
         # amount or the bodies teleport.  Ramp it with the mass so the
         # translation is continuous too.
-        rel0 = np.asarray(mech.rel_vector(g, el), dtype=float)
+        rel0 = np.asarray(kepler_position(el["a"], el["e"], el["w"], M0, g.direction), dtype=float)
         f0 = m_comp / m_total
         f1 = m_comp / (self.mass + m_comp)
         shift = (f0 - f1) * rel0
