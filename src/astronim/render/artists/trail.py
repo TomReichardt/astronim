@@ -31,13 +31,11 @@ class TrailArtist(Artist):
         non-bodies).
     n_points : int, optional
         Base number of samples.
-    segments : int, optional
-        Number of fade steps; the trail fades towards its tail in equal steps
-        of progress (time).
     stroke_width : float, optional
         Stroke width.
     opacity : float, optional
-        Stroke opacity.
+        Stroke opacity at the head of the trail; it fades to zero at the
+        tail.
     fallback : str, optional
         Colour for non-body nodes when ``color`` is None.
     turn_tol : float, optional
@@ -57,7 +55,6 @@ class TrailArtist(Artist):
         orbits=None,
         window=0.05,
         n_points=120,
-        segments=8,
         width=2.0,
         opacity=0.85,
         color=None,
@@ -71,9 +68,11 @@ class TrailArtist(Artist):
         self.n_points, self.stroke_width, self.opacity = n_points, width, opacity
         self.turn_tol, self.max_points = turn_tol, max_points
         self.stroke_color, self.fallback = color, fallback
-        self.segments = [VMobject() for _ in range(segments)]
-        for sg in self.segments:
-            self.add(sg)
+        #: One mobject for the whole trail.  The fade is a per-point
+        #: opacity ramp on its stroke, so there is no need to split the
+        #: path into separately-stroked pieces.
+        self.curve = VMobject()
+        self.add(self.curve)
 
     def _colour(self, frame):
         if self.stroke_color is not None:
@@ -91,8 +90,7 @@ class TrailArtist(Artist):
         else:
             s0 = max(0.0, s - self.window)
         if s - s0 < 1e-9:
-            for sg in self.segments:
-                sg.clear_points()
+            self.curve.clear_points()
             return
         ss, pts, act = sample_path(
             sysm,
@@ -110,21 +108,21 @@ class TrailArtist(Artist):
         if self.relative_to is not None:
             pts = pts + vec3(frame[self.relative_to].pos)
         ss, pts = ss[act], pts[act]
-        col = self._colour(frame)
-        width = resolve(self.stroke_width, frame)
-        opacity = resolve(self.opacity, frame)
-        n_seg = len(self.segments)
         if len(pts) < 2:
-            for sg in self.segments:
-                sg.clear_points()
+            self.curve.clear_points()
             return
-        # segment boundaries at equal steps of progress, so the fade follows time, not vertex count
-        edges = np.concatenate([[0], np.searchsorted(ss, np.linspace(s0, s, n_seg + 1)[1:-1]), [len(pts) - 1]])
-        for i, sg in enumerate(self.segments):
-            a, b = edges[i], edges[i + 1] + 1
-            chunk = pts[a:b]
-            if len(chunk) < 2:
-                sg.clear_points()
-                continue
-            sg.set_points_as_corners(chunk)
-            sg.set_stroke(col, width=width, opacity=opacity * (i + 1) / n_seg)
+        # The fade follows progress, not vertex count, so a dense patch of
+        # samples does not darken its own stretch of the trail.
+        fade = np.interp(ss, [s0, s], [0.0, 1.0])
+        self.curve.set_points_as_corners(pts)
+        # Write the alpha channel directly.  ``set_stroke(opacity=array)``
+        # rebuilds the whole rgba array through a Python list
+        # comprehension and is 28x slower; the array is already the right
+        # length after set_points_as_corners.  stroke_opacity is reset
+        # because set_opacity(0.0) on a hidden artist leaves it at zero.
+        rgba = np.ones((len(pts), 4))
+        rgba[:, :3] = self._colour(frame).to_rgb()
+        rgba[:, 3] = resolve(self.opacity, frame) * fade
+        self.curve.stroke_rgbas = rgba
+        self.curve.stroke_width = resolve(self.stroke_width, frame)
+        self.curve.stroke_opacity = 1.0
