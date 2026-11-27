@@ -25,7 +25,107 @@ import numpy as np
 if TYPE_CHECKING:
     from ..systems.base import System
 
-__all__ = ["Node", "Leaf", "Group", "Switch", "Placement", "PlacementContext"]
+__all__ = ["Node", "Leaf", "Group", "Switch", "Placement", "PlacementContext", "ArtistOwner"]
+
+
+class ArtistOwner:
+    """The artist protocol shared by nodes and events.
+
+    Anything that draws itself owns a list of artists, built lazily from
+    :meth:`build_artists` and then editable in place.  Nodes and events
+    both need exactly this, so it lives here rather than being written
+    out twice.
+
+    Subclasses must call ``super().__init__()`` so the cache exists, and
+    may override :meth:`build_artists` to supply a default look.
+    """
+
+    def __init__(self):
+        self._artists = None
+
+    @property
+    def artists(self):
+        """The artists that draw this object, in draw order.
+
+        Built once from :meth:`build_artists` and cached.  Edit the list
+        (or an artist's attributes) to restyle it, or assign a new list
+        to replace the artists outright.
+
+        Returns
+        -------
+        list of Artist
+            The artists, in draw order.
+        """
+        if self._artists is None:
+            self._artists = list(self.build_artists())
+        return self._artists
+
+    @artists.setter
+    def artists(self, value):
+        self._artists = list(value)
+
+    def build_artists(self):
+        """Build this object's default artists.
+
+        Override this in a subclass to change the default look, and call
+        ``super().build_artists()`` to extend it rather than replace it.
+        The result is cached in :attr:`artists`, so this runs once unless
+        the cache is cleared.
+
+        The import is deliberately inside the method.  The tree is
+        physics and the artists are manim, so importing at module level
+        would make every physics module depend on the renderer; doing it
+        here keeps the dependency one-way and lazy.
+
+        Returns
+        -------
+        list of Artist
+            The artists, in draw order.  Empty by default.
+        """
+        return []
+
+    def artist(self, name):
+        """The first artist with the given name.
+
+        A convenience for restyling, not a key: several artists may share
+        a name, and this returns the first.  Use :attr:`artists` directly
+        when you need all of them.
+
+        Parameters
+        ----------
+        name : str
+            The name to look for (``"sphere"``, ``"label"``, ...).
+
+        Returns
+        -------
+        Artist
+            The first matching artist.
+
+        Raises
+        ------
+        KeyError
+            If no artist has that name.
+        """
+        for a in self.artists:
+            if a.name == name:
+                return a
+        raise KeyError(f"{self!r} has no artist named {name!r}")
+
+    def drop(self, *names):
+        """Remove every artist with any of the given names.
+
+        Parameters
+        ----------
+        *names : str
+            Names to remove (``"label"``, ``"trail"``, ...).
+
+        Returns
+        -------
+        ArtistOwner
+            ``self``, for chaining.
+        """
+        self.artists = [a for a in self.artists if a.name not in names]
+        return self
 
 
 @dataclass(frozen=True)
@@ -104,7 +204,7 @@ class PlacementContext:
         self.system._place(node, self.at(centre, active))
 
 
-class Node:
+class Node(ArtistOwner):
     """Base class for anything in the tree.
 
     Attributes
@@ -130,94 +230,6 @@ class Node:
 
     name: str
     offset = None
-
-    def __init__(self):
-        self._artists = None
-
-    @property
-    def artists(self):
-        """The artists that draw this node, in draw order.
-
-        Built once from :meth:`build_artists` and cached.  Edit the list
-        (or an artist's attributes) to restyle the node, or assign a new
-        list to replace the artists outright.
-
-        Returns
-        -------
-        list of Artist
-            The artists, in draw order.
-        """
-        if self._artists is None:
-            self._artists = list(self.build_artists())
-        return self._artists
-
-    @artists.setter
-    def artists(self, value):
-        self._artists = list(value)
-
-    def build_artists(self):
-        """Build this node's default artists.
-
-        Override this in a subclass to change the default look, and call
-        ``super().build_artists()`` to extend it rather than replace it.
-        The result is cached in :attr:`artists`, so this runs once per
-        node unless the cache is cleared.
-
-        The import is deliberately inside the method.  The tree is
-        physics and the artists are manim, so importing at module level
-        would make every physics module depend on the renderer; doing it
-        here keeps the dependency one-way and lazy, exactly as
-        :mod:`astronim.events` does.
-
-        Returns
-        -------
-        list of Artist
-            The artists, in draw order.  Empty by default.
-        """
-        return []
-
-    def artist(self, name):
-        """The first artist with the given name.
-
-        A convenience for restyling, not a key: several artists may share
-        a name, and this returns the first.  Use :attr:`artists` directly
-        when you need all of them.
-
-        Parameters
-        ----------
-        name : str
-            The name to look for (``"sphere"``, ``"label"``, ...).
-
-        Returns
-        -------
-        Artist
-            The first matching artist.
-
-        Raises
-        ------
-        KeyError
-            If no artist has that name.
-        """
-        for a in self.artists:
-            if a.name == name:
-                return a
-        raise KeyError(f"{self.name!r} has no artist named {name!r}")
-
-    def drop(self, *names):
-        """Remove every artist with any of the given names.
-
-        Parameters
-        ----------
-        *names : str
-            Names to remove (``"label"``, ``"trail"``, ...).
-
-        Returns
-        -------
-        Node
-            ``self``, for chaining.
-        """
-        self.artists = [a for a in self.artists if a.name not in names]
-        return self
 
     def mass_at(self, t):
         """Total mass of the subtree at simulation time ``t``.

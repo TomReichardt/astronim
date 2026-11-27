@@ -27,19 +27,20 @@ astronim.quantities.Quantity.rate
 
 import numpy as np
 
+from .nodes.base import ArtistOwner
 from .quantities import Quantity, as_quantity
 
 __all__ = ["Event", "MassTransfer", "Supernova"]
 
 
-class Event:
+class Event(ArtistOwner):
     """Base class for a process that happens over an interval.
 
     Subclasses supply :attr:`start`, :attr:`stop`, :attr:`done` and
-    :meth:`artists`.  The base class provides the shared shape: a
-    cumulative progress curve, a rate recovered from it, and a
+    :meth:`build_artists`.  The base class provides the shared shape: a
+    cumulative progress curve, a rate recovered from it, a
     :meth:`window` that says whether the event is happening at a given
-    time.
+    time, and the artist protocol it shares with :class:`~astronim.nodes.Node`.
 
     Parameters
     ----------
@@ -53,12 +54,12 @@ class Event:
     """
 
     def __init__(self, start, stop, *, ease: str = "smooth"):
+        super().__init__()
         start, stop = float(start), float(stop)
         if not stop > start:
             raise ValueError("stop must be greater than start")
         self.start, self.stop = start, stop
         self.ease = ease
-        self._artists = None
         #: Cumulative progress: 0 before :attr:`start`, 1 from
         #: :attr:`stop` onwards.
         self.done = Quantity.ramp(start, stop, 0.0, 1.0, ease=ease, name="done")
@@ -108,83 +109,6 @@ class Event:
             The gate.
         """
         return Quantity.window(self.start, self.stop, fade=fade, ease=ease, name="window")
-
-    def build_artists(self):
-        """Build this event's default artists.
-
-        Override this in a subclass to change the default look, and call
-        ``super().build_artists()`` to extend it rather than replace it.
-
-        Returns
-        -------
-        list of Artist
-            The artists, in draw order.  Empty by default.
-        """
-        return []
-
-    @property
-    def artists(self):
-        """The artists that draw this event, in draw order.
-
-        Built once from :meth:`build_artists` and cached, so it can be
-        inspected and edited in place::
-
-            transfer.artist("stream").stroke_width = 0.85
-            transfer.drop("disk")
-
-        Assigning a new list replaces the artists outright.
-
-        Returns
-        -------
-        list of Artist
-            The artists, in draw order.
-        """
-        if self._artists is None:
-            self._artists = list(self.build_artists())
-        return self._artists
-
-    @artists.setter
-    def artists(self, value):
-        self._artists = list(value)
-
-    def artist(self, name):
-        """The first artist with the given name.
-
-        Parameters
-        ----------
-        name : str
-            The name to look for (``"stream"``, ``"disk"``, ...).
-
-        Returns
-        -------
-        Artist
-            The first matching artist.
-
-        Raises
-        ------
-        KeyError
-            If no artist has that name.
-        """
-        for a in self.artists:
-            if a.name == name:
-                return a
-        raise KeyError(f"{self!r} has no artist named {name!r}")
-
-    def drop(self, *names):
-        """Remove every artist with any of the given names.
-
-        Parameters
-        ----------
-        *names : str
-            Names to remove.
-
-        Returns
-        -------
-        Event
-            ``self``, for chaining.
-        """
-        self.artists = [a for a in self.artists if a.name not in names]
-        return self
 
 
 class MassTransfer(Event):
