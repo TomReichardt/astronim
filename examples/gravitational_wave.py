@@ -155,7 +155,7 @@ if __name__ == "__main__":
 
     config.pixel_width = 960
     config.pixel_height = 540
-    config.frame_rate = 30
+    config.frame_rate = 10
     config.output_file = "gravitational_wave.mp4"
 
     scene = GravitationalWave()

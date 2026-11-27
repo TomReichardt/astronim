@@ -226,7 +226,7 @@ if __name__ == "__main__":
 
     config.pixel_width = 960
     config.pixel_height = 540
-    config.frame_rate = 30
+    config.frame_rate = 10
 
     # Render each scene to its own file.
     for name, scene_cls in [
