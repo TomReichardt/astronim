@@ -31,50 +31,38 @@ __all__ = ["OrbitGroup", "ConcentricGroup", "OrbitPlacement", "ConcentricPlaceme
 class OrbitPlacement(Placement):
     """Two sub-trees orbiting their common centre of mass (Kepler).
 
+    The placement is pure behaviour: the orbit's *shape* (separation,
+    eccentricity, orientation, direction) lives on the
+    :class:`OrbitGroup` it positions, and is read from there on every
+    evaluation.  That is what lets an event change the orbit part-way
+    through the animation without rebuilding anything.
+
     Parameters
     ----------
-    sep : number, table, callable, or Quantity
-        Semi-major axis of the relative orbit, in physical units.  When
-        the system is built with ``log=True`` this axis is log-compressed
-        before the Kepler solve, so the orbit stays a true ellipse.
-    ecc : number or Quantity, optional
-        Eccentricity, ``0 <= e < 1`` (0 = circular; values above 0.99 are
-        capped at 0.99).  The motion obeys Kepler's laws: the mean anomaly
-        advances steadily and the bodies are solved onto the ellipse from it,
-        so they sweep equal areas in equal times, are fastest at periapsis
-        and slowest at apoapsis, and the lighter body moves faster in
-        proportion.
-    phase : float, optional
-        Mean anomaly at progress 0 (radians): 0 starts at periapsis, pi at
-        apoapsis.
-    periapsis : number or Quantity, optional
-        Argument of periapsis (radians), i.e. the orientation of the
-        ellipse.  A Quantity makes the orbit precess.
-    direction : int, optional
-        ``+1`` counter-clockwise, ``-1`` clockwise.
+    G : float, optional
+        Gravitational constant, in whatever units the masses, lengths
+        and times are given in.  The default is ``4*pi**2``, which is
+        right for solar masses, AU and years.
+    clock : {"screen", "simulation"}, optional
+        Whether the orbital rate is integrated over animation progress
+        (``"screen"``, the default: the orbit looks the same however the
+        time map is stretched) or over simulation time (``"simulation"``:
+        the orbit speeds up and slows down with the time map).
+    speed : speed policy, optional
+        How many orbits to fit into the animation.  Defaults to
+        :class:`~astronim.orbit.speed.RawScale`, i.e. the physical rate.
+        ``System(speed=...)`` overrides this for the whole animation.
     """
 
     def __init__(
         self,
-        sep,
         *,
-        ecc=0.0,
-        phase: float = 0.0,
-        periapsis=0.0,
-        direction: int = 1,
         G: float = G_AU_MSUN_YR,
         clock: str = "screen",
         speed=None,
     ):
-        if direction not in (1, -1):
-            raise ValueError("direction must be +1 or -1")
         if clock not in ("screen", "simulation"):
             raise ValueError("clock must be 'screen' or 'simulation'")
-        self.sep = as_quantity(sep)
-        self.ecc = as_quantity(ecc)
-        self.phase0 = float(phase)
-        self.periapsis = as_quantity(periapsis)
-        self.direction = direction
         self.G = float(G)
         self.clock = clock
         self.speed = speed if speed is not None else RawScale(1.0)
@@ -155,7 +143,7 @@ class OrbitPlacement(Placement):
         ndarray
             The mean anomaly (accumulated, not wrapped).
         """
-        M = self.phase0 + self.k * np.interp(s, self.system.s_grid, self._phase)
+        M = self.group.phase0 + self.k * np.interp(s, self.system.s_grid, self._phase)
         jump = getattr(self.group, "phase_jump", None)
         if jump is not None:
             M = M + np.asarray(jump(self.system.time_map(s)), dtype=float)
@@ -395,6 +383,8 @@ class OrbitGroup(Group):
         name: str | None = None,
     ):
         self.a, self.b = a, b
+        if direction not in (1, -1):
+            raise ValueError("direction must be +1 or -1")
         self.sep = as_quantity(sep)
         self.ecc = as_quantity(ecc)
         self.phase0 = float(phase)
@@ -406,16 +396,7 @@ class OrbitGroup(Group):
         self.phase_jump = as_quantity(0.0)
         super().__init__(
             (a, b),
-            placement=OrbitPlacement(
-                sep,
-                ecc=ecc,
-                phase=phase,
-                periapsis=periapsis,
-                direction=direction,
-                G=G,
-                clock=clock,
-                speed=speed,
-            ),
+            placement=OrbitPlacement(G=G, clock=clock, speed=speed),
             name=name or f"({a.name}+{b.name})",
         )
 

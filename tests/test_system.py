@@ -111,7 +111,7 @@ class TestOrbitPlacement:
 
     def test_bad_clock(self):
         with pytest.raises(ValueError):
-            OrbitPlacement(10.0, clock="bogus")
+            OrbitPlacement(clock="bogus")
 
     def test_switch_evaluation(self):
         a = Body("a", mass=2.0)
