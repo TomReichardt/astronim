@@ -3,7 +3,7 @@
 A :class:`System` is the common foundation for any animated
 astrophysical scene.  It owns:
 
-  * the tree of :class:`~astronim.orbit.group.Node` objects
+  * the tree of :class:`~astronim.nodes.base.Node` objects
     (bodies, groups, switches),
   * the :class:`~astronim.systems.timemap.TimeMap` that maps animation
     progress to simulation time,

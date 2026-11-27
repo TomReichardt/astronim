@@ -131,9 +131,15 @@ def _extent_values(system, t, body_scale):
     """All the lengths in a system at time(s) ``t``, as one ``(n_t, n_v)`` array.
 
     Rows are times, columns are the individual lengths (separations,
-    radii, and how far each node actually sits from the root).  Log-
-    compressed systems are measured in their compressed units, so the
-    result matches the units their positions use.
+    radii, and how far each node actually sits from the root).
+
+    Each column is measured in the units the frame reports it in, so the
+    extent describes the same geometry the renderer will draw.  For a
+    log-compressed system that means separations go through the map (the
+    placement compresses them before the Kepler solve) while radii do not
+    (the frame reports radii raw).  Mapping radii here as well would make
+    the extent disagree with the frame, and would collapse the smallest
+    body to zero length.
 
     The reach column is what makes a custom :class:`~astronim.nodes.Placement`
     visible to the auto-fit: a placement can put a body anywhere, and
@@ -152,8 +158,7 @@ def _extent_values(system, t, body_scale):
         sep = np.asarray(g.sep(t), dtype=float)
         cols.append(np.asarray(log_map(sep), dtype=float) if log_map is not None else sep)
     for b in system.nodes_of(Body):
-        r = np.asarray(b.props["radius"](t), dtype=float) * body_scale
-        cols.append(np.asarray(log_map(r), dtype=float) if log_map is not None else r)
+        cols.append(np.asarray(b.props["radius"](t), dtype=float) * body_scale)
     # Where the nodes actually are.  Positions are already in the units
     # the system's geometry produces, so they are not mapped again.
     frame = system.evaluate(system.time_map.inverse(t), with_props=False)

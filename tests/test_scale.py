@@ -245,6 +245,18 @@ class TestScale:
         assert hi < 10.0
         assert np.isclose(hi, float(sys.log_map(10.0)), rtol=1e-3)
 
+    def test_system_extent_measures_radii_in_the_units_the_frame_reports(self):
+        # The extent exists to fit what the renderer will draw, so every
+        # column must be in the units the frame reports it in.  A log
+        # system compresses separations but not radii, and the extent has
+        # to agree -- otherwise the smallest body is fitted as if it were
+        # zero-length and vanishes.
+        sys = _binary(log=True)
+        lo, _ = system_extent(sys)
+        frame = sys.evaluate(0.0)
+        assert np.isclose(lo, float(frame.radius[sys.find("a")]))
+        assert lo > 0.0
+
     def test_system_extent_at_gives_one_value_per_time(self):
         sys = _binary()
         t = np.array([0.0, 50.0, 100.0])

@@ -14,10 +14,13 @@ plain value, a :class:`~astronim.quantities.Quantity`, or any callable
 ``t -> value``; :func:`resolve` evaluates those per frame, so the look
 can follow the physics.
 
-An artist draws in the screen plane, so a flat shape like a disc or a
-label stays readable from any viewing angle without any extra work.  A
-scene that wants manim to billboard a mobject explicitly can use
-``camera.add_fixed_orientation_mobjects``.
+An artist draws in the system's own 3D space: positions come from the
+frame already converted to scene units, and the camera projects them.
+A flat shape like a disc or a label therefore lies in the plane it was
+built in and is foreshortened when the camera tilts.  To keep a mobject
+facing the camera instead, pass it to :func:`pin_to_frame` with
+``billboard=True``, or call ``camera.add_fixed_orientation_mobjects``
+yourself.
 """
 
 import copy

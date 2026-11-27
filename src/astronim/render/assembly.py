@@ -4,8 +4,11 @@ This is the second step of building a visualisation:
 
 1. build the ``System`` (physics),
 2. **assemble the artists** (this module),
-3. frame it (:mod:`astronim.render.framing`),
-4. render it (:class:`~astronim.render.view.SystemView`).
+3. render it (:class:`~astronim.render.view.SystemView`).
+
+There is no separate framing step: a ``SystemView`` is a plain manim
+``VGroup``, so zooming, panning and tilting are ordinary manim
+operations on the scene's camera.
 
 The rule is simple: **a node says how it looks**.  ``SystemView`` asks
 every node for its artists via :attr:`~astronim.nodes.Node.artists`, and
