@@ -191,6 +191,36 @@ class TestNewPhenomenon:
                     for a in node.names:
                         assert "nodes" not in a.name.split("."), f"{f.name} imports {a.name}"
 
+    def test_a_new_placement_can_contribute_to_the_auto_fit(self):
+        # The camera has to know how big a system is, and only the
+        # placement knows the scale of the motion it produces.  The hook
+        # is generic, so a new phenomenon is fitted without touching
+        # ``scale.py``.
+        from astronim.scale import system_extent
+
+        class WidePlacement(BreathingPlacement):
+            def extent(self, system, t):
+                return [np.full(np.shape(t), 50.0)]
+
+        a = Body("a", mass=1.0, radius=0.1)
+        b = Body("b", mass=1.0, radius=0.1)
+        g = Group((a, b), placement=WidePlacement(), name="wide")
+        sys = System(g, TimeMap.linear(0.0, 100.0))
+        assert system_extent(sys)[1] == 50.0
+
+    def test_a_new_placement_can_ignore_the_speed_policy(self):
+        # ``set_speed``/``set_rate`` default to doing nothing, so a
+        # placement with no notion of rate needs no code at all -- and
+        # ``System`` needs no ``hasattr`` probe to skip it.
+        from astronim import RawScale
+
+        a = Body("a", mass=1.0, radius=0.1)
+        b = Body("b", mass=1.0, radius=0.1)
+        g = Group((a, b), placement=BreathingPlacement(), name="breath")
+        sys = System(g, TimeMap.linear(0.0, 100.0), speed=RawScale(2.0))
+        # No exception, and the placement is still prepared.
+        assert sys.find("breath").placement.system is sys
+
     def test_placements_are_isolated(self):
         # Adding a phenomenon must not disturb the built-in physics: each
         # group owns its own placement instance, so there is no shared

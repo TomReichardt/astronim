@@ -28,6 +28,7 @@ astronim.nodes.orbit
     :class:`~astronim.nodes.orbit.OrbitGroup`, which holds the shape.
 """
 
+from .diagnostics import check_layout, check_motion
 from .kepler import G_AU_MSUN_YR, TWO_PI, kepler_position, solve_kepler, true_anomaly
 from .massloss import lose_mass
 from .speed import FixedOrbits, FixedPeriod, RawScale
@@ -45,20 +46,3 @@ __all__ = [
     "check_layout",
     "check_motion",
 ]
-
-
-def __getattr__(name):
-    """Import the diagnostics on first use.
-
-    :mod:`astronim.orbit.diagnostics` inspects a built tree, so it needs
-    :mod:`astronim.bodies` and :mod:`astronim.nodes`.  Importing it here
-    would make the physics depend on the tree -- and, because
-    :class:`~astronim.nodes.orbit.OrbitGroup` imports the Kepler helpers,
-    would close a cycle.  Deferring it keeps this package importable on
-    its own.
-    """
-    if name in ("check_layout", "check_motion"):
-        from . import diagnostics
-
-        return getattr(diagnostics, name)
-    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
