@@ -196,6 +196,36 @@ This is ordinary manim: the view is a plain mobject, so panning it is
 This is the honest version of the event: the mass really does vanish in
 an instant, and the visual half handles it with no drama.
 
+## Figure-Eight from a Table
+
+```bash
+uv run python examples/figure_eight_table.py --disable_caching
+```
+
+The Chenciner-Montgomery figure-eight: three equal stars chasing each
+other around a single closed curve, each a third of a period behind the
+one ahead. It is a real solution of the three-body problem, and the
+script integrates the published initial conditions with `solve_ivp` and
+checks that the orbit closes (to 6e-8 after three periods).
+
+This is the example that shows what a **table** is for. Every other
+example here is built from `OrbitGroup`, which knows the Kepler
+solution for two bodies — but a figure-eight has no orbital elements at
+all. There is no semi-major axis, no eccentricity, no periapsis, and no
+pair of bodies orbiting a common centre while ignoring the third, so
+there is nothing for `OrbitGroup` to do. Instead the positions are
+tabulated, exactly as an N-body dump would give them, and
+`Group.from_table` places each star at its own column pair. No new node
+type, no new placement, no change to `System`.
+
+That makes it the honest test of `TrailArtist`. With no ellipse to fall
+back on, the trail is the only thing that shows the shape of the orbit,
+and it has to be real history rather than a fraction of some current
+orbit. It is: the trail samples the system over the past range of
+progress, so what you see is where the stars actually were. A faint
+backdrop of the whole tabulated path shows the figure-eight from the
+first frame, and a bright half-period trail sweeps along it.
+
 ## Custom Artists
 
 ```bash
