@@ -13,7 +13,7 @@ tree of bodies into an animation:
 
 This package is the *generic* framework: it knows about trees and time
 mapping, but nothing about orbits.  A concrete phenomenon lives in its
-own package and supplies a :class:`~astronim.nodes.Placement`, which
+own package and supplies a :class:`~astronim.placements.Placement`, which
 owns whatever physics that arrangement needs — see
 :mod:`astronim.orbit` for the worked example.
 

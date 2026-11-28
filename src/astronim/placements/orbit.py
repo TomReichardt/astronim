@@ -1,31 +1,24 @@
-"""Orbit-specific tree nodes (no manim dependency).
+"""Kepler motion for two sub-trees (no manim dependency).
 
-This module provides the orbit-flavoured placements and groups built on
-the generic tree in :mod:`astronim.nodes`:
+This is the placement that makes a binary a binary: it integrates the
+mean motion over the whole animation, solves Kepler's equation for the
+resulting mean anomaly, and splits the relative position between the two
+children in proportion to their live masses.
 
-- :class:`OrbitPlacement` — two sub-trees orbiting their common centre
-  of mass with genuine Kepler motion.
-- :class:`OrbitGroup` — a :class:`~astronim.nodes.Group` whose two
-  children orbit each other (sets :class:`OrbitPlacement`).
-- :class:`ConcentricGroup` — a :class:`~astronim.nodes.Group` that
-  places all its children (a central body and its rings) at the same
-  centre (visual only).
-
-The generic tree nodes (:class:`~astronim.nodes.Node`,
-:class:`~astronim.nodes.Group`, :class:`~astronim.nodes.Switch`,
-:class:`~astronim.nodes.Placement`) live in :mod:`astronim.nodes`.
+The orbit's *shape* -- separation, eccentricity, orientation, direction
+-- lives on the :class:`~astronim.nodes.orbit.OrbitGroup` this placement
+positions, and is read from there on every evaluation.  That is what lets
+an event change the orbit part-way through the animation without
+rebuilding anything.
 """
 
 import numpy as np
 
-from ..nodes import Group, Node, Placement
-from ..quantities import as_quantity
-from .kepler import TWO_PI, kepler_position, solve_kepler, true_anomaly
-from .speed import RawScale
+from ..orbit.kepler import G_AU_MSUN_YR, TWO_PI, kepler_position, solve_kepler, true_anomaly
+from ..orbit.speed import RawScale
+from .base import Placement
 
-G_AU_MSUN_YR = 4.0 * np.pi**2  # G in AU^3 / (Msun yr^2)
-
-__all__ = ["OrbitGroup", "ConcentricGroup", "OrbitPlacement", "ConcentricPlacement", "G_AU_MSUN_YR"]
+__all__ = ["OrbitPlacement"]
 
 
 class OrbitPlacement(Placement):
@@ -33,9 +26,9 @@ class OrbitPlacement(Placement):
 
     The placement is pure behaviour: the orbit's *shape* (separation,
     eccentricity, orientation, direction) lives on the
-    :class:`OrbitGroup` it positions, and is read from there on every
-    evaluation.  That is what lets an event change the orbit part-way
-    through the animation without rebuilding anything.
+    :class:`~astronim.nodes.orbit.OrbitGroup` it positions, and is read
+    from there on every evaluation.  That is what lets an event change
+    the orbit part-way through the animation without rebuilding anything.
 
     It works in three steps, in this order:
 
@@ -83,6 +76,41 @@ class OrbitPlacement(Placement):
         self.k = None
 
     # -- build time -------------------------------------------------------
+    def set_speed(self, speed):
+        """Adopt the system's speed policy before the phase is integrated.
+
+        Parameters
+        ----------
+        speed : speed policy
+            The system-wide policy.
+        """
+        self.speed = speed
+
+    def set_rate(self, k):
+        """Adopt the system's final rate constant.
+
+        Parameters
+        ----------
+        k : float
+            The multiplier applied to the accumulated phase.
+        """
+        self.k = k
+
+    def default_rate(self, system):
+        """This orbit's own rate constant, from its speed policy.
+
+        Parameters
+        ----------
+        system : System
+            The system being built.
+
+        Returns
+        -------
+        float
+            The rate constant from :attr:`speed`.
+        """
+        return self.speed.factor(system)
+
     def prepare(self, system, group):
         """Record the system and group, then integrate the phase.
 
@@ -179,6 +207,29 @@ class OrbitPlacement(Placement):
         return np.interp(target, scaled, self.system.s_grid)
 
     # -- geometry ---------------------------------------------------------
+    def extent(self, system, t):
+        """The orbit's separation, for the auto-fit.
+
+        The separation is the length that sets the scale of a binary, and
+        it is log-compressed when the system is, so it is mapped here the
+        same way :meth:`elements` maps it.
+
+        Parameters
+        ----------
+        system : System
+            The system being measured.
+        t : ndarray
+            Simulation-time values.
+
+        Returns
+        -------
+        list of ndarray
+            A single column: the (possibly compressed) separation.
+        """
+        sep = np.asarray(self.group.sep(t), dtype=float)
+        log_map = getattr(system, "log_map", None)
+        return [np.asarray(log_map(sep), dtype=float) if log_map is not None else sep]
+
     def place(self, group, ctx):
         a, b = group.children()
         el = self.elements(group, ctx.t)
@@ -296,184 +347,3 @@ class OrbitPlacement(Placement):
         th = el["w"] + g.direction * nu
         rel = r[:, None] * np.stack([np.cos(th), np.sin(th), np.zeros_like(th)], axis=-1)
         return centre + el["wa"] * rel, centre - el["wb"] * rel
-
-
-class OrbitGroup(Group):
-    """Two sub-trees orbiting their common centre of mass.
-
-    Parameters
-    ----------
-    a, b : Node
-        The two sub-trees that orbit each other.
-    sep : number, table, callable, or Quantity
-        Semi-major axis of the relative orbit, in physical units.  When
-        the system is built with ``log=True`` this axis is log-compressed
-        before the Kepler solve, so the orbit stays a true ellipse.
-    ecc : number or Quantity, optional
-        Eccentricity, ``0 <= e < 1`` (0 = circular; values above 0.99 are
-        capped at 0.99).  The motion obeys Kepler's laws: the mean anomaly
-        advances steadily and the bodies are solved onto the ellipse from it,
-        so they sweep equal areas in equal times, are fastest at periapsis
-        and slowest at apoapsis, and the lighter body moves faster in
-        proportion.
-    phase : float, optional
-        Mean anomaly at progress 0 (radians): 0 starts at periapsis, pi at
-        apoapsis.
-    periapsis : number or Quantity, optional
-        Argument of periapsis (radians), i.e. the orientation of the
-        ellipse.  A Quantity makes the orbit precess.
-    direction : int, optional
-        ``+1`` counter-clockwise, ``-1`` clockwise.
-    name : str, optional
-        Name for the group (defaults to ``"(a.name+b.name)"``).
-
-    Notes
-    -----
-    Use :meth:`from_peri_apo` if your simulation gives periapsis and
-    apoapsis distances rather than semi-major axis and eccentricity.
-
-    The separation is divided between the two children in proportion to
-    their **live** masses, so the group's barycentre stays at the
-    placement centre and the bodies move as the masses change.  That
-    keeps nested systems well behaved: a group's centre is always its
-    own barycentre, whatever its children are doing.
-
-    :attr:`phase_jump` is added to the mean anomaly.  It exists so an
-    event can change the orbit's shape without teleporting the bodies:
-    when ``sep``, ``ecc`` or ``periapsis`` jump, the mean anomaly has to
-    jump with them to keep the current position on the new ellipse.  See
-    :class:`~astronim.events.Supernova`.
-    """
-
-    def __init__(
-        self,
-        a: "Node",
-        b: "Node",
-        sep,
-        *,
-        ecc=0.0,
-        phase: float = 0.0,
-        periapsis=0.0,
-        direction: int = 1,
-        G: float = G_AU_MSUN_YR,
-        clock: str = "screen",
-        speed=None,
-        name: str | None = None,
-    ):
-        self.a, self.b = a, b
-        if direction not in (1, -1):
-            raise ValueError("direction must be +1 or -1")
-        self.sep = as_quantity(sep)
-        self.ecc = as_quantity(ecc)
-        self.phase0 = float(phase)
-        self.periapsis = as_quantity(periapsis)
-        self.direction = direction
-        #: Extra mean anomaly, added on top of the accumulated phase.  An
-        #: event sets this to keep the bodies in place when the orbit's
-        #: shape changes (see :class:`~astronim.events.Supernova`).
-        self.phase_jump = as_quantity(0.0)
-        super().__init__(
-            (a, b),
-            placement=OrbitPlacement(G=G, clock=clock, speed=speed),
-            name=name or f"({a.name}+{b.name})",
-        )
-
-    def describe(self, t) -> str:
-        """Show the semi-major axis and eccentricity in :func:`tree_str`."""
-        return f"  a={float(self.sep(t)):.4g} e={float(self.ecc(t)):.2f}"
-
-    def build_artists(self):
-        """An orbit is drawn as its path, its barycentre, and its children's trails.
-
-        The trails belong here rather than to the children because a
-        trail is a property of the *orbit*: it covers the last few
-        visual orbits of this group, which only the group knows.  A
-        child that is itself a group contributes its own trails in turn,
-        so nesting works without anything having to walk the tree.
-
-        Returns
-        -------
-        list of Artist
-            An :class:`~astronim.render.OrbitGuideArtist`, a
-            :class:`~astronim.render.BarycentreArtist`, and a
-            :class:`~astronim.render.TrailArtist` per child.
-        """
-        from ..render.artists import BarycentreArtist, OrbitGuideArtist, TrailArtist
-
-        out = [OrbitGuideArtist(self), BarycentreArtist(self)]
-        out.extend(TrailArtist(child, orbits=(self, 0.85)) for child in (self.a, self.b))
-        return out
-
-    @classmethod
-    def from_peri_apo(cls, a: "Node", b: "Node", peri, apo, **kwargs):
-        """Build a group from periapsis and apoapsis distances.
-
-        Sets ``sep = (peri + apo) / 2`` and ``ecc = (apo - peri) / (apo + peri)``.
-
-        Parameters
-        ----------
-        a, b : Node
-            The two sub-trees that orbit each other.
-        peri, apo : number, table, callable, or Quantity
-            Periapsis and apoapsis distances of the relative orbit.
-        **kwargs
-            Passed through to :meth:`__init__` (``phase``, ``periapsis``,
-            ``direction``, ``name``).
-
-        Returns
-        -------
-        OrbitGroup
-            The constructed group.
-
-        Raises
-        ------
-        TypeError
-            If ``sep`` or ``ecc`` are also supplied in ``kwargs``.
-        ValueError
-            If scalar ``peri`` and ``apo`` do not satisfy ``0 < peri <= apo``.
-        """
-        if "sep" in kwargs or "ecc" in kwargs:
-            raise TypeError("from_peri_apo sets sep and ecc itself")
-        if np.isscalar(peri) and np.isscalar(apo) and not (0 < peri <= apo):
-            raise ValueError("need 0 < peri <= apo")
-        p, q = as_quantity(peri), as_quantity(apo)
-        return cls(a, b, sep=(p + q) / 2.0, ecc=(q - p) / (q + p), **kwargs)
-
-
-class ConcentricGroup(Group):
-    """A central body with concentric rings around it (e.g. planetary rings).
-
-    All children are placed at the group's barycentre: the central
-    body sits at the centre and each :class:`~astronim.bodies.Ring`
-    is drawn as a filled annulus around it by a
-    :class:`~astronim.render.RingArtist`.  Multiple rings on the same
-    parent show gaps (e.g. Saturn's Cassini division).
-
-    Parameters
-    ----------
-    children : sequence of Node
-        The central body followed by any number of
-        :class:`~astronim.bodies.Ring` nodes.
-    name : str, optional
-        Name for the group.
-    """
-
-    def __init__(self, children, *, name=None):
-        super().__init__(
-            tuple(children),
-            placement=ConcentricPlacement(),
-            name=name or "concentric(" + "+".join(c.name for c in children) + ")",
-        )
-
-
-class ConcentricPlacement(Placement):
-    """Place all children at the group's barycentre (visual only).
-
-    The central body is placed at the group's barycentre; the ring
-    bands are drawn by a :class:`~astronim.render.RingArtist` and do
-    not move.
-    """
-
-    def place(self, group, ctx):
-        for child in group.children():
-            ctx.place(child, ctx.c)

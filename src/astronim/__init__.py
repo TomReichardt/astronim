@@ -10,15 +10,11 @@ __author__ = "Tom Reichardt"
 # Physics: the tree, the bodies, the orbital model, the events.
 from .bodies import Body, Moon, Planet, Ring, Star
 from .events import Event, MassTransfer, Supernova
-from .nodes import Group, Leaf, Node, Placement, Switch
+from .nodes import ConcentricGroup, Group, Leaf, Node, OrbitGroup, Switch
 from .orbit import (
     G_AU_MSUN_YR,
-    ConcentricGroup,
-    ConcentricPlacement,
     FixedOrbits,
     FixedPeriod,
-    OrbitGroup,
-    OrbitPlacement,
     RawScale,
 )
 from .orbit import (
@@ -27,7 +23,7 @@ from .orbit import (
 from .orbit import (
     true_anomaly as orbit_true_anomaly,
 )
-from .placements import TablePlacement
+from .placements import ConcentricPlacement, OrbitPlacement, Placement, PlacementContext, TablePlacement
 from .quantities import (
     ColorQuantity,
     Quantity,
@@ -80,6 +76,7 @@ __all__ = [
     "Node",
     "Leaf",
     "Placement",
+    "PlacementContext",
     "OrbitPlacement",
     "ConcentricPlacement",
     "TimeMap",

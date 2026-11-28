@@ -1,15 +1,17 @@
 """Kepler orbit helpers (no manim dependency).
 
 These solve Kepler's equation and convert between anomalies, used by
-:class:`~astronim.orbit.group.OrbitPlacement` to place
+:class:`~astronim.placements.orbit.OrbitPlacement` to place
 bodies on their orbits.
 """
 
 import numpy as np
 
+from ..constants import G_AU_MSUN_YR
+
 TWO_PI = 2.0 * np.pi
 
-__all__ = ["solve_kepler", "true_anomaly", "kepler_position", "TWO_PI"]
+__all__ = ["solve_kepler", "true_anomaly", "kepler_position", "TWO_PI", "G_AU_MSUN_YR"]
 
 
 def solve_kepler(M, e):

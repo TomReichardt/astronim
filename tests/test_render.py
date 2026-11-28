@@ -239,7 +239,7 @@ class TestNodeArtists:
         import pathlib
 
         root = pathlib.Path(__file__).resolve().parents[1] / "src" / "astronim"
-        for pkg in ("nodes", "bodies", "orbit", "systems"):
+        for pkg in ("nodes", "bodies", "orbit", "systems", "placements", "events"):
             for f in (root / pkg).rglob("*.py"):
                 tree = ast.parse(f.read_text())
                 for node in tree.body:
@@ -251,6 +251,24 @@ class TestNodeArtists:
                     for m in mods:
                         assert "render" not in m, f"{f.name} imports {m} at module level"
                         assert m.split(".")[0] != "manim", f"{f.name} imports manim at module level"
+
+        # The top-level physics modules are not inside a package, so the
+        # loop above never saw them -- which is how ``scale.py``'s import
+        # of the orbit group went unnoticed.  ``__init__.py`` is the
+        # package facade and is allowed to re-export the render layer.
+        for f in root.glob("*.py"):
+            if f.name == "__init__.py":
+                continue
+            tree = ast.parse(f.read_text())
+            for node in tree.body:
+                mods = []
+                if isinstance(node, ast.ImportFrom) and node.module:
+                    mods = [node.module]
+                elif isinstance(node, ast.Import):
+                    mods = [a.name for a in node.names]
+                for m in mods:
+                    assert "render" not in m, f"{f.name} imports {m} at module level"
+                    assert m.split(".")[0] != "manim", f"{f.name} imports manim at module level"
 
 
 def _transfer_system():

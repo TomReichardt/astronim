@@ -14,7 +14,8 @@ and check that the generic machinery drives it end to end.
 import numpy as np
 
 from astronim import Body, System, TimeMap
-from astronim.nodes import Group, Placement
+from astronim.nodes import Group
+from astronim.placements import Placement
 from astronim.render import Artist, SystemView
 
 
@@ -136,19 +137,59 @@ class TestNewPhenomenon:
                 assert "orbit" not in node.module, f"{base.__name__} imports {node.module} at module level"
 
     def test_the_layering_is_one_directional(self):
-        # nodes -> systems -> orbit.  The framework must never reach
-        # forward into a phenomenon, or adding a second phenomenon would
-        # mean editing the framework.
+        # The tree must not reach forward into a phenomenon.  ``nodes``
+        # knows about quantities and constants; it must not import
+        # ``placements`` (which positions its children) or ``orbit``
+        # (which is one phenomenon's physics) at module level, or adding
+        # a second phenomenon would mean editing the framework.
+        #
+        # ``systems`` is allowed to import ``placements`` -- it builds the
+        # ``PlacementContext`` it hands to them, so that edge points
+        # *down* into the strategy layer -- but not ``orbit``.
+        #
+        # ``nodes.orbit`` is a *module inside* ``nodes``, not the
+        # ``orbit`` package, so the check compares the resolved module
+        # path rather than looking for the substring.
         import ast
         import pathlib
 
         root = pathlib.Path(__file__).resolve().parents[1] / "src" / "astronim"
-        for pkg in ("nodes", "systems"):
+        forbidden = {
+            "nodes": {"astronim.placements", "astronim.orbit"},
+            "systems": {"astronim.orbit"},
+        }
+        for pkg, banned in forbidden.items():
             for f in (root / pkg).rglob("*.py"):
                 tree = ast.parse(f.read_text())
                 for node in tree.body:
-                    if isinstance(node, ast.ImportFrom) and node.module:
-                        assert "orbit" not in node.module, f"{f.name} imports {node.module} at module level"
+                    if not isinstance(node, ast.ImportFrom) or not node.module:
+                        continue
+                    # Resolve the relative import to an absolute module path.
+                    if node.level:
+                        parts = list(f.relative_to(root).with_suffix("").parts[:-1])
+                        parts = parts[: len(parts) - (node.level - 1)] if node.level > 1 else parts
+                        target = ".".join(["astronim", *parts, node.module])
+                    else:
+                        target = node.module
+                    assert target not in banned, f"{f.name} imports {target} at module level"
+
+    def test_placements_do_not_import_the_tree(self):
+        # ``placements`` is the strategy layer: it positions a group's
+        # children but must not know what a node *is*.  Keeping the edge
+        # one-way is what removed the old ``nodes`` <-> ``placements``
+        # import cycle, so guard it.
+        import ast
+        import pathlib
+
+        root = pathlib.Path(__file__).resolve().parents[1] / "src" / "astronim"
+        for f in (root / "placements").rglob("*.py"):
+            tree = ast.parse(f.read_text())
+            for node in ast.walk(tree):
+                if isinstance(node, ast.ImportFrom) and node.module:
+                    assert "nodes" not in node.module.split("."), f"{f.name} imports {node.module}"
+                elif isinstance(node, ast.Import):
+                    for a in node.names:
+                        assert "nodes" not in a.name.split("."), f"{f.name} imports {a.name}"
 
     def test_placements_are_isolated(self):
         # Adding a phenomenon must not disturb the built-in physics: each

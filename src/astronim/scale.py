@@ -141,22 +141,24 @@ def _extent_values(system, t, body_scale):
     the extent disagree with the frame, and would collapse the smallest
     body to zero length.
 
-    The reach column is what makes a custom :class:`~astronim.nodes.Placement`
+    The reach column is what makes a custom :class:`~astronim.placements.Placement`
     visible to the auto-fit: a placement can put a body anywhere, and
     nothing in the tree records that distance except the evaluated
     positions themselves.  It is *additive* -- for the built-in
     placements the separation already dominates, so existing systems keep
     exactly the extent they had before.
+
+    The separation column comes from each placement's own
+    :meth:`~astronim.placements.base.Placement.extent`, so this function
+    stays generic: it asks the tree what lengths it spans rather than
+    knowing about orbits.
     """
     from .bodies import Body
-    from .orbit.group import OrbitGroup
 
     t = np.atleast_1d(np.asarray(t, dtype=float))
-    log_map = getattr(system, "log_map", None)
     cols = []
-    for g in system.nodes_of(OrbitGroup):
-        sep = np.asarray(g.sep(t), dtype=float)
-        cols.append(np.asarray(log_map(sep), dtype=float) if log_map is not None else sep)
+    for p in getattr(system, "placements", ()):
+        cols.extend(p.extent(system, t))
     for b in system.nodes_of(Body):
         cols.append(np.asarray(b.props["radius"](t), dtype=float) * body_scale)
     # Where the nodes actually are.  Positions are already in the units

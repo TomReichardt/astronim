@@ -13,7 +13,7 @@ class RingArtist(Artist):
 
     Draws a :class:`~astronim.bodies.Ring` as a filled annulus centred
     on the ring's position (which a
-    :class:`~astronim.orbit.group.ConcentricGroup` places at the
+    :class:`~astronim.nodes.concentric.ConcentricGroup` places at the
     central body's barycentre).  The ring is a visual feature, not a
     set of discrete bodies, so it rides along with the parent rather
     than being a set of orbiting dots.

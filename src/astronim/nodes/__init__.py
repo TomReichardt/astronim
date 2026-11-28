@@ -1,19 +1,43 @@
-"""Generic tree nodes (no manim dependency).
+"""The tree itself: nodes, leaves, and the artist protocol (no manim).
 
-The composable building blocks for any hierarchical system:
+Everything in a system is a :class:`Node`.  A node knows its name, its
+mass, and its children; it does not know how its children move.  That is
+delegated to a :class:`~astronim.placements.Placement`, which is what
+keeps the tree generic and lets a phenomenon be a strategy rather than a
+subclass.
 
-* :class:`~astronim.nodes.base.Node` — base class for anything in the tree.
-* :class:`~astronim.nodes.base.Leaf` — a node with no children (drawn by an artist).
-* :class:`~astronim.nodes.base.Group` — a node with children and a placement strategy.
-* :class:`~astronim.nodes.base.Switch` — different sub-trees in different eras.
-* :class:`~astronim.nodes.base.Placement` — strategy that positions a group's children.
+Modules
+-------
+base
+    :class:`ArtistOwner` (the shared artist protocol), :class:`Node` and
+    :class:`Leaf`.
+group
+    :class:`Group` -- children plus a placement strategy.
+switch
+    :class:`Switch` -- different sub-trees in different eras.
+orbit
+    :class:`OrbitGroup` -- two sub-trees orbiting their barycentre.
+concentric
+    :class:`ConcentricGroup` -- children stacked at one centre.
 
-Concrete placements (e.g. the Kepler
-:class:`~astronim.orbit.group.OrbitPlacement`) live with the physics
-they implement, so the tree stays generic and is composed purely
-through placements and artists.
+See Also
+--------
+astronim.placements
+    The strategies that position a group's children.
 """
 
-from .base import Group, Leaf, Node, Placement, PlacementContext, Switch
+from .base import ArtistOwner, Leaf, Node
+from .concentric import ConcentricGroup
+from .group import Group
+from .orbit import OrbitGroup
+from .switch import Switch
 
-__all__ = ["Node", "Leaf", "Group", "Switch", "Placement", "PlacementContext"]
+__all__ = [
+    "ArtistOwner",
+    "Node",
+    "Leaf",
+    "Group",
+    "Switch",
+    "OrbitGroup",
+    "ConcentricGroup",
+]

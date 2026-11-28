@@ -1,0 +1,37 @@
+"""A central body with concentric rings around it (no manim dependency).
+
+:class:`ConcentricGroup` is a :class:`~astronim.nodes.group.Group` that
+puts every child at the same centre.  It has no physics at all: the
+central body sits still and the rings are drawn as annuli around it by
+:class:`~astronim.render.RingArtist`.  It exists so a ringed planet is
+one node in the tree rather than a special case in the renderer.
+"""
+
+from .group import Group
+
+__all__ = ["ConcentricGroup"]
+
+
+class ConcentricGroup(Group):
+    """A central body with concentric rings around it.
+
+    Every child is placed at the group's barycentre; the rings are drawn
+    as annuli by :class:`~astronim.render.RingArtist`, so nothing here
+    moves.  This is a purely visual grouping.
+
+    Parameters
+    ----------
+    children : sequence of Node
+        The central body followed by the rings.
+    name : str, optional
+        Name for the group (defaults to ``"concentric(...)"``).
+    """
+
+    def __init__(self, children, *, name: str | None = None):
+        from ..placements import ConcentricPlacement
+
+        super().__init__(
+            tuple(children),
+            placement=ConcentricPlacement(),
+            name=name or "concentric(" + "+".join(c.name for c in children) + ")",
+        )

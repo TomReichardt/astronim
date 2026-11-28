@@ -148,7 +148,7 @@ class Ring(Leaf):
     A ring is a leaf node with no children, drawn by a
     :class:`~astronim.render.RingArtist` as a filled annulus.  It has
     no mass (``mass_at`` returns 0) and is placed at its group's
-    barycentre by a :class:`~astronim.orbit.group.ConcentricGroup`.
+    barycentre by a :class:`~astronim.nodes.concentric.ConcentricGroup`.
 
     Parameters
     ----------

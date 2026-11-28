@@ -21,7 +21,7 @@ renderer.  Set it once with ``System(..., log=True)``; the resulting
 :attr:`System.log_map` is then available to the render layer for
 mapping body radii consistently.
 
-Concrete placements (e.g. :class:`~astronim.orbit.group.OrbitPlacement`)
+Concrete placements (e.g. :class:`~astronim.placements.orbit.OrbitPlacement`)
 provide the physics; this keeps the tree and time logic in one place so
 that non-Kepler systems (an asteroid belt, a planetary ring, a
 mass-transfer stream, ...) can reuse it without reimplementing the
@@ -33,7 +33,8 @@ from dataclasses import dataclass
 import numpy as np
 
 from ..bodies import Body
-from ..nodes import Group, Node, PlacementContext, Switch
+from ..nodes import Group, Node, Switch
+from ..placements import PlacementContext
 from ..scale import fit_scale, log_scale, system_extent
 from .timemap import TimeMap
 
@@ -202,8 +203,6 @@ class Frame:
         ndarray
             ``(..., 3)`` centre of mass, in the system's own units.
         """
-        from ..bodies import Body
-
         if nodes is None:
             nodes = self.system.nodes_of(Body)
         total = None
@@ -311,8 +310,7 @@ class System:
         self.placements = [p for p in (getattr(n, "placement", None) for n in self.nodes) if p is not None]
         if self.speed is not None:
             for p in self.placements:
-                if hasattr(p, "speed"):
-                    p.speed = self.speed
+                p.set_speed(self.speed)
         for n in self.nodes:
             p = getattr(n, "placement", None)
             if p is not None:
@@ -325,13 +323,13 @@ class System:
         if self.speed is not None:
             k = self.speed.factor(self)
             for p in self.placements:
-                if hasattr(p, "k"):
-                    p.k = k
+                p.set_rate(k)
         else:
             # No system-wide policy: each placement keeps its own default.
             for p in self.placements:
-                if hasattr(p, "k"):
-                    p.k = p.speed.factor(self)
+                k = p.default_rate(self)
+                if k is not None:
+                    p.set_rate(k)
 
         # Events that need the assembled system (they read the pre-event
         # orbit, so they must run after the placements are prepared).

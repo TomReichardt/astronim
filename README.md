@@ -408,22 +408,34 @@ drawn.
 astronim/
 ├── src/astronim/
 │   ├── __init__.py          # Package exports
-│   ├── nodes/               # The generic tree: Node, Leaf, Group, Switch,
-│   │                        #   Placement (knows nothing about orbits)
+│   ├── constants.py         # G_AU_MSUN_YR (shared physical constants)
+│   ├── nodes/               # The tree: what a node *is*
+│   │   ├── base.py          #   ArtistOwner, Node, Leaf
+│   │   ├── group.py         #   Group (children + a placement)
+│   │   ├── switch.py        #   Switch (different sub-trees per era)
+│   │   ├── orbit.py         #   OrbitGroup (two sub-trees, Kepler)
+│   │   └── concentric.py    #   ConcentricGroup (body + rings)
+│   ├── placements/          # The strategies: how children *move*
+│   │   ├── base.py          #   Placement, PlacementContext
+│   │   ├── table.py         #   TablePlacement (drive a group from a table)
+│   │   ├── orbit.py         #   OrbitPlacement (Kepler motion)
+│   │   └── concentric.py    #   ConcentricPlacement (all at one centre)
 │   ├── bodies/              # Body, Star, Planet, Moon, Ring (leaf nodes)
 │   ├── quantities/          # Quantity, ColorQuantity (scipy interpolation)
 │   ├── systems/             # THE GENERIC FRAMEWORK (no phenomenon here)
 │   │   ├── base.py          #   System, Frame
 │   │   ├── timemap.py       #   TimeMap (screen time -> sim time)
 │   │   └── diagnostics.py   #   tree_str (generic hierarchy outline)
-│   ├── orbit/               # ONE PHENOMENON: orbits (a worked example)
-│   │   ├── group.py         #   OrbitGroup, ConcentricGroup + placements
+│   ├── orbit/               # Orbital PHYSICS only (no nodes, no placements)
+│   │   ├── kepler.py        #   solve_kepler, true_anomaly, kepler_position
 │   │   ├── speed.py         #   FixedOrbits, FixedPeriod, RawScale
-│   │   ├── kepler.py        #   solve_kepler, true_anomaly
+│   │   ├── massloss.py      #   lose_mass (element update after a mass step)
 │   │   └── diagnostics.py   #   check_layout, check_motion
+│   ├── events/              # Process events
+│   │   ├── base.py          #   Event (interval, progress curve, artists)
+│   │   ├── transfer.py      #   MassTransfer (Roche-lobe overflow)
+│   │   └── supernova.py     #   Supernova (instantaneous mass loss)
 │   ├── table.py             # Table (CSV/dict -> Quantity timelines)
-│   ├── placements.py        # TablePlacement (drive a group from a table)
-│   ├── events.py            # Event, MassTransfer (process events)
 │   ├── scale.py             # Scale, log_scale, linear_scale, fit_scale
 │   ├── render/              # manim rendering layer
 │   │   ├── assembly.py      #   assemble(): System -> list of artists
@@ -436,10 +448,22 @@ astronim/
 └── pyproject.toml           # Project configuration
 ```
 
-The split between `systems/` and `orbit/` is deliberate: `systems/` is the
-*generic* framework (trees, time mapping, placements) and knows
-nothing about orbits, while `orbit/` is one complete phenomenon.  Adding
-another phenomenon means adding another package like `orbit/` — see
+The three-way split is deliberate, and each edge points one way:
+
+* `nodes/` says what a node **is** — a name, a mass, children.  It does
+  not know how its children move.
+* `placements/` says how children **move**.  It never imports `nodes/`:
+  it only calls `group.children()` and `ctx.place(...)`, both of which are
+  duck-typed.  That one-way edge is what removed the old
+  `nodes` ↔ `placements` import cycle.
+* `systems/` is the *generic* framework (trees, time mapping, the
+  evaluation loop).  It knows nothing about orbits.
+* `orbit/` is orbital **physics** only — Kepler geometry, speed policy,
+  mass loss.  It has no nodes and no placements, so anything can import
+  it without dragging the tree along.
+
+Adding another phenomenon means adding a placement (and, if the tree
+shape is new, a group) — see
 [Adding a new phenomenon](#adding-a-new-phenomenon).
 
 ## Adding a new phenomenon
@@ -455,7 +479,7 @@ required.
    write and no registry to update:
 
    ```python
-   from astronim.nodes import Placement
+   from astronim.placements import Placement
 
    class StreamPlacement(Placement):
        def place(self, group, ctx):
@@ -472,12 +496,17 @@ required.
    and group.
 
 2. **An `Artist`** — how it is drawn (only if the built-in artists do not
-   fit):
+   fit).  An artist holds the node it draws as an ordinary attribute, so
+   it can read that node's properties each frame:
 
    ```python
    from astronim.render import Artist
 
    class BeltArtist(Artist):
+       def __init__(self, group, **kwargs):
+           super().__init__(name="belt", **kwargs)
+           self.group = group
+
        def update_from_frame(self, frame): ...
    ```
 
@@ -485,7 +514,7 @@ Then give the group its artists, and the generic machinery picks it up:
 
 ```python
 class StreamGroup(Group):
-    def artists(self, system):
+    def build_artists(self):
         return [BeltArtist(self)]
 ```
 
@@ -704,7 +733,7 @@ The render half is three steps, one module each:
 
 | Step | Module | What it does |
 | --- | --- | --- |
-| 1. Build | `systems`, `orbit`, `bodies` | A `System`: pure physics, no manim. |
+| 1. Build | `systems`, `nodes`, `placements`, `orbit`, `bodies` | A `System`: pure physics, no manim. |
 | 2. Assemble | `render/assembly.py` | `assemble()` asks each node for its artists. |
 | 3. Render | `render/view.py` | `SystemView` draws it. |
 
@@ -722,18 +751,24 @@ camera.
   (mass, radius, colour, ...).  `Star`, `Planet` and `Moon` are
   subclasses that get different default looks; `Ring` is a leaf node
   representing a single ring band.
-- **`nodes`** — the generic tree.  `Node`/`Leaf`/`Group`/`Switch` and
-  the `Placement` strategy interface.  Nothing here knows about orbits.
+- **`nodes`** — the tree.  `Node`/`Leaf`/`Group`/`Switch`, plus the two
+  orbit-shaped groups `OrbitGroup` and `ConcentricGroup`.  A node knows
+  its name, its mass and its children; it does **not** know how its
+  children move.
+- **`placements`** — the strategies.  `Placement` is the interface;
+  `TablePlacement`, `OrbitPlacement` and `ConcentricPlacement` are the
+  implementations.  This package never imports `nodes`: it only calls
+  `group.children()` and `ctx.place(...)`.
 - **`systems`** — the generic framework.  `System` owns the tree and the
   `TimeMap`, and prepares every `Placement` in the tree.  `tree_str`
   prints the hierarchy.
-- **`orbit`** — one phenomenon, end to end.  `OrbitGroup` (two sub-trees
-  orbiting their barycentre) and `ConcentricGroup` (a central body and
-  its `Ring`s) are placements; `OrbitPlacement` is the Kepler physics
-  (phase accumulation, osculating elements, orbit queries); `speed`
-  policies fix the visual orbital rate; `diagnostics` checks layout and
-  motion before rendering.  `Switch` (different sub-trees in different
-  eras) composes to any depth.
+- **`orbit`** — orbital physics only: `kepler` (the geometry), `speed`
+  (visual rate policies), `massloss` (the element update after a mass
+  step) and `diagnostics` (layout and motion checks).  No nodes, no
+  placements, so anything can import it.
+- **`events`** — process episodes.  `Event` is the shared shape;
+  `MassTransfer` and `Supernova` are the two implementations.
+  `Switch` (different sub-trees in different eras) composes to any depth.
 - **`table`** — loads tabular simulation output (dict or CSV) into
   `Quantity` objects.
 - **`scale`** — reusable physical->scene unit maps (`log_scale`,
