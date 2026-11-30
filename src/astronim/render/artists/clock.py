@@ -25,7 +25,7 @@ class ClockArtist(Artist):
     corner : manim direction, optional
         Screen corner for the readout.
     name : str, optional
-        Artist name, used by ``node.artist(...)``.  Defaults to
+        Artist name, used by ``view.artist(...)``.  Defaults to
         ``"clock"``.
 
     Examples
@@ -33,6 +33,14 @@ class ClockArtist(Artist):
     >>> ClockArtist(unit="kyr")  # doctest: +SKIP
     >>> ClockArtist(unit="Myr", decimals=1)  # doctest: +SKIP
     """
+
+    #: Screen furniture: pinned to the corner, not to the world.
+    space = "hud"
+    fmt = None
+    unit = "yr"
+    decimals = None
+    font_size = 24
+    corner = UL
 
     #: Unit name -> (divisor, default decimals).
     UNITS = {
@@ -42,20 +50,16 @@ class ClockArtist(Artist):
         "Gyr": (1e9, 2),
     }
 
-    def __init__(self, fmt=None, *, unit="yr", decimals=None, font_size=24, corner=UL, name="clock"):
-        super().__init__(name=name)
-        if fmt is None:
-            if unit not in self.UNITS:
-                raise ValueError(f"unit must be one of {sorted(self.UNITS)}, got {unit!r}")
-            divisor, default_decimals = self.UNITS[unit]
-            places = default_decimals if decimals is None else int(decimals)
-            fmt = lambda t: f"t = {t / divisor:.{places}f} {unit}"  # noqa: E731
-        self.fmt = fmt
-        self.font_size, self.corner = font_size, corner
+    def __init__(self, *, name="clock", **style):
+        super().__init__(name=name, **style)
+        if self.fmt is None:
+            if self.unit not in self.UNITS:
+                raise ValueError(f"unit must be one of {sorted(self.UNITS)}, got {self.unit!r}")
+            divisor, default_decimals = self.UNITS[self.unit]
+            places = default_decimals if self.decimals is None else int(self.decimals)
+            self.fmt = lambda t: f"t = {t / divisor:.{places}f} {self.unit}"  # noqa: E731
         self._last = None
-        # Screen furniture: pinned to the corner, not to the world.
-        self.hud = True
-        self.text = Text(self.fmt(0.0), font_size=font_size).to_corner(corner)
+        self.text = Text(self.fmt(0.0), font_size=self.font_size).to_corner(self.corner)
         self.add(self.text)
 
     def update_from_frame(self, frame):

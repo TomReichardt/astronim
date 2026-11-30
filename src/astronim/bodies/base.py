@@ -96,19 +96,6 @@ class Body(Leaf):
         """
         return self.props["mass"](t)
 
-    def build_artists(self):
-        """A body is a disc plus its name.
-
-        Returns
-        -------
-        list of Artist
-            A :class:`~astronim.render.SphereArtist` and a
-            :class:`~astronim.render.LabelArtist`.
-        """
-        from ..render.artists import LabelArtist, SphereArtist
-
-        return [SphereArtist(self), LabelArtist(self)]
-
     def __repr__(self):
         return f"Body({self.name!r})"
 
@@ -119,19 +106,6 @@ class Star(Body):
     The halo is the only difference from a plain body, so it is
     expressed as one extra keyword rather than a separate artist class.
     """
-
-    def build_artists(self):
-        """A star is a glowing disc plus its name.
-
-        Returns
-        -------
-        list of Artist
-            A glowing :class:`~astronim.render.SphereArtist` and a
-            :class:`~astronim.render.LabelArtist`.
-        """
-        from ..render.artists import LabelArtist, SphereArtist
-
-        return [SphereArtist(self, glow=0.4), LabelArtist(self)]
 
 
 class Planet(Body):
@@ -185,15 +159,3 @@ class Ring(Leaf):
             Zeros.
         """
         return np.zeros_like(np.asarray(t, dtype=float))
-
-    def build_artists(self):
-        """A ring is a filled annulus with a soft halo.
-
-        Returns
-        -------
-        list of Artist
-            A :class:`~astronim.render.RingArtist`.
-        """
-        from ..render.artists import RingArtist
-
-        return [RingArtist(self, glow=0.5)]

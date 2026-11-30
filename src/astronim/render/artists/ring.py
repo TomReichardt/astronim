@@ -35,14 +35,15 @@ class RingArtist(Artist):
     glow : float, optional
         Relative size of a soft halo (0 = none).
     name : str, optional
-        Artist name, used by ``node.artist(...)``.  Defaults to
+        Artist name, used by ``view.artist(...)``.  Defaults to
         ``"ring"``.
     """
 
-    def __init__(self, ring, *, glow=0.0, name="ring"):
-        super().__init__(name=name)
+    glow = 0.0
+
+    def __init__(self, ring, *, name="ring", **style):
+        super().__init__(name=name, **style)
         self.ring = ring
-        self.glow = float(glow)
         self._built = False
         self.halo = Annulus(inner_radius=1.0, outer_radius=1.0, fill_opacity=0.0, stroke_width=0)
         self.add(self.halo)
@@ -86,7 +87,7 @@ class RingArtist(Artist):
 
     def update_from_frame(self, frame):
         r = frame.system.resolve(self.ring)
-        st = frame[r]
+        st = frame.get_node_state(r)
         if not self._built:
             self._build(frame)
         centre = vec3(st.pos)

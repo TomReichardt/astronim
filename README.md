@@ -77,7 +77,8 @@ The package is built around a small set of composable primitives:
 Building a visualisation is three steps, each with its own module:
 
 1. **Build the system** — `System`, pure physics, no manim.
-2. **Assemble the artists** — `assemble()` asks each node how it looks.
+2. **Assemble the artists** — `assemble()` looks each node up in a
+   registry of node class -> artists.
 3. **Render it** — `SystemView` draws it.
 
 `SystemView` does steps 2 for you, so the common case is one line.
@@ -366,10 +367,15 @@ A body, though, is a sphere, and a sphere must stay circular from every
 angle.  Artists therefore declare how they want to be treated, and
 `view.add_to(scene)` tells the camera:
 
-| Flag | Meaning | Artists |
+| `space` | Meaning | Artists |
 | --- | --- | --- |
-| `billboard = True` | Always face the viewer | `SphereArtist`, `BarycentreArtist`, `LabelArtist`, `RateArtist` |
-| `hud = True` | Pinned to the screen, never moves | `ClockArtist`, `CaptionArtist`, `StarfieldArtist` |
+| `"billboard"` | Always face the viewer | `SphereArtist`, `BarycentreArtist`, `LabelArtist`, `RateArtist` |
+| `"hud"` | Pinned to the screen, never moves | `ClockArtist`, `CaptionArtist`, `StarfieldArtist` |
+| `"world"` (default) | Ordinary geometry | everything else |
+
+`Artist.billboard` and `Artist.hud` are read-only properties derived from
+`space`, so a subclass sets one class attribute and the view does the
+rest.
 
 This is why the view is added with `view.add_to(self)` rather than
 `self.add(view)`: the camera is only known once the view joins a scene,
@@ -410,7 +416,7 @@ astronim/
 │   ├── __init__.py          # Package exports
 │   ├── constants.py         # G_AU_MSUN_YR (shared physical constants)
 │   ├── nodes/               # The tree: what a node *is*
-│   │   ├── base.py          #   ArtistOwner, Node, Leaf
+│   │   ├── base.py          #   Node, Leaf
 │   │   ├── group.py         #   Group (children + a placement)
 │   │   ├── switch.py        #   Switch (different sub-trees per era)
 │   │   ├── orbit.py         #   OrbitGroup (two sub-trees, Kepler)
@@ -423,7 +429,8 @@ astronim/
 │   ├── bodies/              # Body, Star, Planet, Moon, Ring (leaf nodes)
 │   ├── quantities/          # Quantity, ColorQuantity (scipy interpolation)
 │   ├── systems/             # THE GENERIC FRAMEWORK (no phenomenon here)
-│   │   ├── base.py          #   System, Frame
+│   │   ├── base.py          #   System (the tree + its time mapping)
+│   │   ├── frame.py         #   Frame, NodeState, EventState (what artists read)
 │   │   ├── timemap.py       #   TimeMap (screen time -> sim time)
 │   │   └── diagnostics.py   #   tree_str (generic hierarchy outline)
 │   ├── orbit/               # Orbital PHYSICS only (no nodes, no placements)
@@ -432,13 +439,14 @@ astronim/
 │   │   ├── massloss.py      #   lose_mass (element update after a mass step)
 │   │   └── diagnostics.py   #   check_layout, check_motion
 │   ├── events/              # Process events
-│   │   ├── base.py          #   Event (interval, progress curve, artists)
+│   │   ├── base.py          #   Event (interval, progress curve)
 │   │   ├── transfer.py      #   MassTransfer (Roche-lobe overflow)
 │   │   └── supernova.py     #   Supernova (instantaneous mass loss)
 │   ├── table.py             # Table (CSV/dict -> Quantity timelines)
 │   ├── scale.py             # Scale, log_scale, linear_scale, fit_scale
 │   ├── render/              # manim rendering layer
-│   │   ├── assembly.py      #   assemble(): System -> list of artists
+│   │   ├── assembly.py      #   assemble(): System -> {(subject, name): artist}
+│   │   ├── defaults.py      #   DEFAULT_KINDS: node class -> its artists
 │   │   ├── view.py          #   SystemView, play_progress
 │   │   ├── base.py          #   Artist base, to_manim_color, sample_path
 │   │   └── artists/         #   Sphere, Trail, OrbitGuide, Barycentre,
@@ -510,19 +518,21 @@ required.
        def update_from_frame(self, frame): ...
    ```
 
-Then give the group its artists, and the generic machinery picks it up:
+Then say which artists draw it, and the generic machinery picks it up:
 
 ```python
-class StreamGroup(Group):
-    def build_artists(self):
-        return [BeltArtist(self)]
+from astronim.render import SystemView
+
+view = SystemView(system, kinds={StreamGroup: {"belt": BeltArtist}})
 ```
 
-`System` prepares every placement in the tree, `SystemView` asks each
-node for its artists, and `tree_str` shows your node's own numbers if you
-override `Node.describe`.  Nothing in `systems/` or `render/` needs to
-change — `tests/test_extensibility.py` builds a whole new phenomenon this
-way and asserts the framework modules never import it.
+`kinds` is a registry of node class -> `{name: artist factory}`, merged
+over `DEFAULT_KINDS`.  A subclass inherits the nearest entry, so a new
+node type needs one line and no change to the view.  `System` prepares
+every placement in the tree, and `tree_str` shows your node's own numbers
+if you override `Node.describe`.  Nothing in `systems/` or `render/`
+needs to change — `tests/test_extensibility.py` builds a whole new
+phenomenon this way and asserts the framework modules never import it.
 
 ## Events: things that happen at a certain time
 
@@ -568,23 +578,26 @@ linear table has a piecewise constant derivative.
 ### Events
 
 An **event** is a plain Python object that owns one physical process and
-supplies everything that process implies: the quantities it changes, the
-rate recovered from them, and the artists that draw it.  Declaring the
-process once means it cannot disagree with itself:
+supplies everything that process implies: the quantities it changes and
+the rate recovered from them.  Declaring the process once means it
+cannot disagree with itself:
 
 ```python
-transfer = MassTransfer(donor, accretor, start=T_START, stop=T_STOP, amount=0.5, sep=(1.0, 1.6))
+transfer = MassTransfer(
+    "mt", donor, accretor, start=T_START, stop=T_STOP, amount=0.5, sep=(1.0, 1.6)
+)
 
 binary = OrbitGroup(donor, accretor, sep=transfer.sep)
-for artist in transfer.artists():
-    view.add_artist(artist)
+system = System(binary, TimeMap.linear(0, T_END), events=[transfer])
 ```
 
 `transfer.done` is the cumulative ramp, `transfer.rate` the transfer
-rate, `transfer.sep` the separation history, and `transfer.artists()`
-the stream, particles and disk.  Events are ordinary objects with
-ordinary constructors — there is no schema, and they compose with the
-rest of the library.
+rate, and `transfer.sep` the separation history.  The first argument is
+the event's name, which is how the render layer finds it: `DEFAULT_KINDS`
+maps `MassTransfer` to a stream, particles and a disk, so
+`view.artist("mt", "stream")` reaches the ribbon.  Events are ordinary
+objects with ordinary constructors — there is no schema, and they compose
+with the rest of the library.
 
 ### Structural events
 
@@ -734,11 +747,14 @@ The render half is three steps, one module each:
 | Step | Module | What it does |
 | --- | --- | --- |
 | 1. Build | `systems`, `nodes`, `placements`, `orbit`, `bodies` | A `System`: pure physics, no manim. |
-| 2. Assemble | `render/assembly.py` | `assemble()` asks each node for its artists. |
+| 2. Assemble | `render/assembly.py` | `assemble()` looks each node up in `DEFAULT_KINDS`. |
 | 3. Render | `render/view.py` | `SystemView` draws it. |
 
 Step 2 is a plain function, so you can call it on its own to inspect the
-artist list.  `SystemView` calls it for you.
+artists.  It returns a dict keyed by `(subject, name)`, so
+`assemble(system)[(star, "sphere")]` is the star's sphere.  `SystemView`
+calls it for you and exposes the same lookup as
+`view.artist(subject, name)`.
 
 Zooming, panning and tilting are **not** steps here: a `SystemView` is a
 plain manim `VGroup`, so those are ordinary manim, done on the scene's
@@ -780,53 +796,71 @@ camera.
 
 ### Choosing artists
 
-By default `SystemView` asks each node for its artists, via
-`Node.artists`.  A `Body` draws itself as a sphere plus a label, an
-`OrbitGroup` as an orbit guide, a barycentre marker and its children's
-trails, and a `Ring` as a ring.  Every one of those is an ordinary
-object whose look lives in its own attributes.
+A node does not know how it looks.  `DEFAULT_KINDS` in
+`render/defaults.py` maps a node class to the artists that draw it, and
+`assemble()` builds them:
+
+| Node class | Artists |
+| --- | --- |
+| `Leaf` | `label` |
+| `Body` | `sphere`, `label` |
+| `Star` | `sphere` (with a glow), `label` |
+| `Ring` | `ring` |
+| `OrbitGroup` | `guide`, `barycentre`, `trail_a`, `trail_b` |
+| `MassTransfer` | `stream`, `particles`, `disk` |
+| `Supernova` | `shockwave` |
+
+The lookup walks the class's MRO, so a subclass inherits the nearest
+entry: `Star` gets the `Body` entry plus its own glow, and a new node
+type needs one line to be drawn.
+
+Every artist is an ordinary object whose look lives in its own
+attributes, and every attribute is a *style* keyword you can set at
+construction time.
 
 #### Styling a node
 
-Each artist keeps its look in its own attributes, so restyling is just
-setting one:
+Name the artist you mean:
 
 ```python
-star = Star("sun", mass=2e30)
-star.artist("sphere").glow = 0.9
-star.artist("label").font_size = 28
-star.artist("label").stroke_color = "#ffd27a"
-
-planet = Body("earth", mass=6e24)
-planet.artist("sphere").radius_scale = 1.5
-
-orbit = OrbitGroup(star, planet, sep=1.5e11, name="orbit")
-orbit.artist("guide").stroke_color = "#4aa3ff"
-orbit.artist("guide").stroke_width = 2.0
+view = SystemView(system)
+view.artist(star, "sphere").glow = 0.9
+view.artist(star, "label").font_size = 28
+view.artist(star, "label").stroke_color = "#ffd27a"
+view.artist(planet, "sphere").radius_scale = 1.5
+view.artist(orbit, "guide").stroke_color = "#4aa3ff"
 ```
 
-`node.artist(name)` returns the first artist with that name — `"sphere"`,
-`"label"`, `"ring"`, `"guide"`, `"barycentre"`, `"trail"`.  The name is
-manim's own `Mobject.name`, so it also shows up in `repr`.  It is a
-lookup, not a key, so a node may have several artists with the same name
-and they stay independent:
+`view.artist(subject, name)` accepts a node, an event, or a name, so
+`view.artist("sun", "sphere")` works too.  The names are the ones in the
+table above.
+
+#### Describing the look up front
+
+If you would rather not build the view first, pass the same information
+to the constructor.  Three keywords, each merged over the last:
 
 ```python
-star.artists = [SphereArtist(star, glow=0.9), SphereArtist(star, glow=0.2)]
+view = SystemView(
+    system,
+    kinds={MyGroup: {"dot": DotArtist}},          # node class -> artists
+    styles={SphereArtist: {"glow": 0.4}},         # artist class -> style
+    overrides={star: {"sphere": {"glow": 0.9}}},  # one subject -> style
+)
 ```
 
-Give them different names when you need to tell them apart:
+An override value is a dict (merged into that artist's style), a factory
+(replacing the artist), or `None` (removing it):
 
 ```python
-star.artists = [
-    SphereArtist(star, glow=0.9),
-    SphereArtist(star, glow=0.2, name="inner"),
-]
-star.artist("inner").glow = 0.5
+SystemView(system, overrides={
+    star: {"sphere": {"glow": 0.9, "radius_scale": 1.2}},
+    moon: {"sphere": None, "label": None},   # draw the moon as nothing
+})
 ```
 
-`node.drop("label")` removes every artist with that name, and
-`node.artists = []` removes them all.
+`kinds` merges over `DEFAULT_KINDS` the same way, so removing an
+inherited artist means naming it with `None`.
 
 #### Time-varying style
 
@@ -834,8 +868,8 @@ Any attribute may be a `Quantity` (or any callable `t -> value`), so the
 look can follow the physics:
 
 ```python
-star.artist("sphere").glow = Quantity.ramp(0.0, 1e6, 0.2, 1.0)
-star.artist("label").visible = Quantity.window(2e5, 8e5, fade=0.2)
+view.artist(star, "sphere").glow = Quantity.ramp(0.0, 1e6, 0.2, 1.0)
+view.artist(star, "label").visible = Quantity.window(2e5, 8e5, fade=0.2)
 ```
 
 `visible` is resolved every frame, so an artist can fade in and out.
@@ -843,18 +877,21 @@ star.artist("label").visible = Quantity.window(2e5, 8e5, fade=0.2)
 #### Trails
 
 An `OrbitGroup` draws one trail per child, so there are two trail
-artists on each group:
+artists on each group: `trail_a` and `trail_b`.
 
 ```python
 orbit = OrbitGroup(star, planet, sep=1.5e11, name="orbit")
-for trail in (a for a in orbit.artists if a.name == "trail"):
-    trail.relative_to = orbit   # draw relative to the group's barycentre
-    trail.orbits = (orbit, 1.0)  # cover the last visual orbit
-    trail.stroke_width = 3.0
+trail = {
+    "relative_to": orbit,        # draw relative to the group's barycentre
+    "orbits": (orbit, 1.0),      # cover the last visual orbit
+    "stroke_width": 3.0,
+}
+view = SystemView(system, overrides={orbit: {"trail_a": trail, "trail_b": trail}})
 ```
 
 `relative_to` makes a nested orbit close on itself instead of spiralling
-across the screen.  `orbit.drop("trail")` removes them.
+across the screen.  `overrides={orbit: {"trail_a": None, "trail_b": None}}`
+removes them.
 
 Trails belong to the group rather than to the child because a trail
 covers the last few *visual orbits of that group*, which only the group
@@ -864,41 +901,42 @@ turn, so nesting needs no special case.
 #### Replacing artists
 
 For full control, pass a plain list of `Artist` objects to `SystemView`.
-A dict `{node: [artist, ...]}` overrides just those nodes and lets the
-rest supply their own.
+A dict `{subject: [artist, ...]}` overrides just those subjects and lets
+the rest come from the registry.
 
-Add extra artists (e.g. a clock) with ``view.add_artist(artist)``.
+Add extra artists (e.g. a clock) with `view.add_artist(artist)`.
 
-To draw a custom node type, subclass a node (e.g. `Body`) and override
-`build_artists`:
+To draw a custom node type, write the artist and register it — no
+subclass of the node, no method to override:
 
 ```python
-from astronim.render import Artist
+from astronim.render import Artist, SystemView
 
-class Star(Body):
-    def build_artists(self):
-        return [StarArtist(self)]
-
-class StarArtist(Artist):
-    def __init__(self, node):
-        super().__init__(name="star")
+class DotArtist(Artist):
+    def __init__(self, node, **style):
+        super().__init__(name="dot", **style)
         self.node = node
-        self.core = Circle(radius=1.0, stroke_width=0, fill_opacity=1.0)
-        self.add(self.core)
+        self.dot = Dot(radius=0.05)
+        self.add(self.dot)
+
+    def update_from_frame(self, frame):
+        self.dot.move_to(frame.get_node_state(self.node).pos)
+
+view = SystemView(system, kinds={MyGroup: {"dot": DotArtist}})
 ```
 
-Overriding `build_artists` **replaces** the inherited set; call
-`super().build_artists()` to extend it instead.
+`kinds` **merges** over the inherited entry, so a subclass can add an
+artist without losing the ones it inherits.
 
 #### What an artist is given
 
 `update_from_frame(frame)` receives the whole system evaluated at one
-progress value.  Ask it about a node with `frame[node]`, which works
+progress value.  Ask it about a node with `frame.get_node_state(node)`, which works
 whether you hold the node or its name:
 
 ```python
 def update_from_frame(self, frame):
-    st = frame[self.node]
+    st = frame.get_node_state(self.node)
     self.dot.move_to(st.pos)                      # (3,) position
     self.dot.set_fill(opacity=1.0 if st.active else 0.0)
     self.dot.scale_to_fit_width(2 * st.radius)    # bodies only

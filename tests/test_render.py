@@ -1,4 +1,4 @@
-"""Tests for how SystemView assembles artists from the nodes."""
+"""Tests for how SystemView assembles artists from the registry."""
 
 import copy
 
@@ -6,6 +6,7 @@ import numpy as np
 import pytest
 
 from astronim import Body, Moon, OrbitGroup, Planet, Quantity, Star, System, TimeMap
+from astronim.nodes import Group
 from astronim.render import (
     AccretionDiskArtist,
     Artist,
@@ -16,6 +17,7 @@ from astronim.render import (
     StreamArtist,
     StreamParticlesArtist,
     SystemView,
+    assemble,
 )
 from astronim.render.artists.stream import _centreline, _ribbon
 from astronim.render.base import vec3
@@ -24,8 +26,8 @@ from astronim.render.base import vec3
 class _StubArtist(Artist):
     """An artist that does nothing (for assembly tests)."""
 
-    def __init__(self, node, system):
-        super().__init__(name="stub")
+    def __init__(self, node, **style):
+        super().__init__(name="stub", **style)
         self.node = node
 
     def update_from_frame(self, frame):
@@ -41,7 +43,7 @@ def _binary():
 
 class TestAssembly:
     def test_auto_build_defaults(self):
-        # SystemView with no artists asks each node for its own.
+        # SystemView with no arguments uses the registry.
         sys = _binary()
         view = SystemView(sys)
         assert any(isinstance(x, SphereArtist) for x in view.artists)
@@ -50,9 +52,8 @@ class TestAssembly:
         assert any(isinstance(x, LabelArtist) for x in view.artists)
 
     def test_two_views_do_not_share_mobjects(self):
-        # A node caches its artists, so without a copy two views of one
-        # system would share them and redrawing one would move the
-        # other's mobjects.
+        # Each view builds its own artists, so redrawing one does not move
+        # the other's mobjects.
         sys = _binary()
         v1, v2 = SystemView(sys), SystemView(sys)
         assert v1.artists[0] is not v2.artists[0]
@@ -64,44 +65,45 @@ class TestAssembly:
         assert np.allclose(v1.artists[0].get_center(), before)
 
     def test_a_copied_artist_still_draws_its_node(self):
-        # The copy must keep the node reference, or frame[node] would
-        # look up a node that is not in the system.
+        # A copy must keep the node reference, or frame.get_node_state(node)
+        # would look up a node that is not in the system.
         sys = _binary()
-        a = sys.find("a")
-        artist = copy.deepcopy(a.artist("sphere"))
+        a = sys.get_node_by_name("a")
+        artist = copy.deepcopy(SystemView(sys).artist(a, "sphere"))
         assert artist.body is a
         artist.update_from_frame(sys.evaluate(0.5))
 
     def test_plain_list_manual(self):
         # A plain list gives full manual control.
         sys = _binary()
-        a = sys.find("a")
+        a = sys.get_node_by_name("a")
         artist = SphereArtist(a)
         view = SystemView(sys, artists=[artist])
         assert view.artists == [artist]
 
     def test_dict_override(self):
-        # A dict overrides specific nodes, the rest supply their own.
+        # A dict gives those subjects exactly those artists.
         sys = _binary()
-        a = sys.find("a")
+        a = sys.get_node_by_name("a")
         view = SystemView(sys, artists={a: []})
         a_artists = [x for x in view.artists if getattr(x, "body", None) is a]
         assert a_artists == []
-        # Other nodes still supply theirs.
+        # Other nodes still get theirs.
         assert any(isinstance(x, SphereArtist) for x in view.artists)
 
-    def test_custom_subclass_replaces_inherited(self):
-        # Overriding build_artists() in a subclass replaces the inherited set.
+    def test_a_subclass_can_be_restyled_through_kinds(self):
+        # A project restyles a whole class without editing the library.
+        # A ``kinds`` entry merges over the inherited one, so removing an
+        # artist means naming it with ``None``.
         class Quiet(Body):
-            def build_artists(self):
-                return [_StubArtist(self, None)]
+            pass
 
         a = Quiet("a", mass=2.0)
         b = Body("b", mass=1.0)
         g = OrbitGroup(a, b, sep=10.0, name="bin")
         sys = System(g, TimeMap.linear(0.0, 100.0))
-        view = SystemView(sys)
-        # The subclass gets exactly one _StubArtist, and no SphereArtist.
+        view = SystemView(sys, kinds={Quiet: {"sphere": None, "label": None, "stub": _StubArtist}})
+        # The subclass gets the stub, and no SphereArtist.
         stub = [x for x in view.artists if isinstance(x, _StubArtist)]
         assert len(stub) == 1
         assert stub[0].node is a
@@ -132,104 +134,152 @@ class TestAssembly:
         assert len(moon_spheres) == 1 and moon_spheres[0].glow == 0
 
 
-class TestNodeArtists:
-    """A node declares its own look."""
+class TestRegistry:
+    """The registry says how each kind of subject looks."""
 
-    def test_body_supplies_its_own_artists(self):
-        body = Body("b", mass=1.0)
-        artists = body.artists
-        assert any(isinstance(a, SphereArtist) for a in artists)
-        assert any(isinstance(a, LabelArtist) for a in artists)
+    def test_a_body_gets_a_sphere_and_a_label(self):
+        view = SystemView(_binary())
+        a = view.system.get_node_by_name("a")
+        assert isinstance(view.artist(a, "sphere"), SphereArtist)
+        assert isinstance(view.artist(a, "label"), LabelArtist)
 
-    def test_artists_are_cached(self):
-        # The list is built once, so it can be edited in place.
-        body = Body("b", mass=1.0)
-        assert body.artists is body.artists
+    def test_an_orbit_group_gets_a_guide_and_a_barycentre(self):
+        view = SystemView(_binary())
+        g = view.system.get_node_by_name("bin")
+        assert isinstance(view.artist(g, "guide"), OrbitGuideArtist)
+        assert isinstance(view.artist(g, "barycentre"), BarycentreArtist)
 
-    def test_artist_looks_up_by_name(self):
-        star = Star("s", mass=1.0)
-        assert isinstance(star.artist("sphere"), SphereArtist)
-        assert isinstance(star.artist("label"), LabelArtist)
+    def test_a_star_glows_and_a_planet_does_not(self):
+        star = Star("star", mass=1.0)
+        planet = Planet("planet", mass=1e-3)
+        g = OrbitGroup(star, planet, sep=100.0, name="bin")
+        view = SystemView(System(g, TimeMap.linear(0.0, 100.0)))
+        assert view.artist(star, "sphere").glow > 0
+        assert view.artist(planet, "sphere").glow == 0
+
+    def test_a_plain_node_gets_nothing(self):
+        from astronim.nodes import Node
+
+        class Bare(Node):
+            def __init__(self):
+                self.name = "bare"
+
+        g = Group([Bare()], name="g")
+        assert assemble(System(g, TimeMap.linear(0.0, 1.0))) == {}
+
+    def test_an_unknown_name_raises(self):
+        view = SystemView(_binary())
+        a = view.system.get_node_by_name("a")
         with pytest.raises(KeyError):
-            star.artist("nope")
+            view.artist(a, "nope")
+
+    def test_artist_accepts_a_name(self):
+        view = SystemView(_binary())
+        assert view.artist("a", "sphere") is view.artist(view.system.get_node_by_name("a"), "sphere")
 
     def test_restyling_one_artist_leaves_the_other_alone(self):
         # Each artist owns its attributes, so nothing is guessed.
-        star = Star("s", mass=1.0)
-        star.artist("sphere").glow = 0.9
-        star.artist("label").font_size = 28
-        assert star.artist("sphere").glow == 0.9
-        assert star.artist("label").font_size == 28
+        view = SystemView(_binary())
+        star = view.system.get_node_by_name("a")
+        view.artist(star, "sphere").glow = 0.9
+        view.artist(star, "label").font_size = 28
+        assert view.artist(star, "sphere").glow == 0.9
+        assert view.artist(star, "label").font_size == 28
 
     def test_two_artists_of_the_same_class_are_independent(self):
-        # The reason style is not a dict: a node may have two of a kind.
+        # The reason style is not a dict: a subject may have two of a kind.
         star = Star("s", mass=1.0)
-        star.artists = [SphereArtist(star, glow=0.9), SphereArtist(star, glow=0.2)]
-        assert [a.glow for a in star.artists] == [0.9, 0.2]
+        a = SphereArtist(star, glow=0.9)
+        b = SphereArtist(star, glow=0.2)
+        assert (a.glow, b.glow) == (0.9, 0.2)
 
-    def test_assigning_artists_replaces_them(self):
+    def test_an_unknown_style_keyword_is_rejected(self):
+        # The style surface is explicit, so a typo fails loudly.
         star = Star("s", mass=1.0)
-        star.artists = []
-        assert star.artists == []
+        with pytest.raises(TypeError, match="glwo"):
+            SphereArtist(star, glwo=0.9)
 
-    def test_drop_removes_every_artist_with_that_name(self):
+    def test_manim_machinery_is_not_a_style_keyword(self):
+        # ``animation_overrides`` is written into every Mobject subclass
+        # by manim's ``__init_subclass__``; it is not part of the look.
         star = Star("s", mass=1.0)
-        star.drop("label")
-        assert not any(isinstance(a, LabelArtist) for a in star.artists)
-        assert any(isinstance(a, SphereArtist) for a in star.artists)
+        with pytest.raises(TypeError, match="animation_overrides"):
+            SphereArtist(star, animation_overrides={})
+
+    def test_a_derived_property_is_not_a_style_keyword(self):
+        # ``billboard`` and ``hud`` are read-only views of ``space``.
+        star = Star("s", mass=1.0)
+        with pytest.raises(TypeError, match="billboard"):
+            SphereArtist(star, billboard=True)
+
+    def test_a_class_constant_is_not_a_style_keyword(self):
+        # ``ClockArtist.UNITS`` is a lookup table, not a look.
+        from astronim.render import ClockArtist
+
+        with pytest.raises(TypeError, match="UNITS"):
+            ClockArtist(UNITS={})
 
     def test_style_attributes_may_be_quantities(self):
         # A time-varying look: the attribute is resolved per frame.
         from astronim.render.base import resolve
 
         star = Star("s", mass=1.0)
-        star.artist("sphere").glow = Quantity.ramp(0.0, 100.0, 0.2, 1.0)
         sys = System(OrbitGroup(star, Body("b"), sep=10.0, name="bin"), TimeMap.linear(0.0, 100.0))
-        assert np.isclose(resolve(star.artist("sphere").glow, sys.evaluate(0.0)), 0.2)
-        assert np.isclose(resolve(star.artist("sphere").glow, sys.evaluate(1.0)), 1.0)
+        view = SystemView(sys)
+        view.artist(star, "sphere").glow = Quantity.ramp(0.0, 100.0, 0.2, 1.0)
+        assert np.isclose(resolve(view.artist(star, "sphere").glow, sys.evaluate(0.0)), 0.2)
+        assert np.isclose(resolve(view.artist(star, "sphere").glow, sys.evaluate(1.0)), 1.0)
 
     def test_visible_may_be_a_quantity(self):
         # An artist can fade in with the physics.
         star = Star("s", mass=1.0)
-        star.artist("label").visible = Quantity.ramp(0.0, 100.0, 0.0, 1.0)
         sys = System(OrbitGroup(star, Body("b"), sep=10.0, name="bin"), TimeMap.linear(0.0, 100.0))
-        assert not star.artist("label").shown(sys.evaluate(0.0))
-        assert star.artist("label").shown(sys.evaluate(1.0))
+        view = SystemView(sys)
+        view.artist(star, "label").visible = Quantity.ramp(0.0, 100.0, 0.0, 1.0)
+        assert not view.artist(star, "label").shown(sys.evaluate(0.0))
+        assert view.artist(star, "label").shown(sys.evaluate(1.0))
 
-    def test_group_artists_are_styled_individually(self):
-        g = OrbitGroup(Body("a"), Body("b"), sep=10.0, name="bin")
-        g.artist("guide").stroke_width = 2.0
-        g.artist("guide").opacity = 0.6
-        g.artist("barycentre").opacity = 0.6
-        assert g.artist("guide").stroke_width == 2.0
-        assert g.artist("guide").opacity == 0.6
-        assert g.artist("barycentre").opacity == 0.6
+    def test_overrides_remove_one_artist(self):
+        sys = _binary()
+        a = sys.get_node_by_name("a")
+        view = SystemView(sys, overrides={a: {"label": None}})
+        assert not any(isinstance(x, LabelArtist) and x.body is a for x in view.artists)
+        assert any(isinstance(x, SphereArtist) and x.body is a for x in view.artists)
 
-    def test_star_overrides_body_with_a_glow(self):
-        star = Star("s", mass=1.0)
-        spheres = [a for a in star.artists if isinstance(a, SphereArtist)]
-        assert len(spheres) == 1 and spheres[0].glow > 0
+    def test_overrides_tweak_one_artist(self):
+        sys = _binary()
+        a = sys.get_node_by_name("a")
+        view = SystemView(sys, overrides={a: {"sphere": {"glow": 0.7}}})
+        assert view.artist(a, "sphere").glow == 0.7
 
-    def test_orbit_group_supplies_a_guide(self):
-        g = OrbitGroup(Body("a"), Body("b"), sep=10.0, name="bin")
-        artists = g.artists
-        assert any(isinstance(a, OrbitGuideArtist) for a in artists)
-        assert any(isinstance(a, BarycentreArtist) for a in artists)
+    def test_overrides_replace_one_artist(self):
+        sys = _binary()
+        a = sys.get_node_by_name("a")
+        view = SystemView(sys, overrides={a: {"sphere": _StubArtist}})
+        assert isinstance(view.artist(a, "sphere"), _StubArtist)
 
-    def test_plain_node_supplies_nothing(self):
-        from astronim.nodes import Node
+    def test_styles_apply_to_every_artist_of_a_class(self):
+        view = SystemView(_binary(), styles={SphereArtist: {"glow": 0.5}})
+        spheres = [x for x in view.artists if isinstance(x, SphereArtist)]
+        assert spheres and all(x.glow == 0.5 for x in spheres)
 
-        assert Node().artists == []
+    def test_kinds_restyle_a_whole_class(self):
+        class Quiet(Body):
+            pass
 
-    def test_subclass_can_extend_rather_than_replace(self):
-        class Loud(Body):
-            def build_artists(self):
-                return super().build_artists() + [_StubArtist(self, None)]
+        a = Quiet("a", mass=2.0)
+        g = OrbitGroup(a, Body("b", mass=1.0), sep=10.0, name="bin")
+        sys = System(g, TimeMap.linear(0.0, 100.0))
+        view = SystemView(sys, kinds={Quiet: {"label": None}})
+        assert not any(isinstance(x, LabelArtist) and x.body is a for x in view.artists)
 
-        loud = Loud("loud", mass=1.0)
-        artists = loud.artists
-        assert any(isinstance(a, SphereArtist) for a in artists)
-        assert any(isinstance(a, _StubArtist) for a in artists)
+    def test_a_subclass_inherits_the_nearest_entry(self):
+        # A Planet has no entry of its own, so it falls back to Body.
+        planet = Planet("p", mass=1.0)
+        g = OrbitGroup(planet, Body("b", mass=1.0), sep=10.0, name="bin")
+        view = SystemView(System(g, TimeMap.linear(0.0, 100.0)))
+        assert isinstance(view.artist(planet, "sphere"), SphereArtist)
+        assert isinstance(view.artist(planet, "label"), LabelArtist)
 
     def test_physics_modules_do_not_import_the_renderer_at_module_level(self):
         # The artists() methods import lazily, so the tree stays free of
@@ -305,7 +355,12 @@ def _disk_line(r_acc, q=0.5, with_sep=False):
     line = _centreline(frame, "donor", "accretor")
     if not with_sep:
         return line
-    sep = float(np.linalg.norm(vec3(frame[sys.find("accretor")].pos) - vec3(frame[sys.find("donor")].pos)))
+    sep = float(
+        np.linalg.norm(
+            vec3(frame.get_node_state(sys.get_node_by_name("accretor")).pos)
+            - vec3(frame.get_node_state(sys.get_node_by_name("donor")).pos)
+        )
+    )
     return line, sep
 
 
@@ -314,7 +369,7 @@ class TestStreamArtists:
 
     def test_stream_is_hidden_outside_the_episode(self):
         sys = _transfer_system()
-        mdot = sys.find("donor").props["mass"].rate()
+        mdot = sys.get_node_by_name("donor").props["mass"].rate()
         stream = StreamArtist("donor", "accretor", mdot)
         view = SystemView(sys, artists=[stream])
         for s in (0.0, 0.2, 0.8, 1.0):
@@ -327,7 +382,7 @@ class TestStreamArtists:
         # must be invisible as constructed.  A dot created opaque would
         # flash as a big red disc at the origin.
         sys = _transfer_system()
-        mdot = sys.find("donor").props["mass"].rate()
+        mdot = sys.get_node_by_name("donor").props["mass"].rate()
         stream = StreamArtist("donor", "accretor", mdot)
         parts = StreamParticlesArtist("donor", "accretor", mdot)
         disk = AccretionDiskArtist("donor", "accretor", mdot)
@@ -337,7 +392,7 @@ class TestStreamArtists:
 
     def test_stream_is_visible_during_the_episode(self):
         sys = _transfer_system()
-        mdot = sys.find("donor").props["mass"].rate()
+        mdot = sys.get_node_by_name("donor").props["mass"].rate()
         stream = StreamArtist("donor", "accretor", mdot)
         view = SystemView(sys, artists=[stream])
         view.progress.set_value(0.5)
@@ -348,7 +403,7 @@ class TestStreamArtists:
         # The ribbon is one closed path: out along one offset curve and
         # back along the other, so its first and last points coincide.
         sys = _transfer_system()
-        mdot = sys.find("donor").props["mass"].rate()
+        mdot = sys.get_node_by_name("donor").props["mass"].rate()
         stream = StreamArtist("donor", "accretor", mdot, n_points=40)
         view = SystemView(sys, artists=[stream])
         view.progress.set_value(0.5)
@@ -364,7 +419,7 @@ class TestStreamArtists:
         # The band is a wide mouth at the donor narrowing into the
         # accretor, so it is widest at the source end.
         sys = _transfer_system()
-        mdot = sys.find("donor").props["mass"].rate()
+        mdot = sys.get_node_by_name("donor").props["mass"].rate()
         stream = StreamArtist("donor", "accretor", mdot, n_points=40, taper=1.0)
         view = SystemView(sys, artists=[stream])
         view.progress.set_value(0.5)
@@ -383,7 +438,7 @@ class TestStreamArtists:
         # ``wide="target"`` is the mirror image: narrow at the source,
         # wide at the target.
         sys = _transfer_system()
-        mdot = sys.find("donor").props["mass"].rate()
+        mdot = sys.get_node_by_name("donor").props["mass"].rate()
         stream = StreamArtist("donor", "accretor", mdot, n_points=40, taper=1.0, wide="target")
         view = SystemView(sys, artists=[stream])
         view.progress.set_value(0.5)
@@ -400,7 +455,7 @@ class TestStreamArtists:
 
     def test_stream_rejects_an_unknown_wide_end(self):
         sys = _transfer_system()
-        mdot = sys.find("donor").props["mass"].rate()
+        mdot = sys.get_node_by_name("donor").props["mass"].rate()
         with pytest.raises(ValueError, match="wide must be"):
             StreamArtist("donor", "accretor", mdot, wide="middle")
 
@@ -409,7 +464,7 @@ class TestStreamArtists:
         # cap is hidden inside the star) and ends either on the accretor's
         # surface or at the first pericentre, but never inside the star.
         sys = _transfer_system()
-        mdot = sys.find("donor").props["mass"].rate()
+        mdot = sys.get_node_by_name("donor").props["mass"].rate()
         stream = StreamArtist("donor", "accretor", mdot)
         view = SystemView(sys, artists=[stream])
         view.progress.set_value(0.5)
@@ -417,8 +472,8 @@ class TestStreamArtists:
         frame = _projected(view)
         line = _centreline(frame, "donor", "accretor")
         centre = line.sample(200)
-        p0 = vec3(frame[sys.find("donor")].pos)
-        p2 = vec3(frame[sys.find("accretor")].pos)
+        p0 = vec3(frame.get_node_state(sys.get_node_by_name("donor")).pos)
+        p2 = vec3(frame.get_node_state(sys.get_node_by_name("accretor")).pos)
         assert np.linalg.norm(centre[0] - p0) < 1e-6
         assert np.linalg.norm(centre[-1] - p2) >= 0.98 * line.r2
 
@@ -427,7 +482,7 @@ class TestStreamArtists:
         # its closest approach and feathers to a point there, so it
         # dissolves into the disk instead of ending on a flat cap.
         sys = _transfer_system()
-        mdot = sys.find("donor").props["mass"].rate()
+        mdot = sys.get_node_by_name("donor").props["mass"].rate()
         stream = StreamArtist("donor", "accretor", mdot)
         view = SystemView(sys, artists=[stream])
         view.progress.set_value(0.5)
@@ -447,13 +502,13 @@ class TestStreamArtists:
         # the band has no seams) and stops at its own point inside the
         # disk, which is what feathers the end.
         sys = _transfer_system()
-        mdot = sys.find("donor").props["mass"].rate()
+        mdot = sys.get_node_by_name("donor").props["mass"].rate()
         stream = StreamArtist("donor", "accretor", mdot, layers=4)
         view = SystemView(sys, artists=[stream])
         view.progress.set_value(0.5)
         view.refresh()
         assert len(stream.bands) == 4
-        centre = vec3(_projected(view).pos[sys.find("accretor")])
+        centre = vec3(_projected(view).pos[sys.get_node_by_name("accretor")])
         closest = []
         for band in stream.bands:
             assert len(band.points) > 0
@@ -495,7 +550,7 @@ class TestStreamArtists:
 
     def test_particles_are_hidden_outside_the_episode(self):
         sys = _transfer_system()
-        mdot = sys.find("donor").props["mass"].rate()
+        mdot = sys.get_node_by_name("donor").props["mass"].rate()
         parts = StreamParticlesArtist("donor", "accretor", mdot)
         view = SystemView(sys, artists=[parts])
         for s in (0.0, 0.2, 0.8, 1.0):
@@ -507,7 +562,7 @@ class TestStreamArtists:
         # The particles scatter across the stream's width, so they are not
         # all on the centreline -- but none may stray outside the band.
         sys = _transfer_system()
-        mdot = sys.find("donor").props["mass"].rate()
+        mdot = sys.get_node_by_name("donor").props["mass"].rate()
         parts = StreamParticlesArtist("donor", "accretor", mdot)
         view = SystemView(sys, artists=[parts])
         view.progress.set_value(0.5)
@@ -522,7 +577,7 @@ class TestStreamArtists:
         # A fixed random lateral offset per particle, so the stream reads as
         # a band of material rather than a single file of dots.
         sys = _transfer_system()
-        mdot = sys.find("donor").props["mass"].rate()
+        mdot = sys.get_node_by_name("donor").props["mass"].rate()
         parts = StreamParticlesArtist("donor", "accretor", mdot, n_particles=40)
         view = SystemView(sys, artists=[parts])
         view.progress.set_value(0.5)
@@ -539,7 +594,7 @@ class TestStreamArtists:
         # Sizing off the smaller body makes the dots sub-pixel whenever the
         # accretor is compact, which is the usual case for a stream.
         sys = _transfer_system()
-        mdot = sys.find("donor").props["mass"].rate()
+        mdot = sys.get_node_by_name("donor").props["mass"].rate()
         parts = StreamParticlesArtist("donor", "accretor", mdot, particle_size=0.09)
         view = SystemView(sys, artists=[parts])
         view.progress.set_value(0.5)
@@ -553,7 +608,7 @@ class TestStreamArtists:
 
     def test_particles_advance_with_progress(self):
         sys = _transfer_system()
-        mdot = sys.find("donor").props["mass"].rate()
+        mdot = sys.get_node_by_name("donor").props["mass"].rate()
         parts = StreamParticlesArtist("donor", "accretor", mdot)
         view = SystemView(sys, artists=[parts])
         view.progress.set_value(0.45)
@@ -579,7 +634,7 @@ class TestStreamArtists:
 
     def test_disk_is_hidden_outside_the_episode(self):
         sys = _transfer_system()
-        mdot = sys.find("donor").props["mass"].rate()
+        mdot = sys.get_node_by_name("donor").props["mass"].rate()
         disk = AccretionDiskArtist("donor", "accretor", mdot)
         view = SystemView(sys, artists=[disk])
         for s in (0.0, 0.2, 0.8, 1.0):
@@ -589,20 +644,20 @@ class TestStreamArtists:
 
     def test_disk_sits_on_the_accretor(self):
         sys = _transfer_system()
-        mdot = sys.find("donor").props["mass"].rate()
+        mdot = sys.get_node_by_name("donor").props["mass"].rate()
         disk = AccretionDiskArtist("donor", "accretor", mdot)
         view = SystemView(sys, artists=[disk])
         view.progress.set_value(0.5)
         view.refresh()
         frame = sys.evaluate(0.5)
-        expected = frame[sys.find("accretor")].pos
+        expected = frame.get_node_state(sys.get_node_by_name("accretor")).pos
         assert np.allclose(disk.rings[0].get_center(), expected, atol=1e-6)
 
     def test_disk_starts_at_the_accretor_surface(self):
         # The disk never reaches inside the star: its inner edge is the
         # accretor's own radius.
         sys = _transfer_system()
-        mdot = sys.find("donor").props["mass"].rate()
+        mdot = sys.get_node_by_name("donor").props["mass"].rate()
         disk = AccretionDiskArtist("donor", "accretor", mdot)
         view = SystemView(sys, artists=[disk])
         view.progress.set_value(0.5)
@@ -616,7 +671,7 @@ class TestStreamArtists:
         # Brightest at the inner edge, so the arriving stream blends into
         # the faint outer rim instead of meeting a hard edge.
         sys = _transfer_system()
-        mdot = sys.find("donor").props["mass"].rate()
+        mdot = sys.get_node_by_name("donor").props["mass"].rate()
         disk = AccretionDiskArtist("donor", "accretor", mdot, layers=4)
         view = SystemView(sys, artists=[disk])
         view.progress.set_value(0.5)
@@ -716,7 +771,7 @@ class TestBillboarding:
         from astronim.render import CaptionArtist
 
         sys = _binary()
-        assert CaptionArtist(sys.find("a")).hud is True
+        assert CaptionArtist(sys.get_node_by_name("a")).hud is True
 
     def test_a_starfield_is_hud(self):
         from astronim.render import StarfieldArtist
@@ -898,41 +953,35 @@ class TestPipeline:
 
     def test_assemble_is_a_plain_function(self):
         # Step 2 does not need a SystemView.
-        from astronim.render import assemble
-
         artists = assemble(_binary())
-        assert any(isinstance(x, SphereArtist) for x in artists)
+        assert any(isinstance(x, SphereArtist) for x in artists.values())
 
     def test_assemble_matches_what_the_view_builds(self):
-        from astronim.render import assemble
-
         sys = _binary()
-        assert [type(a) for a in assemble(sys)] == [type(a) for a in SystemView(sys).artists]
+        assert [type(a) for a in assemble(sys).values()] == [type(a) for a in SystemView(sys).artists]
 
     def test_trails_come_from_the_orbit_group(self):
         # Trails are an orbit's artists, not a separate assembly step.
-        from astronim.render import TrailArtist, assemble
+        from astronim.render import TrailArtist
 
         sys = _binary()
-        assert any(isinstance(a, TrailArtist) for a in assemble(sys))
-        sys.find("bin").drop("trail")
-        assert not any(isinstance(a, TrailArtist) for a in assemble(sys))
+        assert any(isinstance(a, TrailArtist) for a in assemble(sys).values())
+        bin_ = sys.get_node_by_name("bin")
+        assert not any(
+            isinstance(a, TrailArtist)
+            for a in assemble(sys, overrides={bin_: {"trail_a": None, "trail_b": None}}).values()
+        )
 
     def test_trail_style_reaches_the_trail(self):
-        from astronim.render import TrailArtist, assemble
+        from astronim.render import TrailArtist
 
         sys = _binary()
-        bin_ = sys.find("bin")
-        # Style the node's own artist: assemble() copies the cache, so a
-        # change made to a copy would not survive the next assemble().
-        trail = next(a for a in bin_.artists if isinstance(a, TrailArtist))
-        trail.relative_to = bin_
-        trail.orbits = (bin_, 1.0)
-        trail.stroke_width = 3.0
-        trail = next(a for a in assemble(sys) if isinstance(a, TrailArtist))
-        assert trail.relative_to is bin_
-        assert trail.orbits == (bin_, 1.0)
+        bin_ = sys.get_node_by_name("bin")
+        view = SystemView(sys, overrides={bin_: {"trail_a": {"stroke_width": 3.0}}})
+        trail = view.artist(bin_, "trail_a")
+        assert isinstance(trail, TrailArtist)
         assert trail.stroke_width == 3.0
+        assert trail.orbits == (bin_, 0.85)
 
     def test_fit_scale_is_a_plain_function(self):
         # The fit does not need a SystemView either.
@@ -958,5 +1007,5 @@ class TestPipeline:
         # An artist drawing a curve must land where the view put the bodies.
         sys = _binary()
         frame = sys.evaluate(0.5)
-        a = sys.find("a")
-        assert np.allclose(frame.to_scene(frame.pos[a]), frame[a].pos)
+        a = sys.get_node_by_name("a")
+        assert np.allclose(frame.to_scene(frame.pos[a]), frame.get_node_state(a).pos)

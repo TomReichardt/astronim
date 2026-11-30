@@ -1,8 +1,9 @@
 """Roche-lobe overflow from a donor onto an accretor (no manim).
 
 The episode is declared once and everything else is derived from it: the
-two mass histories, the transfer rate, and the artists that draw the
-stream, the particles riding it, and the disk it settles into.
+two mass histories and the transfer rate.  The stream, the particles
+riding it and the disk it settles into are built from those by
+``DEFAULT_KINDS``, so they cannot disagree with the masses.
 """
 
 from ..quantities import Quantity, as_quantity
@@ -15,8 +16,9 @@ class MassTransfer(Event):
     """Roche-lobe overflow from a donor onto an accretor.
 
     Declares the episode once and derives everything from it: the two
-    mass histories, the transfer rate, and the artists that draw the
-    stream, the particles riding it, and the disk it settles into.
+    mass histories and the transfer rate.  The render layer builds the
+    stream, the particles riding it and the disk it settles into from
+    those, so they cannot disagree with the masses.
 
     The mass histories are **composed** with whatever the stars already
     had, not written over them, so several episodes can follow one
@@ -76,9 +78,10 @@ class MassTransfer(Event):
     1.0
     """
 
-    def __init__(self, donor, accretor, *, start, stop, amount, ease: str = "smooth", sep=None):
+    def __init__(self, name, donor, accretor, *, start, stop, amount, ease: str = "smooth", sep=None):
         super().__init__(start, stop, ease=ease)
         self.donor, self.accretor = donor, accretor
+        self.name = name or f"MassTransfer({donor.name} -> {accretor.name})"
 
         # ``amount`` is either a total (spread over the episode) or a
         # cumulative history.  Either way it becomes a Quantity, so the
@@ -105,21 +108,3 @@ class MassTransfer(Event):
 
     def __repr__(self):
         return f"MassTransfer({self.donor.name} -> {self.accretor.name}, start={self.start:g}, stop={self.stop:g})"
-
-    def build_artists(self):
-        """The artists that draw the transfer.
-
-        Returns
-        -------
-        list of Artist
-            A :class:`~astronim.render.StreamArtist`, a
-            :class:`~astronim.render.StreamParticlesArtist` and an
-            :class:`~astronim.render.AccretionDiskArtist`, in draw order.
-        """
-        from ..render.artists import AccretionDiskArtist, StreamArtist, StreamParticlesArtist
-
-        return [
-            StreamArtist(self.donor, self.accretor, self.rate),
-            StreamParticlesArtist(self.donor, self.accretor, self.rate),
-            AccretionDiskArtist(self.donor, self.accretor, self.rate, color="#ffb347"),
-        ]

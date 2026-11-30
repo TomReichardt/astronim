@@ -9,8 +9,7 @@ subclass.
 Modules
 -------
 base
-    :class:`ArtistOwner` (the shared artist protocol), :class:`Node` and
-    :class:`Leaf`.
+    :class:`Node` and :class:`Leaf`.
 group
     :class:`Group` -- children plus a placement strategy.
 switch
@@ -26,14 +25,13 @@ astronim.placements
     The strategies that position a group's children.
 """
 
-from .base import ArtistOwner, Leaf, Node
+from .base import Leaf, Node
 from .concentric import ConcentricGroup
 from .group import Group
 from .orbit import OrbitGroup
 from .switch import Switch
 
 __all__ = [
-    "ArtistOwner",
     "Node",
     "Leaf",
     "Group",

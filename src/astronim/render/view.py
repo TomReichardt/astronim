@@ -5,7 +5,7 @@ Building a visualisation is three steps, each in its own module:
 1. **Build the system** -- :class:`~astronim.systems.base.System`, pure
    physics, no manim.
 2. **Assemble the artists** -- :func:`~astronim.render.assembly.assemble`
-   asks each node how it looks.
+   looks each subject's type up in the registry and builds its artists.
 3. **Render it** -- this module: ``SystemView`` owns the progress tracker
    and the artists, and redraws them each frame.
 
@@ -25,8 +25,8 @@ and a ``ThreeDCamera`` scene gets a tilted view for free, because the
 artists place their mobjects in 3D and the camera projects them.
 
 Add a view with ``view.add_to(scene)`` rather than ``scene.add(view)``.
-The camera is only known once the view joins a scene, and artists that
-set ``billboard`` or ``hud`` need to be registered on it.
+The camera is only known once the view joins a scene, and artists whose
+``space`` is ``"billboard"`` or ``"hud"`` need to be registered on it.
 """
 
 from manim import ValueTracker, VGroup, linear
@@ -49,11 +49,24 @@ class SystemView(VGroup):
     ----------
     system : System
         The system to render.
-    artists : dict, list, or None, optional
-        How to choose the artists.  ``None`` (default) asks each node for
-        its own; a dict ``{node: [artist, ...]}`` overrides individual
-        nodes; a list of ``Artist`` replaces the whole assembly.  See
+    kinds : dict, optional
+        Extra or replacement registry entries, keyed by type.  Merged
+        over :data:`~astronim.render.defaults.DEFAULT_KINDS`, so a
+        project can restyle a whole class without editing the library.
+    styles : dict, optional
+        ``{factory: {kwarg: value}}``, applied to every artist built by
+        that factory.
+    overrides : dict, optional
+        ``{subject: {name: ...}}``, for individual subjects.  A value of
+        ``None`` removes that artist, a dict tweaks its style keywords,
+        and a factory replaces or adds it.  See
         :func:`~astronim.render.assembly.assemble`.
+    artists : list or dict, optional
+        Full manual control, bypassing the registry.  A list is used as
+        the whole set, in that order; a dict ``{subject: [artist, ...]}``
+        gives those subjects exactly those artists and lets the rest use
+        the registry.  Use this when you want to draw something the
+        registry cannot express; otherwise prefer ``overrides``.
     progress : float, optional
         Initial progress value.
     scale : float or None, optional
@@ -71,18 +84,87 @@ class SystemView(VGroup):
         Scene units per system unit.
     artists : list of Artist
         The artists, in draw order.
+    by_key : dict
+        ``{(subject, name): Artist}``, the same artists keyed by what
+        they draw.  Use :meth:`artist` rather than indexing this.
     """
 
-    def __init__(self, system, artists=None, *, progress: float = 0.0, scale: float | None = None, **kwargs):
+    def __init__(
+        self,
+        system,
+        kinds=None,
+        styles=None,
+        overrides=None,
+        artists=None,
+        *,
+        progress: float = 0.0,
+        scale: float | None = None,
+        **kwargs,
+    ):
         super().__init__(**kwargs)
         self.system = system
         self.progress = ValueTracker(progress)
         self.scale = float(system.scale if scale is None else scale)
-        self.artists = assemble(system, artists)
-        for a in self.artists:  # list order is draw order
-            self.add(a)
+        self.by_key = assemble(system, kinds, styles, overrides)
+        self.artists = []
+        for a in self._chosen(artists):  # order is draw order
+            self.add_artist(a)
         self.add_updater(lambda m: m.refresh())
         self.refresh()
+
+    def _chosen(self, artists):
+        """The artists to draw, honouring a manual ``artists=`` override.
+
+        Parameters
+        ----------
+        artists : list, dict, or None
+            The manual override, if any.
+
+        Returns
+        -------
+        list of Artist
+            The artists, in draw order.
+        """
+        if artists is None:
+            return list(self.by_key.values())
+        if isinstance(artists, dict):
+            given = {self.system.resolve(k): v for k, v in artists.items()}
+            out = []
+            for subject in (*self.system.nodes, *self.system.events):
+                if subject in given:
+                    out.extend(given[subject])
+                else:
+                    out.extend(a for (s, _), a in self.by_key.items() if s is subject)
+            return out
+        return list(artists)
+
+    def artist(self, subject, name):
+        """The artist drawing ``name`` on ``subject``.
+
+        The way to restyle one artist after the view is built::
+
+            view.artist(star, "sphere").glow = 0.9
+            view.artist(transfer, "stream").taper = 0.6
+
+        Parameters
+        ----------
+        subject : str, Node or Event
+            The subject the artist draws, or its name.
+        name : str
+            The artist's name within that subject (``"sphere"``,
+            ``"stream"``, ...).
+
+        Returns
+        -------
+        Artist
+            The matching artist.
+
+        Raises
+        ------
+        KeyError
+            If the subject has no artist with that name.
+        """
+        return self.by_key[(self.system.resolve(subject), name)]
 
     def add_to(self, scene):
         """Add this view to ``scene``, telling its camera how to draw it.
@@ -114,8 +196,8 @@ class SystemView(VGroup):
             ``self``, for chaining.
         """
         camera = getattr(scene, "camera", None)
-        billboards = [a for a in self.artists if getattr(a, "billboard", False)]
-        hud = [a for a in self.artists if getattr(a, "hud", False)]
+        billboards = [a for a in self.artists if a.billboard]
+        hud = [a for a in self.artists if a.hud]
         # Register on the camera rather than the scene, so the view stays
         # one mobject and can still be transformed as a whole.  Use
         # pin_to_frame rather than the camera's own methods: those

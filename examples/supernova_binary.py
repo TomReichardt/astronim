@@ -47,7 +47,7 @@ def build_system() -> System:
 
     # The event reads the pre-event orbit, so it is attached to the
     # system rather than mutating the group directly.
-    boom = Supernova(primary, binary, t=T_BOOM, mass=M_REMNANT)
+    boom = Supernova("boom", primary, binary, t=T_BOOM, mass=M_REMNANT)
 
     return System(
         binary,
@@ -67,11 +67,10 @@ class SupernovaBinary(Scene):
         view = SystemView(system)
         view.add_artist(ClockArtist(unit="yr", decimals=1))
 
-        # The event supplies its own visuals, so the explosion reads as
-        # an explosion rather than as a star quietly changing size.
-        for event in system.events:
-            for artist in event.artists:
-                view.add_artist(artist)
+        # The event's shockwave comes from the registry, so the explosion
+        # reads as an explosion rather than as a star quietly changing
+        # size.  Restyle it by name.
+        view.artist("boom", "shockwave").max_radius = 4.0
 
         view.add_to(self)
         self.wait(1)
@@ -86,9 +85,9 @@ if __name__ == "__main__":
     print("evolution:")
     for frac in [0.0, 0.25, 0.45, 0.5, 0.55, 0.75, 1.0]:
         t = frac * T_END
-        m = float(sysm.find("primary").mass_at(t))
-        a = float(sysm.find("binary").sep(t))
-        e = float(sysm.find("binary").ecc(t))
+        m = float(sysm.get_node_by_name("primary").mass_at(t))
+        a = float(sysm.get_node_by_name("binary").sep(t))
+        e = float(sysm.get_node_by_name("binary").ecc(t))
         print(f"  t={t:5.2f} yr  M={m:5.2f}  a={a:5.2f}  e={e:4.2f}")
 
     print("\nlayout check:")

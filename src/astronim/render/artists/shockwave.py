@@ -46,37 +46,26 @@ class ShockwaveArtist(Artist):
         Draw order.  Defaults to ``-1`` so the blast sits behind the
         stars.
     name : str, optional
-        Artist name, used by ``node.artist(...)``.  Defaults to
+        Artist name, used by ``view.artist(...)``.  Defaults to
         ``"shockwave"``.
     """
 
-    def __init__(
-        self,
-        body,
-        *,
-        t_boom,
-        duration,
-        color="#ffe9bd",
-        opacity=0.85,
-        rings=3,
-        flash_radius=0.55,
-        max_radius=3.4,
-        z_index=-1,
-        name="shockwave",
-    ):
-        super().__init__(name=name)
+    stroke_color = "#ffe9bd"
+    opacity = 0.85
+    n_rings = 3
+    flash_radius = 0.55
+    max_radius = 3.4
+
+    def __init__(self, body, *, t_boom, duration, name="shockwave", z_index=-1, **style):
+        super().__init__(name=name, **style)
         self.body = body
         self.t_boom = float(t_boom)
         self.duration = duration
-        self.opacity = opacity
-        self.flash_radius = flash_radius
-        self.max_radius = max_radius
-        self.stroke_color = color
 
         self.flash = Circle(radius=1.0, stroke_width=0, fill_opacity=0.0)
         self.add(self.flash)
         self.rings = []
-        for _ in range(int(rings)):
+        for _ in range(int(self.n_rings)):
             ring = Circle(radius=1.0, stroke_width=3, fill_opacity=0.0)
             self.add(ring)
             self.rings.append(ring)
@@ -102,7 +91,7 @@ class ShockwaveArtist(Artist):
                 ring.set_stroke(opacity=0.0)
             return
 
-        centre = [float(v) for v in np.asarray(frame[self.body].pos)[:2]] + [0.0]
+        centre = [float(v) for v in np.asarray(frame.get_node_state(self.body).pos)[:2]] + [0.0]
 
         # The flash is brief: brightest at the instant of the event.
         flash_op = opacity * max(0.0, 1.0 - u / 0.25) ** 2

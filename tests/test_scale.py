@@ -27,14 +27,14 @@ class TestSystemIsPhysical:
         sys = _binary()
         frame = sys.evaluate(0.0)
         # The two bodies sit at +/- half the 10-unit separation.
-        sep = np.linalg.norm(frame.pos[sys.find("a")] - frame.pos[sys.find("b")])
+        sep = np.linalg.norm(frame.pos[sys.get_node_by_name("a")] - frame.pos[sys.get_node_by_name("b")])
         assert np.isclose(sep, 10.0)
 
     def test_evaluate_returns_physical_radii(self):
         # Radii are always physical; mapping them is the render layer's job.
         sys = _binary()
         frame = sys.evaluate(0.0)
-        assert np.isclose(float(frame.radius[sys.find("a")]), 0.1)
+        assert np.isclose(float(frame.radius[sys.get_node_by_name("a")]), 0.1)
 
     def test_no_log_map_by_default(self):
         sys = _binary()
@@ -101,14 +101,14 @@ class TestFrameUnits:
         # be in scene units.
         sys = _binary()
         frame = sys.evaluate(0.0)
-        a = sys.find("a")
-        assert np.allclose(frame[a].pos, frame.pos[a] * sys.scale)
+        a = sys.get_node_by_name("a")
+        assert np.allclose(frame.get_node_state(a).pos, frame.pos[a] * sys.scale)
 
     def test_node_state_radius_is_in_scene_units(self):
         sys = _binary()
         frame = sys.evaluate(0.0)
-        a = sys.find("a")
-        assert np.isclose(float(frame[a].radius), 0.1 * sys.scale)
+        a = sys.get_node_by_name("a")
+        assert np.isclose(float(frame.get_node_state(a).radius), 0.1 * sys.scale)
 
     def test_to_scene_converts_points(self):
         sys = _binary()
@@ -129,7 +129,7 @@ class TestLogGeometry:
         # log=True changes the orbit itself, so elements() reports the
         # compressed semi-major axis.
         sys = _binary(log=True)
-        g = sys.find("bin")
+        g = sys.get_node_by_name("bin")
         mech = g.placement
         t = sys.time_map(np.array([0.0]))
         a = float(mech.elements(g, t)["a"][0])
@@ -141,7 +141,7 @@ class TestLogGeometry:
         # closed ellipse rather than a warped one.
         sys = _binary(log=True)
         frame = sys.evaluate(0.0)
-        a, b = sys.find("a"), sys.find("b")
+        a, b = sys.get_node_by_name("a"), sys.get_node_by_name("b")
         sep = np.linalg.norm(frame.pos[a] - frame.pos[b])
         # At progress 0 the bodies are at periapsis, so the separation is
         # exactly the compressed semi-major axis.
@@ -254,7 +254,7 @@ class TestScale:
         sys = _binary(log=True)
         lo, _ = system_extent(sys)
         frame = sys.evaluate(0.0)
-        assert np.isclose(lo, float(frame.radius[sys.find("a")]))
+        assert np.isclose(lo, float(frame.radius[sys.get_node_by_name("a")]))
         assert lo > 0.0
 
     def test_system_extent_at_gives_one_value_per_time(self):
@@ -320,15 +320,15 @@ class TestShrinkingSystem:
         # untouched by it.
         sys = _shrinking()
         frame = sys.evaluate(0.0)
-        a, b = sys.find("a"), sys.find("b")
+        a, b = sys.get_node_by_name("a"), sys.get_node_by_name("b")
         assert np.isclose(np.linalg.norm(frame.pos[a] - frame.pos[b]), 10.0)
 
     def test_a_shrinking_system_shrinks_on_screen(self):
         # With one constant scale, the shrinking orbit really does shrink
         # on screen -- that is the physics, and the view does not hide it.
         sys = _shrinking()
-        a, b = sys.find("a"), sys.find("b")
+        a, b = sys.get_node_by_name("a"), sys.get_node_by_name("b")
         f0, f1 = sys.evaluate(0.0), sys.evaluate(1.0)
-        sep0 = np.linalg.norm(f0[a].pos - f0[b].pos)
-        sep1 = np.linalg.norm(f1[a].pos - f1[b].pos)
+        sep0 = np.linalg.norm(f0.get_node_state(a).pos - f0.get_node_state(b).pos)
+        sep1 = np.linalg.norm(f1.get_node_state(a).pos - f1.get_node_state(b).pos)
         assert sep1 < sep0 / 5.0

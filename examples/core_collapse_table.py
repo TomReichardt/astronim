@@ -247,13 +247,21 @@ class CoreCollapseTable(Scene):
         self.camera.background_color = "#0b0d12"
         system = build_system()
 
-        star = system.find("collapse")
-        companion = system.find("companion")
+        star = system.get_node_by_name("collapse")
+        companion = system.get_node_by_name("companion")
 
         view = SystemView(system)
         view.add_artist(StarfieldArtist())
-        view.add_artist(TrailArtist(star, window=0.14, color="#ffd9a0", width=2.4, opacity=0.9))
-        view.add_artist(TrailArtist(companion, window=0.14, width=2.4, opacity=0.9))
+        view.add_artist(
+            TrailArtist(
+                star,
+                window=0.14,
+                stroke_color="#ffd9a0",
+                stroke_width=2.4,
+                opacity=0.9,
+            )
+        )
+        view.add_artist(TrailArtist(companion, window=0.14, stroke_width=2.4, opacity=0.9))
         view.add_artist(ClockArtist(unit="Myr"))
         view.add_artist(CaptionArtist(star, phase=phase_at))
         view.add_artist(
@@ -261,7 +269,7 @@ class CoreCollapseTable(Scene):
                 star,
                 t_boom=T_BOOM,
                 duration=0.10 * T_END,
-                color="#ffe9bd",
+                stroke_color="#ffe9bd",
                 opacity=0.85,
                 z_index=-1,
             )
@@ -283,8 +291,8 @@ if __name__ == "__main__":
     print(sysm.tree_str(0.0), "\n")
 
     print("evolution:")
-    star = sysm.find("collapse")
-    companion = sysm.find("companion")
+    star = sysm.get_node_by_name("collapse")
+    companion = sysm.get_node_by_name("companion")
     for frac in [0.0, 0.4, 0.75, 0.85, 0.89, 0.90, 0.95, 1.0]:
         t = frac * T_END
         frame = sysm.evaluate(sysm.time_map.inverse(t))

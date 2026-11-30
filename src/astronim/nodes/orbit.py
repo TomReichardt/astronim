@@ -108,28 +108,6 @@ class OrbitGroup(Group):
         """Show the semi-major axis and eccentricity in :func:`tree_str`."""
         return f"  a={float(self.sep(t)):.4g} e={float(self.ecc(t)):.2f}"
 
-    def build_artists(self):
-        """An orbit is drawn as its path, its barycentre, and its children's trails.
-
-        The trails belong here rather than to the children because a
-        trail is a property of the *orbit*: it covers the last few
-        visual orbits of this group, which only the group knows.  A
-        child that is itself a group contributes its own trails in turn,
-        so nesting works without anything having to walk the tree.
-
-        Returns
-        -------
-        list of Artist
-            An :class:`~astronim.render.OrbitGuideArtist`, a
-            :class:`~astronim.render.BarycentreArtist`, and a
-            :class:`~astronim.render.TrailArtist` per child.
-        """
-        from ..render.artists import BarycentreArtist, OrbitGuideArtist, TrailArtist
-
-        out = [OrbitGuideArtist(self), BarycentreArtist(self)]
-        out.extend(TrailArtist(child, orbits=(self, 0.85)) for child in (self.a, self.b))
-        return out
-
     @classmethod
     def from_peri_apo(cls, a: "Node", b: "Node", peri, apo, **kwargs):
         """Build a group from periapsis and apoapsis distances.

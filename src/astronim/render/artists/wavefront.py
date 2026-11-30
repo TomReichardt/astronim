@@ -42,33 +42,23 @@ class WavefrontArtist(Artist):
     z_index : int or None, optional
         Draw order (default ``-2``, behind the stars).
     name : str, optional
-        Artist name, used by ``node.artist(...)``.  Defaults to
+        Artist name, used by ``view.artist(...)``.  Defaults to
         ``"wavefront"``.
     """
 
-    def __init__(
-        self,
-        node,
-        *,
-        amplitude=None,
-        n_rings=5,
-        color="#7fd4ff",
-        opacity=0.55,
-        speed=3.0,
-        inner_radius=0.35,
-        outer_radius=3.55,
-        z_index=-2,
-        name="wavefront",
-    ):
-        super().__init__(name=name)
+    amplitude = None
+    n_rings = 5
+    stroke_color = "#7fd4ff"
+    opacity = 0.55
+    speed = 3.0
+    inner_radius = 0.35
+    outer_radius = 3.55
+
+    def __init__(self, node, *, name="wavefront", z_index=-2, **style):
+        super().__init__(name=name, **style)
         self.node = node
-        self.amplitude = amplitude
-        self.n_rings = max(int(n_rings), 1)
-        self.opacity = float(opacity)
-        self.speed = float(speed)
-        self.inner_radius = float(inner_radius)
-        self.outer_radius = float(outer_radius)
-        self.stroke_color = to_manim_color(parse_color(color))
+        self.n_rings = max(int(self.n_rings), 1)
+        self.stroke_color = to_manim_color(parse_color(self.stroke_color))
         self.rings = [Circle(radius=1.0, stroke_width=3, fill_opacity=0.0) for _ in range(self.n_rings)]
         for ring in self.rings:
             ring.set_stroke(self.stroke_color, width=3, opacity=0.0)
@@ -85,7 +75,7 @@ class WavefrontArtist(Artist):
             The evaluated frame.
         """
         node = frame.system.resolve(self.node)
-        centre = vec3(frame[node].pos)
+        centre = vec3(frame.get_node_state(node).pos)
 
         amp = 1.0
         if self.amplitude is not None:

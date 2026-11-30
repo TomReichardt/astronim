@@ -178,13 +178,13 @@ class CoreCollapseBinary(Scene):
         view = SystemView(system)
         view.add_artist(StarfieldArtist())
         view.add_artist(ClockArtist(unit="Myr"))
-        view.add_artist(CaptionArtist(system.find("progenitor"), phase=phase_at))
+        view.add_artist(CaptionArtist(system.get_node_by_name("progenitor"), phase=phase_at))
         view.add_artist(
             ShockwaveArtist(
-                system.find("progenitor"),
+                system.get_node_by_name("progenitor"),
                 t_boom=T_BOOM,
                 duration=0.10 * T_END,
-                color="#ffe9bd",
+                stroke_color="#ffe9bd",
                 opacity=0.85,
                 z_index=-1,
             )
@@ -203,7 +203,7 @@ if __name__ == "__main__":
     print("evolution:")
     for frac in [0.0, 0.4, 0.75, 0.85, 0.89, 0.90, 0.95, 1.0]:
         t = frac * T_END
-        m = float(np.asarray(sysm.find("progenitor").mass_at(t)))
+        m = float(np.asarray(sysm.get_node_by_name("progenitor").mass_at(t)))
         print(f"  t={t / 1e6:5.2f} Myr  {phase_at(t):16s} M={m:5.2f}")
 
     print("\nlayout check:")

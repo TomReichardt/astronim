@@ -1,4 +1,4 @@
-"""Base system: a tree of bodies plus time and evaluation.
+"""The system: a tree of nodes plus the time mapping that drives it.
 
 A :class:`System` is the common foundation for any animated
 astrophysical scene.  It owns:
@@ -7,7 +7,7 @@ astrophysical scene.  It owns:
     (bodies, groups, switches),
   * the :class:`~astronim.systems.timemap.TimeMap` that maps animation
     progress to simulation time,
-  * the :class:`Frame` evaluation contract.
+  * the :class:`~astronim.systems.frame.Frame` evaluation contract.
 
 A ``System`` is purely physical: :meth:`System.evaluate` returns
 positions and radii in the system's own units.  Mapping those to scene
@@ -28,200 +28,19 @@ mass-transfer stream, ...) can reuse it without reimplementing the
 common machinery.
 """
 
-from dataclasses import dataclass
-
 import numpy as np
 
 from ..bodies import Body
+from ..events.base import Event
 from ..nodes import Group, Node, Switch
 from ..placements import PlacementContext
 from ..scale import fit_scale, log_scale, system_extent
+from .frame import Frame
 from .timemap import TimeMap
 
-__all__ = ["System", "Frame", "NodeState"]
+__all__ = ["System"]
 
 
-# ----------------------------------------------------------------------------
-# Evaluated state
-# ----------------------------------------------------------------------------
-@dataclass(frozen=True)
-class NodeState:
-    """Everything a frame knows about one node.
-
-    A :class:`Frame` stores its data as parallel dicts keyed by node,
-    which is efficient to build but awkward to read: an artist that
-    already holds the node would have to look it up four times.  This
-    bundles those lookups into one object, so an artist can write
-    ``frame[node].pos`` instead of ``frame.pos[node]``.
-
-    Attributes
-    ----------
-    pos : ndarray
-        ``(..., 3)`` position, in scene units -- the frame's ``scale``
-        has already been applied, so an artist can place a mobject at it
-        directly.
-    active : bool or ndarray
-        False for nodes in an inactive ``Switch`` stage.
-    radius : float or ndarray or None
-        Radius in scene units, for bodies only.
-    props : dict or None
-        Body properties (``color``, ``opacity``, ...), for bodies only.
-    """
-
-    pos: np.ndarray
-    active: object
-    radius: object = None
-    props: dict | None = None
-
-
-@dataclass
-class Frame:
-    """The system at one progress value (or an array of them).
-
-    Attributes
-    ----------
-    system : System
-        The system that produced this frame.
-    s : ndarray
-        Animation progress value(s) that were evaluated.  A scalar for
-        the frames artists receive; an array only when many progress
-        values are evaluated at once (see :func:`~astronim.render.sample_path`).
-    t : ndarray
-        Simulation time(s) corresponding to ``s``.
-    pos : dict
-        Node -> ``(..., 3)`` position (bodies, groups' barycentres,
-        switches).  In physical units, except that the semi-major axis is
-        log-compressed when the system was built with ``log=True``.
-    active : dict
-        Node -> ``(...)`` bool; False for nodes in an inactive Switch stage.
-    radius : dict
-        Body -> ``(...)`` radius, always in physical units (mapping radii
-        to scene units is the render layer's job).
-    props : dict
-        Body -> ``{name: value}``; ``'color'`` is ``(..., 3)`` RGB, the
-        rest scalar.
-    scale : float
-        Scene units per system unit.  The render layer sets this so
-        artists can convert their geometry with :meth:`to_scene`; a frame
-        straight from :meth:`System.evaluate` carries the system's own
-        ``scale``.
-    """
-
-    system: "System"
-    s: np.ndarray
-    t: np.ndarray
-    pos: dict
-    active: dict
-    radius: dict
-    props: dict
-    scale: float = 1.0
-
-    def __getitem__(self, ref) -> NodeState:
-        """Everything this frame knows about one node.
-
-        ``ref`` may be a node or its name, so an artist can hold either.
-        This is the one lookup an artist needs::
-
-            st = frame[self.body]
-            st.pos, st.active, st.radius, st.props
-
-        Parameters
-        ----------
-        ref : str or Node
-            The node to look up.
-
-        Returns
-        -------
-        NodeState
-            Its position, active mask, radius and properties.
-        """
-        node = self.system.resolve(ref)
-        radius = self.radius.get(node)
-        return NodeState(
-            pos=np.asarray(self.pos[node], dtype=float) * self.scale,
-            active=self.active[node],
-            radius=None if radius is None else np.asarray(radius, dtype=float) * self.scale,
-            props=self.props.get(node),
-        )
-
-    @property
-    def progress(self) -> float:
-        """Animation progress as a scalar.
-
-        Artists always receive a frame evaluated at one progress value,
-        so this is the plain number they want; ``s`` stays an array for
-        the batch callers.
-        """
-        return float(np.asarray(self.s).reshape(-1)[0])
-
-    @property
-    def now(self) -> float:
-        """Simulation time as a scalar.
-
-        The scalar counterpart of ``t``, for the same reason as
-        :attr:`progress`.
-        """
-        return float(np.asarray(self.t).reshape(-1)[0])
-
-    def to_scene(self, points):
-        """Convert system-unit positions to scene units.
-
-        An artist that draws something the frame does not already contain
-        (an orbit curve, a trail, a ring) converts it with this, so it
-        lands where the bodies did.  It is a plain multiplication by
-        :attr:`scale` -- a unit conversion, not a projection: the camera
-        does the projecting.
-
-        Parameters
-        ----------
-        points : array_like
-            Shape ``(..., 3)`` positions in the system's own units.
-
-        Returns
-        -------
-        ndarray
-            Shape ``(..., 3)`` positions in scene units.
-        """
-        return np.asarray(points, dtype=float) * self.scale
-
-    def centre_of_mass(self, nodes=None):
-        """Mass-weighted mean position of the active bodies.
-
-        The barycentre is a *derived* quantity -- nothing in the tree
-        stores it, because it is not a node.  It is computed from the
-        frame so it stays correct when masses change: a star that loses
-        most of its mass moves the barycentre towards its companion.
-
-        Parameters
-        ----------
-        nodes : iterable of Node, optional
-            Restrict the average to these nodes (default: every body in
-            the system).
-
-        Returns
-        -------
-        ndarray
-            ``(..., 3)`` centre of mass, in the system's own units.
-        """
-        if nodes is None:
-            nodes = self.system.nodes_of(Body)
-        total = None
-        acc = None
-        for b in nodes:
-            m = np.asarray(b.mass_at(self.t), dtype=float)
-            m = np.where(np.asarray(self.active[b], dtype=bool), m, 0.0)
-            p = np.asarray(self.pos[b], dtype=float)
-            term = m[..., None] * p
-            acc = term if acc is None else acc + term
-            total = m if total is None else total + m
-        if acc is None:
-            return np.zeros(np.shape(self.t) + (3,))
-        return acc / np.maximum(total, 1e-30)[..., None]
-
-
-# ----------------------------------------------------------------------------
-# System
-# ----------------------------------------------------------------------------
 class System:
     """A tree of bodies plus the time mapping that drives it.
 
@@ -288,6 +107,7 @@ class System:
         self.log_map = None
 
         self.nodes = list(root.walk())
+        self.events = events or []
         names = [n.name for n in self.nodes]
         if len(set(names)) != len(names):
             dup = sorted({n for n in names if names.count(n) > 1})
@@ -333,9 +153,11 @@ class System:
 
         # Events that need the assembled system (they read the pre-event
         # orbit, so they must run after the placements are prepared).
-        self.events = list(events or ())
         for e in self.events:
             e.attach(self)
+            if e.name in self._by_name:
+                raise ValueError(f"name {e.name!r} is used by more than one node or event")
+            self._by_name[e.name] = e
 
         # Log compression is geometry, not rendering: it changes the
         # semi-major axis the Kepler solve sees.  Build the map once, from
@@ -383,7 +205,7 @@ class System:
         """
         return [n for n in self.nodes if isinstance(n, cls)]
 
-    def find(self, name: str) -> Node:
+    def get_node_by_name(self, name: str) -> Node:
         """Look up a node by name.
 
         Parameters
@@ -398,20 +220,39 @@ class System:
         """
         return self._by_name[name]
 
-    def resolve(self, ref) -> Node:
-        """Resolve a node reference (name or node) to a node.
+    def get_event_by_name(self, name: str) -> Event:
+        """Look up an event by name.
 
         Parameters
         ----------
-        ref : str or Node
-            A node name or a node object.
+        name : str
+            The event's unique name.
 
         Returns
         -------
-        Node
-            The resolved node.
+        Event
+            The matching event.
         """
-        return self.find(ref) if isinstance(ref, str) else ref
+        return next(e for e in self.events if e.name == name)
+
+    def resolve(self, ref) -> Node | Event:
+        """Resolve a reference (name, node or event) to the object itself.
+
+        Nodes and events share one namespace, so a name is enough to
+        reach either.  An object is returned unchanged, which is what
+        lets an artist hold a node or a name interchangeably.
+
+        Parameters
+        ----------
+        ref : str, Node or Event
+            A name, or the object itself.
+
+        Returns
+        -------
+        Node or Event
+            The resolved object.
+        """
+        return self._by_name[ref] if isinstance(ref, str) else ref
 
     def host_group(self, node):
         """Nearest enclosing Group of ``node`` (skipping Switches).

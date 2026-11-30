@@ -22,22 +22,24 @@ class BarycentreArtist(Artist):
     opacity : float, optional
         Marker opacity.
     name : str, optional
-        Artist name, used by ``node.artist(...)``.  Defaults to
+        Artist name, used by ``view.artist(...)``.  Defaults to
         ``"barycentre"``.
     """
 
-    def __init__(self, group, *, radius=0.03, color="white", opacity=0.6, name="barycentre"):
-        super().__init__(name=name)
+    #: A marker, not a physical object: it should stay circular.
+    space = "billboard"
+    radius = 0.03
+    stroke_color = "white"
+    opacity = 0.6
+
+    def __init__(self, group, *, name="barycentre", **style):
+        super().__init__(name=name, **style)
         self.group = group
-        self.stroke_color, self.opacity = color, opacity
         self.dot = Circle(radius=1.0, stroke_width=0, fill_opacity=1.0)
-        self.radius = radius
-        # A marker, not a physical object: it should stay circular.
-        self.billboard = True
         self.add(self.dot)
 
     def update_from_frame(self, frame):
-        st = frame[self.group]
+        st = frame.get_node_state(self.group)
         radius = float(resolve(self.radius, frame))
         col = to_manim_color(parse_color(resolve(self.stroke_color, frame)))
         self.dot.scale_to_fit_width(2.0 * radius).move_to(st.pos)

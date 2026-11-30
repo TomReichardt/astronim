@@ -36,25 +36,25 @@ class TestSystemBase:
         assert set(frame.pos.keys()) == set(sys.nodes)
         assert set(frame.radius.keys()) == set(sys.nodes_of(Body))
 
-    def test_find(self):
+    def test_get_node_by_name(self):
         sys = _binary()
-        assert sys.find("a").name == "a"
-        assert sys.find("b").name == "b"
-        assert sys.find("bin").name == "bin"
+        assert sys.get_node_by_name("a").name == "a"
+        assert sys.get_node_by_name("b").name == "b"
+        assert sys.get_node_by_name("bin").name == "bin"
 
     def test_resolve_name(self):
         sys = _binary()
         node = sys.resolve("bin")
         assert node.name == "bin"
 
-    def test_resolve_node(self):
+    def test_resolve(self):
         sys = _binary()
         node = sys.nodes_of(Body)[0]
         assert sys.resolve(node) is node
 
     def test_host_group(self):
         sys = _binary()
-        a = sys.find("a")
+        a = sys.get_node_by_name("a")
         assert sys.host_group(a).name == "bin"
 
     def test_s_at(self):
@@ -121,15 +121,15 @@ class TestOrbitPlacement:
         sys = System(sw, TimeMap.linear(0.0, 100.0))
         frame = sys.evaluate(0.25)
         # Early: the binary is active, merged is not.
-        assert frame.active[sys.find("bin")].all()
-        assert not frame.active[sys.find("merged")].any()
+        assert frame.active[sys.get_node_by_name("bin")].all()
+        assert not frame.active[sys.get_node_by_name("merged")].any()
         frame = sys.evaluate(0.75)
-        assert not frame.active[sys.find("bin")].any()
-        assert frame.active[sys.find("merged")].all()
+        assert not frame.active[sys.get_node_by_name("bin")].any()
+        assert frame.active[sys.get_node_by_name("merged")].all()
 
     def test_orbit_state(self):
         sys = _binary()
-        g = sys.find("bin")
+        g = sys.get_node_by_name("bin")
         st = g.placement.orbit_state(g, 0.0)
         assert "a" in st
         assert "e" in st
@@ -175,7 +175,7 @@ class TestOrbitPlacement:
         # An event rebuilds the table; ``k`` must not move with it, or
         # every frame already drawn would be rescaled.
         sys = _binary()
-        g = sys.find("bin")
+        g = sys.get_node_by_name("bin")
         mech = g.placement
         k = mech.k
         g.sep = g.sep.then(50.0, 6.0)

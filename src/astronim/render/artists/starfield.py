@@ -32,25 +32,30 @@ class StarfieldArtist(Artist):
         Draw order.  Defaults to ``-10`` so the field sits behind
         everything.
     name : str, optional
-        Artist name, used by ``node.artist(...)``.  Defaults to
+        Artist name, used by ``view.artist(...)``.  Defaults to
         ``"starfield"``.
     """
 
-    def __init__(self, *, n=220, seed=7, color="#8fa3c8", extent=(7.0, 4.0), z_index=-10, name="starfield"):
-        super().__init__(name=name)
-        rng = np.random.default_rng(seed)
-        half_w, half_h = extent
-        # A backdrop, not part of the system: it should not tilt with the
-        # camera, or the stars would slide around as the view rotates.
-        self.hud = True
+    #: A backdrop, not part of the system: it should not tilt with the
+    #: camera, or the stars would slide around as the view rotates.
+    space = "hud"
+    n = 220
+    seed = 7
+    stroke_color = "#8fa3c8"
+    extent = (7.0, 4.0)
+
+    def __init__(self, *, name="starfield", z_index=-10, **style):
+        super().__init__(name=name, **style)
+        rng = np.random.default_rng(self.seed)
+        half_w, half_h = self.extent
         self.dots = VGroup()
-        for _ in range(int(n)):
+        for _ in range(int(self.n)):
             x = rng.uniform(-half_w, half_w)
             y = rng.uniform(-half_h, half_h)
             r = rng.uniform(0.004, 0.016)
             op = rng.uniform(0.15, 0.65)
             dot = Circle(radius=r, stroke_width=0, fill_opacity=op)
-            dot.set_fill(to_manim_color(parse_color(color)), opacity=op)
+            dot.set_fill(to_manim_color(parse_color(self.stroke_color)), opacity=op)
             dot.move_to([x, y, 0.0])
             self.dots.add(dot)
         self.add(self.dots)

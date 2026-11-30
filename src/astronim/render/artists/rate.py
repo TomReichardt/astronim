@@ -39,32 +39,25 @@ class RateArtist(Artist):
     threshold : float, optional
         Rates below this magnitude hide the label.
     name : str, optional
-        Artist name, used by ``node.artist(...)``.  Defaults to
+        Artist name, used by ``view.artist(...)``.  Defaults to
         ``"rate"``.
     """
 
-    def __init__(
-        self,
-        body,
-        rate,
-        *,
-        scale=1e6,
-        unit="M☉/yr",
-        symbol="Ṁ",
-        font_size=22,
-        gap=0.45,
-        color="#ffd27a",
-        threshold=1e-9,
-        name="rate",
-    ):
-        super().__init__(name=name)
+    #: Text must stay readable from any angle.
+    space = "billboard"
+    scale = 1e6
+    unit = "M☉/yr"
+    symbol = "Ṁ"
+    font_size = 22
+    gap = 0.45
+    stroke_color = "#ffd27a"
+    threshold = 1e-9
+
+    def __init__(self, body, rate, *, name="rate", **style):
+        super().__init__(name=name, **style)
         self.body, self.rate = body, rate
-        self.scale, self.unit, self.symbol = float(scale), unit, symbol
-        self.gap, self.threshold = float(gap), float(threshold)
-        self.font_size = int(font_size)
-        self.stroke_color = to_manim_color(parse_color(color))
-        # Text must stay readable from any angle.
-        self.billboard = True
+        self.font_size = int(self.font_size)
+        self.stroke_color = to_manim_color(parse_color(self.stroke_color))
         self.text = Text("", font_size=self.font_size, color=self.stroke_color)
         self.add(self.text)
         self._last = None
@@ -85,7 +78,7 @@ class RateArtist(Artist):
         if label != self._last:
             self._last = label
             self.text.become(Text(label, font_size=self.font_size, color=self.stroke_color))
-        st = frame[self.body]
+        st = frame.get_node_state(self.body)
         p = st.pos
         r = max(float(st.radius), 0.03)
         self.text.move_to([float(p[0]), float(p[1]) + r + self.gap, 0.0])

@@ -24,22 +24,28 @@ class LabelArtist(Artist):
     stroke_color : str or tuple, optional
         Text colour.
     name : str, optional
-        Artist name, used by ``node.artist(...)``.  Defaults to
+        Artist name, used by ``view.artist(...)``.  Defaults to
         ``"label"``.
     """
 
-    def __init__(self, body, text=None, *, font_size=20, gap=0.12, color="white", name="label"):
-        super().__init__(name=name)
-        self.body, self.gap = body, gap
-        self.font_size = font_size
-        self.stroke_color = color
-        # Text must stay readable from any angle.
-        self.billboard = True
-        self.text = Text(text or body.name, font_size=font_size, color=to_manim_color(parse_color(color)))
+    #: Text must stay readable from any angle.
+    space = "billboard"
+    font_size = 20
+    gap = 0.12
+    stroke_color = "white"
+
+    def __init__(self, body, text=None, *, name="label", **style):
+        super().__init__(name=name, **style)
+        self.body = body
+        self.text = Text(
+            text or body.name,
+            font_size=self.font_size,
+            color=to_manim_color(parse_color(self.stroke_color)),
+        )
         self.add(self.text)
 
     def update_from_frame(self, frame):
-        st = frame[self.body]
+        st = frame.get_node_state(self.body)
         p = vec3(st.pos)
         r = max(float(st.radius), 0.03)
         gap = float(resolve(self.gap, frame))

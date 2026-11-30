@@ -64,7 +64,7 @@ class Supernova(Event):
     >>> boom = Supernova(star, binary, t=10.0, mass=1.4)
     """
 
-    def __init__(self, star, group, *, t, mass):
+    def __init__(self, name, star, group, *, t, mass):
         t = float(t)
         super().__init__(t, t + 1e-6 * max(abs(t), 1.0), ease="linear")
         self.star, self.group = star, group
@@ -72,6 +72,7 @@ class Supernova(Event):
         self.mass = float(mass)
         self.companion = group.b if group.a is star else group.a
         self.elements = None
+        self.name = name or f"Supernova({star.name} at t={t:g})"
 
         # Capture the pre-event mass now: by the time ``attach`` runs the
         # quantity below has already been replaced.
@@ -186,22 +187,3 @@ class Supernova(Event):
         f1 = m_comp / (self.mass + m_comp)
         shift = (f0 - f1) * rel0
         g.offset = lambda tt: np.where((np.asarray(tt, dtype=float) < self.t)[..., None], 0.0, shift)
-
-    def build_artists(self):
-        """The artists that draw the explosion.
-
-        Returns
-        -------
-        list of Artist
-            A :class:`~astronim.render.ShockwaveArtist`.
-        """
-        from ..render.artists import ShockwaveArtist
-
-        return [
-            ShockwaveArtist(
-                self.star,
-                t_boom=self.t,
-                duration=0.1 * max(self.t, 1.0),
-                z_index=-1,
-            )
-        ]

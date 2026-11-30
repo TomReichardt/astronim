@@ -62,7 +62,7 @@ SEP_0 = 218  # Rsun
 SEP_1 = 120  # Rsun
 
 
-def build_system() -> tuple[System, MassTransfer]:
+def build_system() -> System:
     """A Roche-lobe-overflow binary (no Manim dependency)."""
     t = np.array([0, T_START, T_STOP, T_END])
     a = Quantity.interp(t, [SEP_0, SEP_0 * 0.99, SEP_1, SEP_1 * 0.1], kind="logpchip", name="a")
@@ -70,6 +70,7 @@ def build_system() -> tuple[System, MassTransfer]:
     accretor = Body("accretor", M_ACCRETOR_0, radius=1, color=ColorQuantity.blackbody(9000))
 
     transfer = MassTransfer(
+        "mt_event",
         donor,
         accretor,
         start=T_START,
@@ -83,8 +84,9 @@ def build_system() -> tuple[System, MassTransfer]:
         binary,
         TimeMap.linear(0, T_END),
         speed=FixedOrbits("binary", 8, gamma=1.0),
+        events=[transfer],
     )
-    return system, transfer
+    return system
 
 
 class CommonEnvelopeScene(Scene):
@@ -92,20 +94,19 @@ class CommonEnvelopeScene(Scene):
 
     def construct(self):
         self.camera.background_color = "#0b0d12"
-        system, transfer = build_system()
+        system = build_system()
 
         view = SystemView(system)
         view.add_artist(ClockArtist(unit="kyr"))
 
-        transfer.artist("stream").stroke_width = 0.85
-        transfer.artist("stream").taper = 0.6
-        transfer.artist("stream").layers = 4
-        transfer.artist("stream").opacity = 0.85
-        transfer.artist("particles").n_particles = 36
-        transfer.artist("particles").cycles = 10.0
-        transfer.artist("particles").particle_size = 0.05
-        for artist in transfer.artists:
-            view.add_artist(artist)
+        # The event's artists come from the registry; restyle by name.
+        view.artist("mt_event", "stream").stroke_width = 0.85
+        view.artist("mt_event", "stream").taper = 0.6
+        view.artist("mt_event", "stream").layers = 4
+        view.artist("mt_event", "stream").opacity = 0.85
+        view.artist("mt_event", "particles").n_particles = 36
+        view.artist("mt_event", "particles").cycles = 10.0
+        view.artist("mt_event", "particles").particle_size = 0.05
 
         view.add_to(self)
         play_progress(self, view, to=1.0, run_time=RUN_TIME)
@@ -113,15 +114,15 @@ class CommonEnvelopeScene(Scene):
 
 
 if __name__ == "__main__":
-    sysm, transfer = build_system()
+    sysm = build_system()
     print(sysm.tree_str(0.0), "\n")
 
-    mdot = transfer.rate
+    mdot = sysm.get_event_by_name("mt_event").rate
     print("mass transfer episode:")
     for frac in [0.0, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 1.0]:
         t = frac * T_END
-        d = float(sysm.find("donor").props["mass"](t))
-        a = float(sysm.find("accretor").props["mass"](t))
+        d = float(sysm.get_node_by_name("donor").props["mass"](t))
+        a = float(sysm.get_node_by_name("accretor").props["mass"](t))
         print(
             f"  t={t / 1e3:6.0f} kyr  donor={d:.3f}  accretor={a:.3f}  "
             f"total={d + a:.3f}  Ṁ={float(mdot(t)) * 1e6:+7.2f}×10⁻⁶ M☉/yr"

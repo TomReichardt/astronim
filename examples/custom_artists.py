@@ -5,11 +5,17 @@ A star–planet–moon system is used so the reference frames genuinely
 differ: the moon orbits the planet, and the planet–moon pair orbits the
 star.  That makes the choice of trail frame meaningful.
 
-Every node builds its own artists, and each artist keeps its look in its
-own attributes.  So restyling is just setting an attribute::
+The nodes know nothing about how they look.  ``DEFAULT_KINDS`` maps a
+node class to the artists that draw it, and ``SystemView`` builds them.
+Restyling is then a matter of naming the artist you mean::
 
-    star.artist("sphere").glow = 0.9
-    star.artist("label").font_size = 28
+    view.artist(star, "sphere").glow = 0.9
+    view.artist(star, "label").font_size = 28
+
+or, if you would rather not build the view first, of describing the
+change up front::
+
+    SystemView(system, overrides={star: {"sphere": {"glow": 0.9}}})
 
 Because the look lives on the artist rather than in a dict, a node can
 have two artists of the same kind and style them differently, and any
@@ -18,18 +24,18 @@ can follow the physics.
 
 This example walks through the options, one scene per idea:
 
-1. **Defaults** — ``SystemView(system)`` asks each node for its artists
-   and draws them as they come.
-2. **Styling a node** — set attributes on the node's artists.  Here the
-   star gets a bigger halo and a custom label, and the moon loses its
-   artists entirely.
+1. **Defaults** — ``SystemView(system)`` builds every artist from the
+   registry and draws them as they come.
+2. **Styling a node** — ``overrides`` restyles the star's sphere and
+   label, and removes the moon's artists entirely.
 3. **Styling the guides** — an ``OrbitGroup``'s guide and barycentre
    marker are separate artists, so each is styled on its own.
 4. **Trails** — an ``OrbitGroup`` draws its children's trails, one
-   artist per child.  ``frame="parent"`` draws each trail relative to
-   the group's barycentre, so the moon's trail closes around the planet.
+   artist per child.  ``relative_to`` draws each trail relative to the
+   group's barycentre, so the moon's trail closes around the planet.
 5. **A custom artist** — subclass :class:`~astronim.render.Artist` and
-   override ``update`` to draw something the library does not have.
+   override ``update_from_frame`` to draw something the library does
+   not have.
 
 Run with:  uv run python examples/custom_artists.py --disable_caching
 """
@@ -95,7 +101,7 @@ class Halo(Artist):
         self.add(self.ring)
 
     def update_from_frame(self, frame):
-        st = frame[self.body]
+        st = frame.get_node_state(self.body)
         r = float(st.radius) * self.scale
         self.ring.move_to(st.pos).scale_to_fit_width(2.0 * r)
         self.ring.set_stroke(opacity=1.0 if bool(st.active) else 0.0)
@@ -115,28 +121,32 @@ class Defaults(Scene):
 
 
 class StyleNodes(Scene):
-    """Style a node by setting attributes on its artists.
+    """Style a node by naming its artists in ``overrides``.
 
     ``SphereArtist`` has ``glow``, ``radius_scale``, ``min_radius`` and
-    ``z_index``; ``LabelArtist`` has ``text``, ``font_size``, ``gap`` and
-    ``color``.  ``node.artist(name)`` finds the one you mean, and
-    ``node.drop(name)`` removes it.
+    ``z_index``; ``LabelArtist`` has ``font_size``, ``gap`` and
+    ``stroke_color``.  A dict merges into the artist's style, and
+    ``None`` removes the artist altogether.
     """
 
     def construct(self):
         self.camera.background_color = "#0b0d12"
         system = build_system()
 
-        star = system.find("star")
-        star.artist("sphere").glow = 0.9
-        star.artist("sphere").radius_scale = 1.2
-        star.artist("label").font_size = 28
-        star.artist("label").stroke_color = "#ffd27a"
+        star = system.get_node_by_name("star")
+        moon = system.get_node_by_name("moon")
 
-        # A node with no artists at all.
-        system.find("moon").artists = []
-
-        view = SystemView(system)
+        view = SystemView(
+            system,
+            overrides={
+                star: {
+                    "sphere": {"glow": 0.9, "radius_scale": 1.2},
+                    "label": {"font_size": 28, "stroke_color": "#ffd27a"},
+                },
+                # A node with no artists at all.
+                moon: {"sphere": None, "label": None},
+            },
+        )
         view.add_artist(ClockArtist(unit="kyr"))
         view.add_to(self)
         self.wait(1)
@@ -147,29 +157,40 @@ class StyleNodes(Scene):
 class StyleGuides(Scene):
     """An ``OrbitGroup``'s guide and marker are separate artists.
 
-    ``OrbitGuideArtist`` has ``color``, ``width``, ``opacity`` and ``n``
-    (how many points sample the ellipse); ``BarycentreArtist`` has
-    ``radius``, ``color`` and ``opacity``.  Styling one leaves the other
-    alone.
+    ``OrbitGuideArtist`` has ``stroke_color``, ``stroke_width``,
+    ``opacity`` and ``n`` (how many points sample the ellipse);
+    ``BarycentreArtist`` has ``radius``, ``stroke_color`` and
+    ``opacity``.  Styling one leaves the other alone.
     """
 
     def construct(self):
         self.camera.background_color = "#0b0d12"
         system = build_system()
 
-        planet_orbit = system.find("planet orbit")
-        planet_orbit.artist("guide").stroke_color = "#4aa3ff"
-        planet_orbit.artist("guide").stroke_width = 2.0
-        planet_orbit.artist("guide").opacity = 0.6
-        planet_orbit.artist("barycentre").radius = 0.06
+        planet_orbit = system.get_node_by_name("planet orbit")
+        moon_orbit = system.get_node_by_name("moon orbit")
 
-        moon_orbit = system.find("moon orbit")
-        moon_orbit.artist("guide").stroke_color = "#ff9a4a"
-        moon_orbit.artist("guide").stroke_width = 1.5
-        moon_orbit.artist("guide").opacity = 0.8
-        moon_orbit.artist("barycentre").radius = 0.04
-
-        view = SystemView(system)
+        view = SystemView(
+            system,
+            overrides={
+                planet_orbit: {
+                    "guide": {
+                        "stroke_color": "#4aa3ff",
+                        "stroke_width": 2.0,
+                        "opacity": 0.6,
+                    },
+                    "barycentre": {"radius": 0.06},
+                },
+                moon_orbit: {
+                    "guide": {
+                        "stroke_color": "#ff9a4a",
+                        "stroke_width": 1.5,
+                        "opacity": 0.8,
+                    },
+                    "barycentre": {"radius": 0.04},
+                },
+            },
+        )
         view.add_artist(ClockArtist(unit="kyr"))
         view.add_to(self)
         self.wait(1)
@@ -181,23 +202,27 @@ class Trails(Scene):
     """Trails are an orbit's artists, styled like everything else.
 
     An ``OrbitGroup`` draws one trail per child, so there are two trail
-    artists on each group.  ``frame="parent"`` draws a trail relative to
-    the group's barycentre, so a nested orbit closes on itself instead
-    of spiralling across the screen.
+    artists on each group: ``trail_a`` and ``trail_b``.  ``relative_to``
+    draws a trail relative to the group's barycentre, so a nested orbit
+    closes on itself instead of spiralling across the screen.
     """
 
     def construct(self):
         self.camera.background_color = "#0b0d12"
         system = build_system()
 
-        moon_orbit = system.find("moon orbit")
-        for trail in (a for a in moon_orbit.artists if a.name == "trail"):
-            trail.relative_to = moon_orbit
-            trail.orbits = (moon_orbit, 1.0)
-            trail.stroke_width = 3.0
-            trail.opacity = 0.9
+        moon_orbit = system.get_node_by_name("moon orbit")
+        trail = {
+            "relative_to": moon_orbit,
+            "orbits": (moon_orbit, 1.0),
+            "stroke_width": 3.0,
+            "opacity": 0.9,
+        }
 
-        view = SystemView(system)
+        view = SystemView(
+            system,
+            overrides={moon_orbit: {"trail_a": trail, "trail_b": trail}},
+        )
         view.add_artist(ClockArtist(unit="kyr"))
         view.add_to(self)
         self.wait(1)
@@ -211,15 +236,15 @@ class CustomArtist(Scene):
     ``Halo`` is added on top of the default artists, so the star keeps
     its sphere and label and gains a ring.  Anything the frame knows
     about — position, radius, active mask, body properties — is
-    available in ``update``.
+    available in ``update_from_frame``.
     """
 
     def construct(self):
         self.camera.background_color = "#0b0d12"
         system = build_system()
         view = SystemView(system)
-        view.add_artist(Halo(system.find("star"), color="#ffd27a", scale=2.2))
-        view.add_artist(Halo(system.find("planet"), color="#4aa3ff", scale=3.0))
+        view.add_artist(Halo(system.get_node_by_name("star"), color="#ffd27a", scale=2.2))
+        view.add_artist(Halo(system.get_node_by_name("planet"), color="#4aa3ff", scale=3.0))
         view.add_artist(ClockArtist(unit="kyr"))
         view.add_to(self)
         self.wait(1)

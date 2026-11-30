@@ -45,33 +45,28 @@ class TrailArtist(Artist):
     max_points : int, optional
         Maximum number of samples.
     name : str, optional
-        Artist name, used by ``node.artist(...)``.  Defaults to
+        Artist name, used by ``view.artist(...)``.  Defaults to
         ``"trail"``.
     """
 
-    def __init__(
-        self,
-        node,
-        *,
-        relative_to=None,
-        orbits=None,
-        window=0.05,
-        n_points=120,
-        segments=8,
-        width=2.0,
-        opacity=0.85,
-        color=None,
-        fallback="lightgrey",
-        turn_tol=0.08,
-        max_points=900,
-        name="trail",
-    ):
-        super().__init__(name=name)
-        self.node, self.relative_to, self.orbits, self.window = node, relative_to, orbits, window
-        self.n_points, self.stroke_width, self.opacity = n_points, width, opacity
-        self.turn_tol, self.max_points = turn_tol, max_points
-        self.stroke_color, self.fallback = color, fallback
-        self.segments = [VMobject() for _ in range(segments)]
+    relative_to = None
+    orbits = None
+    window = 0.05
+    n_points = 120
+    segments = 8
+    stroke_width = 2.0
+    opacity = 0.85
+    stroke_color = None
+    fallback = "lightgrey"
+    turn_tol = 0.08
+    max_points = 900
+
+    def __init__(self, node, *, name="trail", **style):
+        super().__init__(name=name, **style)
+        self.node = node
+        # ``segments`` is the count; the instance attribute of the same
+        # name is the list of mobjects, one per fade step.
+        self.segments = [VMobject() for _ in range(self.segments)]
         for sg in self.segments:
             self.add(sg)
 
@@ -108,7 +103,7 @@ class TrailArtist(Artist):
         # them to scene units.  The camera does the projecting.
         pts = frame.to_scene(pts)
         if self.relative_to is not None:
-            pts = pts + vec3(frame[self.relative_to].pos)
+            pts = pts + vec3(frame.get_node_state(self.relative_to).pos)
         ss, pts = ss[act], pts[act]
         col = self._colour(frame)
         width = resolve(self.stroke_width, frame)

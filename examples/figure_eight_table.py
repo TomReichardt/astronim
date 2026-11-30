@@ -192,13 +192,13 @@ class FigureEightTable(Scene):
 
         # One period of trail, so the whole figure-eight is on screen at
         # once and the three trails overlap into a single curve.
-        for star, color in zip(system.find("trio").children(), STAR_COLORS, strict=True):
+        for star, color in zip(system.get_node_by_name("trio").children(), STAR_COLORS, strict=True):
             view.add_artist(
                 TrailArtist(
                     star,
                     window=TRAIL_WINDOW,
-                    color=color,
-                    width=4.0,
+                    stroke_color=color,
+                    stroke_width=4.0,
                     opacity=1.0,
                     n_points=240,
                 )

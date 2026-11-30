@@ -65,7 +65,7 @@ class TestSupernova:
 
         star, comp = Body("star", 15.0), Body("companion", 10.0)
         binary = OrbitGroup(star, comp, sep=3.0, ecc=ecc, name="binary")
-        boom = Supernova(star, binary, t=t, mass=mass)
+        boom = Supernova("boom", star, binary, t=t, mass=mass)
         return System(binary, TimeMap.linear(0, 20.0), events=[boom]), star, comp, boom
 
     def test_positions_are_continuous(self):
@@ -97,7 +97,7 @@ class TestSupernova:
         star, comp = Body("star", 15.0), Body("companion", 10.0)
         binary = OrbitGroup(star, comp, sep=3.0)
         with pytest.raises(ValueError):
-            Supernova(star, binary, t=10.0, mass=20.0)
+            Supernova("boom", star, binary, t=10.0, mass=20.0)
 
     def test_unbound_keeps_periapsis(self):
         # A loss big enough to unbind cannot be drawn as an ellipse, so
@@ -105,8 +105,8 @@ class TestSupernova:
         system, star, comp, boom = self._system(mass=1.4, t=4.0)
         assert not boom.elements["bound"]
         q = boom.elements["q"]
-        a = float(np.asarray(system.find("binary").sep(boom.t + 1.0)))
-        e = float(np.asarray(system.find("binary").ecc(boom.t + 1.0)))
+        a = float(np.asarray(system.get_node_by_name("binary").sep(boom.t + 1.0)))
+        e = float(np.asarray(system.get_node_by_name("binary").ecc(boom.t + 1.0)))
         assert e == pytest.approx(0.99)
         assert a * (1.0 - e) == pytest.approx(q, rel=1e-6)
 
@@ -119,23 +119,32 @@ class TestSupernova:
 
 
 class TestSupernovaArtists:
-    def test_event_supplies_a_shockwave(self):
-        from astronim import Body, OrbitGroup, Supernova
+    def _view(self):
+        from astronim import Body, OrbitGroup, Supernova, System, TimeMap
+        from astronim.render import SystemView
+
+        star, comp = Body("star", 15.0), Body("companion", 10.0)
+        binary = OrbitGroup(star, comp, sep=3.0, name="binary")
+        boom = Supernova("boom", star, binary, t=10.0, mass=1.4)
+        sys = System(binary, TimeMap.linear(0.0, 20.0), events=[boom])
+        return SystemView(sys), boom
+
+    def test_the_registry_gives_it_a_shockwave(self):
         from astronim.render import ShockwaveArtist
 
-        star, comp = Body("star", 15.0), Body("companion", 10.0)
-        binary = OrbitGroup(star, comp, sep=3.0)
-        boom = Supernova(star, binary, t=10.0, mass=1.4)
-        artists = boom.artists
-        assert len(artists) == 1
-        assert isinstance(artists[0], ShockwaveArtist)
-        assert artists[0].t_boom == pytest.approx(10.0)
+        view, boom = self._view()
+        art = view.artist(boom, "shockwave")
+        assert isinstance(art, ShockwaveArtist)
+        assert art.t_boom == pytest.approx(10.0)
 
-    def test_shockwave_can_be_disabled(self):
-        from astronim import Body, OrbitGroup, Supernova
+    def test_the_shockwave_can_be_removed(self):
+        from astronim import Body, OrbitGroup, Supernova, System, TimeMap
+        from astronim.render import SystemView
 
         star, comp = Body("star", 15.0), Body("companion", 10.0)
-        binary = OrbitGroup(star, comp, sep=3.0)
-        boom = Supernova(star, binary, t=10.0, mass=1.4)
-        boom.drop("shockwave")
-        assert boom.artists == []
+        binary = OrbitGroup(star, comp, sep=3.0, name="binary")
+        boom = Supernova("boom", star, binary, t=10.0, mass=1.4)
+        sys = System(binary, TimeMap.linear(0.0, 20.0), events=[boom])
+        view = SystemView(sys, overrides={boom: {"shockwave": None}})
+        with pytest.raises(KeyError):
+            view.artist(boom, "shockwave")

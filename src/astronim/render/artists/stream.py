@@ -280,7 +280,7 @@ def _centreline(frame, source, target, n=400):
     """
     sysm = frame.system
     src, tgt = sysm.resolve(source), sysm.resolve(target)
-    st0, st2 = frame[src], frame[tgt]
+    st0, st2 = frame.get_node_state(src), frame.get_node_state(tgt)
     p0, p2 = vec3(st0.pos), vec3(st2.pos)
     r0 = max(float(st0.radius or 0.0), 0.02)
     r2 = max(float(st2.radius or 0.0), 0.02)
@@ -392,34 +392,24 @@ class StreamArtist(Artist):
         Manim z-index for the ribbon.
     """
 
-    def __init__(
-        self,
-        source,
-        target,
-        rate,
-        *,
-        width=0.65,
-        taper=0.5,
-        wide="source",
-        layers=3,
-        trim=0.05,
-        color="#ffd27a",
-        opacity=0.5,
-        threshold=1e-3,
-        n_points=120,
-        z_index=None,
-        name="stream",
-    ):
-        super().__init__(name=name)
-        if wide not in ("source", "target"):
+    stroke_width = 0.65
+    taper = 0.5
+    wide = "source"
+    layers = 3
+    trim = 0.05
+    stroke_color = "#ffd27a"
+    opacity = 0.5
+    threshold = 1e-3
+    n_points = 120
+
+    def __init__(self, source, target, rate, *, name="stream", z_index=None, **style):
+        super().__init__(name=name, **style)
+        if self.wide not in ("source", "target"):
             raise ValueError("wide must be 'source' or 'target'")
         self.source, self.target, self.rate = source, target, rate
-        self.stroke_width, self.taper, self.wide = float(width), float(taper), wide
-        self.layers = max(int(layers), 1)
-        self.trim = float(trim)
-        self.opacity, self.threshold = float(opacity), float(threshold)
-        self.n_points = int(n_points)
-        self.stroke_color = to_manim_color(parse_color(color))
+        self.layers = max(int(self.layers), 1)
+        self.n_points = int(self.n_points)
+        self.stroke_color = to_manim_color(parse_color(self.stroke_color))
         # One closed polygon per layer.  Keeping each layer a single path
         # means the joins are mitred, so the band has no seams; the fade
         # into the disk comes from tapering the width instead (see
@@ -448,7 +438,7 @@ class StreamArtist(Artist):
     def update_from_frame(self, frame):
         sysm = frame.system
         src, tgt = sysm.resolve(self.source), sysm.resolve(self.target)
-        if not (bool(frame[src].active) and bool(frame[tgt].active)):
+        if not (bool(frame.get_node_state(src).active) and bool(frame.get_node_state(tgt).active)):
             self._hide()
             return
         if self._profile is None:
@@ -543,45 +533,33 @@ class StreamParticlesArtist(Artist):
         Manim z-index for the particles.
     """
 
-    def __init__(
-        self,
-        source,
-        target,
-        rate,
-        *,
-        n_particles=40,
-        cycles=8.0,
-        color="#ffffff",
-        particle_size=0.10,
-        min_size=0.006,
-        width=0.65,
-        taper=0.5,
-        wide="source",
-        spread=1.0,
-        seed=0,
-        opacity=0.9,
-        threshold=1e-3,
-        z_index=None,
-        name="particles",
-    ):
-        super().__init__(name=name)
-        if wide not in ("source", "target"):
+    n_particles = 40
+    cycles = 8.0
+    stroke_color = "#ffffff"
+    particle_size = 0.10
+    min_size = 0.006
+    stroke_width = 0.65
+    taper = 0.5
+    wide = "source"
+    spread = 1.0
+    seed = 0
+    opacity = 0.9
+    threshold = 1e-3
+
+    def __init__(self, source, target, rate, *, name="particles", z_index=None, **style):
+        super().__init__(name=name, **style)
+        if self.wide not in ("source", "target"):
             raise ValueError("wide must be 'source' or 'target'")
         self.source, self.target, self.rate = source, target, rate
-        self.cycles = float(cycles)
-        self.particle_size, self.min_size = float(particle_size), float(min_size)
-        self.stroke_width, self.taper, self.wide = float(width), float(taper), wide
-        self.spread = float(spread)
-        self.opacity, self.threshold = float(opacity), float(threshold)
-        self.stroke_color = to_manim_color(parse_color(color))
-        self.offsets = np.arange(n_particles, dtype=float) / max(n_particles, 1)
+        self.stroke_color = to_manim_color(parse_color(self.stroke_color))
+        self.offsets = np.arange(self.n_particles, dtype=float) / max(self.n_particles, 1)
         # Fixed lateral offsets, drawn once so the scatter is identical on
         # every frame: the artist stays stateless and scrubbing is exact.
-        rng = np.random.default_rng(seed)
-        self.lateral = rng.uniform(-1.0, 1.0, size=n_particles)
+        rng = np.random.default_rng(self.seed)
+        self.lateral = rng.uniform(-1.0, 1.0, size=self.n_particles)
         # Start hidden: the first frame is drawn before ``update`` runs, so
         # a dot created opaque would flash as a big red disc at the origin.
-        self.dots = [Circle(radius=1.0, stroke_width=0, fill_opacity=0.0) for _ in range(n_particles)]
+        self.dots = [Circle(radius=1.0, stroke_width=0, fill_opacity=0.0) for _ in range(self.n_particles)]
         self._unit = self.dots[0].points.copy() if self.dots else np.zeros((0, 3))
         for dot in self.dots:
             dot.set_fill(self.stroke_color, opacity=0.0)
@@ -597,7 +575,7 @@ class StreamParticlesArtist(Artist):
     def update_from_frame(self, frame):
         sysm = frame.system
         src, tgt = sysm.resolve(self.source), sysm.resolve(self.target)
-        if not (bool(frame[src].active) and bool(frame[tgt].active)):
+        if not (bool(frame.get_node_state(src).active) and bool(frame.get_node_state(tgt).active)):
             self._hide()
             return
         if self._profile is None:
@@ -665,27 +643,14 @@ class AccretionDiskArtist(DiskArtist):
         Manim z-index for the disk.
     """
 
-    def __init__(
-        self,
-        source,
-        target,
-        rate,
-        *,
-        color="#ffb347",
-        layers=8,
-        opacity=0.5,
-        threshold=1e-3,
-        z_index=None,
-    ):
-        super().__init__(
-            target,
-            color=color,
-            layers=layers,
-            opacity=opacity,
-            z_index=z_index,
-        )
+    stroke_color = "#ffb347"
+    layers = 8
+    opacity = 0.5
+    threshold = 1e-3
+
+    def __init__(self, source, target, rate, *, z_index=None, **style):
+        super().__init__(target, z_index=z_index, **style)
         self.source, self.target, self.rate = source, target, rate
-        self.threshold = float(threshold)
         self._profile = None
 
     def _geometry(self, frame):
@@ -696,7 +661,7 @@ class AccretionDiskArtist(DiskArtist):
         """
         sysm = frame.system
         src, tgt = sysm.resolve(self.source), sysm.resolve(self.target)
-        if not (bool(frame[src].active) and bool(frame[tgt].active)):
+        if not (bool(frame.get_node_state(src).active) and bool(frame.get_node_state(tgt).active)):
             return None
         if self._profile is None:
             self._profile = _rate_profile(sysm, self.rate)
@@ -714,7 +679,7 @@ class AccretionDiskArtist(DiskArtist):
         # ring is still visible.
         inner = line.r2
         outer = max(line.disk, inner * 1.3)
-        return vec3(frame[tgt].pos), inner, outer, level
+        return vec3(frame.get_node_state(tgt).pos), inner, outer, level
 
     def update_from_frame(self, frame):
         geometry = self._geometry(frame)

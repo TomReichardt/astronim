@@ -5,8 +5,10 @@ Building a visualisation is three steps, each with its own module:
 1. **Build the system** -- :class:`~astronim.systems.base.System`, pure
    physics, no manim.
 2. **Assemble the artists** -- :func:`~astronim.render.assembly.assemble`
-   asks each node how it looks (``Node.artists``).  Trails, guides,
-   labels and event visuals all arrive the same way.
+   looks each subject's type up in
+   :data:`~astronim.render.defaults.DEFAULT_KINDS` and builds the artists
+   that entry names.  Trails, guides, labels and event visuals all
+   arrive the same way.
 3. **Render it** -- :class:`~astronim.render.view.SystemView` owns the
    progress tracker and the artists, and redraws them each frame.
 
@@ -16,9 +18,10 @@ In practice step 3 does 2 for you::
     view.add_to(self)
     play_progress(self, view, run_time=40)
 
-To draw a node differently, give it a ``style`` dict or subclass it and
-override ``artists``.  To draw something the library does not have,
-subclass :class:`Artist` and override ``update_from_frame``.
+To draw a subject differently, pass ``overrides=`` (one subject),
+``styles=`` (one artist class) or ``kinds=`` (one subject class) to
+``SystemView``.  To draw something the library does not have, subclass
+:class:`Artist` and add it to the registry.
 
 A ``SystemView`` is a plain manim ``VGroup``: it draws in the system's
 own units and applies one constant scale, ``system.scale``, to convert
@@ -27,8 +30,8 @@ and tilting are ordinary manim, done on the scene's camera -- so a
 ``ThreeDCamera`` scene gets a tilted view for free.
 
 Add a view with ``view.add_to(scene)`` rather than ``scene.add(view)``.
-The camera is only known once the view joins a scene, and artists that
-set ``billboard`` or ``hud`` need to be registered on it.
+The camera is only known once the view joins a scene, and artists whose
+``space`` is ``"billboard"`` or ``"hud"`` need to be registered on it.
 """
 
 from .artists import (
@@ -51,11 +54,13 @@ from .artists import (
 )
 from .assembly import assemble
 from .base import Artist, pin_to_frame, resolve, sample_path, to_manim_color
+from .defaults import DEFAULT_KINDS
 from .view import DEFAULT_FRAME, SystemView, play_progress
 
 __all__ = [
     # The three steps
     "assemble",
+    "DEFAULT_KINDS",
     "SystemView",
     "play_progress",
     # Building blocks

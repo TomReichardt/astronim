@@ -25,21 +25,25 @@ class OrbitGuideArtist(Artist):
     opacity : float, optional
         Stroke opacity.
     name : str, optional
-        Artist name, used by ``node.artist(...)``.  Defaults to
+        Artist name, used by ``view.artist(...)``.  Defaults to
         ``"guide"``.
     """
 
-    def __init__(self, group, *, n=160, color="grey", width=1.0, opacity=0.35, name="guide"):
-        super().__init__(name=name)
-        self.group, self.n = group, n
+    n = 160
+    stroke_color = "grey"
+    stroke_width = 1.0
+    opacity = 0.35
+
+    def __init__(self, group, *, name="guide", **style):
+        super().__init__(name=name, **style)
+        self.group = group
         self.curves = (VMobject(), VMobject())
-        self.stroke_color, self.stroke_width, self.opacity = color, width, opacity
         for c in self.curves:
             self.add(c)
 
     def update_from_frame(self, frame):
         g = frame.system.resolve(self.group)
-        on = bool(frame[g].active)
+        on = bool(frame.get_node_state(g).active)
         mech = g.placement
         # more vertices for eccentric ellipses, whose periapsis end curves tightly
         e = float(mech.orbit_state(g, frame.progress)["e"])

@@ -36,30 +36,23 @@ class CaptionArtist(Artist):
     corner : str, optional
         Which corner to sit in (default ``"lower_left"``).
     name : str, optional
-        Artist name, used by ``node.artist(...)``.  Defaults to
+        Artist name, used by ``view.artist(...)``.  Defaults to
         ``"caption"``.
     """
 
-    def __init__(
-        self,
-        body,
-        *,
-        phase=None,
-        unit="M☉",
-        font_size=26,
-        color="#cfd6e4",
-        corner="lower_left",
-        name="caption",
-    ):
-        super().__init__(name=name)
+    #: Screen furniture: pinned to the corner, not to the world.
+    space = "hud"
+    phase = None
+    unit = "M☉"
+    font_size = 26
+    stroke_color = "#cfd6e4"
+    corner = "lower_left"
+
+    def __init__(self, body, *, name="caption", **style):
+        super().__init__(name=name, **style)
         self.body = body
-        self.phase = phase
-        self.unit = unit
-        self.font_size = int(font_size)
-        self.stroke_color = to_manim_color(parse_color(color))
-        self.corner = corner
-        # Screen furniture: pinned to the corner, not to the world.
-        self.hud = True
+        self.font_size = int(self.font_size)
+        self.stroke_color = to_manim_color(parse_color(self.stroke_color))
 
         self.phase_text = Text("", font_size=self.font_size, color=self.stroke_color)
         self.mass_text = Text("", font_size=self.font_size - 6, color=self.stroke_color)

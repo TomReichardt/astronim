@@ -68,11 +68,12 @@ Roche-lobe overflow: a 2 Msun donor sheds 0.5 Msun onto a 1 Msun
 companion, the orbit widens in response, and the donor shrinks and cools
 as it is stripped. This is the reference for the **event** API:
 
-- **`MassTransfer`** declares the episode once — donor, accretor, start,
-  stop, amount — and derives everything from it: the two mass histories,
-  the transfer rate, the separation history, and the artists. There is
-  no second place for the episode to be described, so the stream cannot
-  disagree with the masses.
+- **`MassTransfer`** declares the episode once — name, donor, accretor,
+  start, stop, amount — and derives everything from it: the two mass
+  histories, the transfer rate, and the separation history. There is no
+  second place for the episode to be described, so the stream cannot
+  disagree with the masses. The render layer finds the event by name and
+  builds its stream, particles and disk from `DEFAULT_KINDS`.
 - **`Quantity.ramp`** drives the *cumulative* change — the fraction of
   mass transferred goes 0 → 1 across the episode and then stays at 1.
 - **`Quantity.window`** is the *gate* — 1 while the episode is running
@@ -235,17 +236,20 @@ uv run python examples/custom_artists.py --disable_caching
 Shows the different ways to choose which artists a `SystemView`
 draws, each rendered to its own file:
 
-- **Defaults** — `SystemView(system)` asks each node for its artists
-  (spheres, labels, orbit guides, barycentre markers, trails, rings).
-- **Styling nodes** — `star.artist("sphere").glow = 0.9` and
-  `star.artist("label").font_size = 28`.  Each artist owns its look, so
-  they are styled one at a time.
-- **Styling guides** — `orbit.artist("guide").color = "#4aa3ff"` restyles
-  the orbit guide without touching the barycentre marker.
-- **Parent-frame trails** — `trail.relative_to = orbit` draws each trail
-  relative to the group's barycentre.
+- **Defaults** — `SystemView(system)` builds every artist from
+  `DEFAULT_KINDS` (spheres, labels, orbit guides, barycentre markers,
+  trails, rings).
+- **Styling nodes** — `overrides={star: {"sphere": {"glow": 0.9}}}` and
+  `overrides={star: {"label": {"font_size": 28}}}`.  Each artist owns its
+  look, so they are styled one at a time; `None` removes one.
+- **Styling guides** — `overrides={orbit: {"guide": {"stroke_color":
+  "#4aa3ff"}}}` restyles the orbit guide without touching the barycentre
+  marker.
+- **Parent-frame trails** — `relative_to` draws each trail relative to
+  the group's barycentre.
 - **A custom artist** — subclass `Artist` and pass a list to
-  `SystemView(system, artists=[...])` for full manual control.
+  `SystemView(system, artists=[...])` for full manual control, or a
+  `kinds={NodeClass: {"name": Artist}}` entry to register it.
 
 ## Scaling
 

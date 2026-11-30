@@ -40,28 +40,21 @@ class DiskArtist(Artist):
     z_index : int, optional
         Manim z-index for the disk.
     name : str, optional
-        Artist name, used by ``node.artist(...)``.  Defaults to
+        Artist name, used by ``view.artist(...)``.  Defaults to
         ``"disk"``.
     """
 
-    def __init__(
-        self,
-        body,
-        *,
-        inner=0.0,
-        outer=1.0,
-        level=1.0,
-        color="#ffb347",
-        layers=8,
-        opacity=0.5,
-        z_index=None,
-        name="disk",
-    ):
-        super().__init__(name=name)
+    inner = 0.0
+    outer = 1.0
+    level = 1.0
+    stroke_color = "#ffb347"
+    layers = 8
+    opacity = 0.5
+
+    def __init__(self, body, *, name="disk", z_index=None, **style):
+        super().__init__(name=name, **style)
         self.body = body
-        self.inner, self.outer, self.level = inner, outer, level
-        self.layers = max(int(layers), 1)
-        self.stroke_color, self.opacity = color, opacity
+        self.layers = max(int(self.layers), 1)
         self.rings = [
             Annulus(inner_radius=1.0, outer_radius=1.0, fill_opacity=0.0, stroke_width=0) for _ in range(self.layers)
         ]
@@ -81,7 +74,7 @@ class DiskArtist(Artist):
         instead of taking them as attributes.  Returning ``None`` means
         "do not draw this frame".
         """
-        st = frame[self.body]
+        st = frame.get_node_state(self.body)
         if not bool(st.active):
             return None
         return (

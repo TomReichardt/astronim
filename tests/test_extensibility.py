@@ -51,25 +51,22 @@ class BreathingGroup(Group):
     def __init__(self, children, *, name=None):
         super().__init__(children, placement=BreathingPlacement(), name=name)
 
-    def build_artists(self):
-        """Draw each child as a dot.
-
-        Declaring the look on the class is the whole "installation"
-        step for the render side: no registry, no separate factory.
-        """
-        return [DotArtist(child) for child in self.children()]
-
 
 class DotArtist(Artist):
     """Draws a node as a dot at its position (no manim needed to test)."""
 
-    def __init__(self, node):
-        super().__init__(name="dot")
+    def __init__(self, node, **style):
+        super().__init__(name="dot", **style)
         self.node = node
         self.last = None
 
     def update_from_frame(self, frame):
-        self.last = np.asarray(frame[self.node].pos, dtype=float)
+        self.last = np.asarray(frame.get_node_state(self.node).pos, dtype=float)
+
+
+#: The whole "installation" step for the render side: one registry entry.
+#: No subclass, no method to override, no change to the view.
+BREATHING_KINDS = {BreathingGroup: {"dot": DotArtist}}
 
 
 def _breathing_system():
@@ -84,21 +81,21 @@ class TestNewPhenomenon:
         # System prepares every placement in the tree; nothing had to be
         # passed in explicitly and there is no registry to update.
         sys = _breathing_system()
-        assert sys.find("breath").placement.system is sys
+        assert sys.get_node_by_name("breath").placement.system is sys
 
     def test_the_generic_evaluator_drives_the_new_placement(self):
         # System.evaluate knows nothing about breathing, yet it places the
         # children correctly because it delegates to the placement.
         sys = _breathing_system()
         frame = sys.evaluate(0.0)
-        a, b = sys.find("a"), sys.find("b")
+        a, b = sys.get_node_by_name("a"), sys.get_node_by_name("b")
         sep = np.linalg.norm(frame.pos[a] - frame.pos[b])
         # At s=0 the radius is 2, so the two children are 4 apart.
         assert np.isclose(sep, 4.0)
 
     def test_the_phenomenon_animates(self):
         sys = _breathing_system()
-        a, b = sys.find("a"), sys.find("b")
+        a, b = sys.get_node_by_name("a"), sys.get_node_by_name("b")
         seps = []
         for s in [0.0, 0.25, 0.5, 0.75]:
             f = sys.evaluate(s)
@@ -106,16 +103,16 @@ class TestNewPhenomenon:
         # The ring pulses, so the separation is not constant.
         assert not np.allclose(seps, seps[0])
 
-    def test_the_render_layer_auto_builds_its_artist(self):
-        # SystemView asks each node for its artists, so the new node type
-        # is drawn without any change to the view.
+    def test_the_render_layer_builds_its_artist_from_the_registry(self):
+        # One registry entry is all the render side needs: the view is
+        # unchanged and knows nothing about breathing.
         sys = _breathing_system()
-        view = SystemView(sys)
+        view = SystemView(sys, kinds=BREATHING_KINDS)
         assert any(isinstance(a, DotArtist) for a in view.artists)
 
     def test_the_view_renders_the_new_phenomenon(self):
         sys = _breathing_system()
-        view = SystemView(sys)
+        view = SystemView(sys, kinds=BREATHING_KINDS)
         view.progress.set_value(0.25)
         view.refresh()
         dots = [a for a in view.artists if isinstance(a, DotArtist)]
@@ -219,11 +216,11 @@ class TestNewPhenomenon:
         g = Group((a, b), placement=BreathingPlacement(), name="breath")
         sys = System(g, TimeMap.linear(0.0, 100.0), speed=RawScale(2.0))
         # No exception, and the placement is still prepared.
-        assert sys.find("breath").placement.system is sys
+        assert sys.get_node_by_name("breath").placement.system is sys
 
     def test_placements_are_isolated(self):
         # Adding a phenomenon must not disturb the built-in physics: each
         # group owns its own placement instance, so there is no shared
         # registry to collide in.
         sys = _breathing_system()
-        assert isinstance(sys.find("breath").placement, BreathingPlacement)
+        assert isinstance(sys.get_node_by_name("breath").placement, BreathingPlacement)

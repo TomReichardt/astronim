@@ -8,19 +8,21 @@ every other manim operation work on it directly.  ``to_manim_color`` and
 samples a node's on-screen path so it can be drawn as a smooth curve;
 ``resolve`` turns a style attribute into a value for one frame.
 
-An artist's look lives in its own attributes, so two artists of the same
-class on one node are styled independently.  Any attribute may be a
-plain value, a :class:`~astronim.quantities.Quantity`, or any callable
-``t -> value``; :func:`resolve` evaluates those per frame, so the look
-can follow the physics.
+An artist's look lives in its own attributes, declared as class
+attributes with defaults, so two artists of the same class are styled
+independently and a style keyword that the class does not declare is a
+``TypeError`` rather than a silently dead attribute.  Any attribute may
+be a plain value, a :class:`~astronim.quantities.Quantity`, or any
+callable ``t -> value``; :func:`resolve` evaluates those per frame, so
+the look can follow the physics.
 
 An artist draws in the system's own 3D space: positions come from the
 frame already converted to scene units, and the camera projects them.
 A flat shape like a disc or a label therefore lies in the plane it was
 built in and is foreshortened when the camera tilts.  To keep a mobject
-facing the camera instead, pass it to :func:`pin_to_frame` with
-``billboard=True``, or call ``camera.add_fixed_orientation_mobjects``
-yourself.
+facing the camera instead, set ``space = "billboard"``; to pin it to
+the screen, set ``space = "hud"``.  :class:`~astronim.render.view.SystemView`
+reads that one attribute and registers the artist accordingly.
 """
 
 import copy
@@ -162,109 +164,147 @@ def vec3(x):
     return np.asarray(x, dtype=float).reshape(3)
 
 
-def _copy_keeping_nodes(value, memo):
-    """Deepcopy ``value``, but keep any :class:`~astronim.nodes.Node` as-is.
+def _style_names(cls):
+    """The style attributes ``cls`` declares as class attributes.
 
-    An artist's attributes are mostly mobjects and style values, which
-    should be copied, plus references to the nodes it draws, which must
-    not be.  Nodes can also be nested inside a container (a trail holds
-    ``orbits=(group, n)``), so containers are rebuilt element by element
-    rather than deep-copied wholesale.
+    An artist's look lives in its own attributes, and the ones that may
+    be set from outside are exactly the ones the class declares with a
+    default.  Anything else is a typo, so :meth:`Artist.__init__`
+    rejects it rather than silently creating a dead attribute.
+
+    Two things are filtered out.  Read-only properties (``billboard``,
+    ``hud``) are derived from ``space``, so they cannot be set.  And
+    manim's ``__init_subclass__`` writes ``animation_overrides`` into
+    every subclass; that is mobject machinery, not style.  Upper-case
+    names are class constants (``ClockArtist.UNITS``), not style.
 
     Parameters
     ----------
-    value : object
-        The attribute value to copy.
-    memo : dict
-        The ``deepcopy`` memo, so shared submobjects stay shared.
+    cls : type
+        The artist class.
 
     Returns
     -------
-    object
-        A copy of ``value`` with node references preserved.
+    set of str
+        The names that may be passed as style keywords.
     """
-    from ..nodes import Node
-
-    if isinstance(value, Node):
-        return value
-    if isinstance(value, tuple):
-        return tuple(_copy_keeping_nodes(v, memo) for v in value)
-    if isinstance(value, list):
-        return [_copy_keeping_nodes(v, memo) for v in value]
-    if isinstance(value, dict):
-        return {k: _copy_keeping_nodes(v, memo) for k, v in value.items()}
-    return copy.deepcopy(value, memo)
+    names = set()
+    for c in cls.__mro__:
+        for k, v in vars(c).items():
+            if k.startswith("_") or k.isupper() or callable(v) or hasattr(v, "__get__"):
+                continue
+            names.add(k)
+        if c is Artist:
+            break
+    names.discard("animation_overrides")
+    return names
 
 
 class Artist(VGroup):
     """Draws one aspect of the system.
 
-    An artist *is* a manim mobject, so everything manim knows how to do
-    to a mobject works on it directly::
+    Subclasses declare their look as class attributes with defaults and
+    build their submobjects in ``__init__``, passing any style keywords
+    straight through to this constructor::
 
-        star.artist("sphere").set_opacity(0.5)
-        star.artist("sphere").move_to(ORIGIN)
+        class Flare(Artist):
+            glow = 0.5
+            stroke_color = "white"
 
-    Subclasses build their submobjects in ``__init__`` and override
-    :meth:`update_from_frame` to redraw themselves from a frame.
+            def __init__(self, body, *, name="flare", **style):
+                super().__init__(name=name, **style)
+                self.body = body
 
-    An artist's look lives in its own attributes, so two artists of the
-    same class on one node are styled independently::
-
-        star.artists = [
-            SphereArtist(star, glow=0.9),
-            SphereArtist(star, glow=0.2, name="inner"),
-        ]
-
-    Any attribute may be a plain value or something time-varying (a
-    :class:`~astronim.quantities.Quantity` or a callable ``t -> value``);
-    :func:`resolve` evaluates those per frame.
+    That makes the style surface explicit: ``Flare(body, glow=0.9)``
+    works, ``Flare(body, glwo=0.9)`` raises ``TypeError``.
 
     Attributes
     ----------
-    name : str
-        What this artist draws (``"sphere"``, ``"label"``, ``"guide"``,
-        ...).  This is manim's own ``Mobject.name``, so it also shows up
-        in ``repr``.  It is not a key: several artists may share a name,
-        and :meth:`~astronim.nodes.Node.artist` returns the first.  Pass
-        a different ``name`` when a node has two artists of one class.
     visible : bool, Quantity, or callable
         Whether to draw this artist.  May be time-varying, so an artist
         can fade in or out with the physics.
+    space : str
+        How the camera should treat this artist:
+
+        * ``"world"`` (default) -- ordinary geometry, projected like
+          everything else.  A ring or a disc really does lie in a plane,
+          so it must foreshorten.
+        * ``"billboard"`` -- a flat shape that must always face the
+          viewer.  A body is a sphere, so its disc must stay circular
+          however the camera is tilted.
+        * ``"hud"`` -- screen furniture (a clock, a caption) that must
+          stay put on screen however the camera moves.
     """
 
-    def __init__(self, *, name=None, **kwargs):
-        super().__init__(name=name, **kwargs)
-        self.visible = True
-        #: Whether this artist draws a flat shape that should always face
-        #: the viewer.  A body is a sphere, so its disc must stay circular
-        #: however the camera is tilted; a ring or a disc really does lie
-        #: in a plane, so it must foreshorten.  ``SystemView.add_to``
-        #: reads this and asks the camera to billboard the artist.
-        self.billboard = False
-        #: Whether this artist is screen furniture -- a clock, a caption --
-        #: that must stay put on screen however the camera moves.
-        #: ``SystemView.add_to`` reads this and pins the artist to the
-        #: frame.
-        self.hud = False
+    visible = True
+    space = "world"
+
+    def __init__(self, *, name=None, **style):
+        super().__init__(name=name)  # name = the key within its subject
+        allowed = _style_names(type(self))
+        # ``VGroup.__init__`` writes a few of its own attributes onto the
+        # instance (``stroke_width``, ``z_index``, ...).  Those would
+        # shadow a subclass's class-level default, so drop them and let
+        # the class attribute show through again.
+        for k in allowed:
+            if k in self.__dict__:
+                del self.__dict__[k]
+        for k, v in style.items():
+            if k not in allowed:
+                raise TypeError(
+                    f"{type(self).__name__} has no style attribute {k!r}; expected one of {sorted(allowed)}"
+                )
+            setattr(self, k, v)
+
+    @property
+    def billboard(self):
+        """Whether this artist must always face the viewer."""
+        return self.space == "billboard"
+
+    @property
+    def hud(self):
+        """Whether this artist is screen furniture."""
+        return self.space == "hud"
 
     def __deepcopy__(self, memo):
-        """Copy this artist, keeping the nodes it draws.
+        """Copy this artist, keeping the subjects it draws.
 
-        An artist holds references to the nodes it draws (``self.body``,
-        ``self.group``, ...).  A plain deepcopy would duplicate those
-        nodes too, and the copy would then look up a node that is not in
-        the system.  Nodes are therefore shared, and everything else --
-        the mobjects, the style attributes -- is copied.
+        An artist holds references to the nodes and events it draws
+        (``self.body``, ``self.group``, ...).  A plain deepcopy would
+        duplicate those too, and the copy would then look up a subject
+        that is not in the system.  Subjects are therefore shared, and
+        everything else -- the mobjects, the style attributes -- is
+        copied.
 
-        This is what lets two views of one system coexist: each gets its
-        own mobjects, so redrawing one does not move the other's.
+        Parameters
+        ----------
+        memo : dict
+            The ``deepcopy`` memo, so shared submobjects stay shared.
+
+        Returns
+        -------
+        Artist
+            The copy.
         """
+        from ..events.base import Event
+        from ..nodes import Node
+
+        def keep(value):
+            if isinstance(value, (Node, Event)):
+                return value
+            if isinstance(value, tuple):
+                return tuple(keep(v) for v in value)
+            if isinstance(value, list):
+                return [keep(v) for v in value]
+            if isinstance(value, dict):
+                return {k: keep(v) for k, v in value.items()}
+            return copy.deepcopy(value, memo)
+
         cls = self.__class__
         new = cls.__new__(cls)
         memo[id(self)] = new
         for key, value in self.__dict__.items():
-            new.__dict__[key] = _copy_keeping_nodes(value, memo)
+            new.__dict__[key] = keep(value)
         return new
 
     def shown(self, frame):
@@ -284,13 +324,6 @@ class Artist(VGroup):
 
     def update_from_frame(self, frame):
         """Redraw this artist from a frame.
-
-        The frame is a complete description of the system at one instant,
-        so this is a *synchronisation*, not an increment: read the state
-        you need and write it onto your submobjects.  It is called once
-        per frame by :class:`~astronim.render.SystemView`, which has
-        already evaluated the system and mapped positions and radii into
-        scene units.
 
         Parameters
         ----------

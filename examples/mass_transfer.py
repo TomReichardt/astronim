@@ -61,7 +61,7 @@ SEP_0 = 1.0  # AU
 SEP_1 = 1.6  # AU (the orbit widens as mass moves to the lighter star)
 
 
-def build_system() -> tuple[System, MassTransfer]:
+def build_system() -> System:
     """A Roche-lobe-overflow binary (no Manim dependency)."""
     # 1. The two stars, at their initial masses.  The event overwrites
     #    the mass histories, so there is no need to write them here.
@@ -71,6 +71,7 @@ def build_system() -> tuple[System, MassTransfer]:
     # 2. The episode, declared once.  It supplies the mass histories, the
     #    rate, and the separation history.
     transfer = MassTransfer(
+        "mt_event",
         donor,
         accretor,
         start=T_START,
@@ -93,8 +94,9 @@ def build_system() -> tuple[System, MassTransfer]:
         binary,
         TimeMap.linear(0, T_END),
         speed=FixedOrbits("binary", 8, gamma=1.0),
+        events=[transfer],
     )
-    return system, transfer
+    return system
 
 
 class MassTransferScene(Scene):
@@ -102,35 +104,31 @@ class MassTransferScene(Scene):
 
     def construct(self):
         self.camera.background_color = "#0b0d12"
-        system, transfer = build_system()
+        system = build_system()
 
         view = SystemView(system)
         view.add_artist(ClockArtist(unit="kyr"))
 
-        # The event itself: a stream of material from the donor to the
-        # accretor, the disk it settles into, and the particles riding
-        # it.  The event builds all three from its own rate, so they
-        # switch on and off together and their brightness tracks how fast
-        # mass is moving.
-        #
-        # The stream follows a ballistic Roche-lobe trajectory integrated
-        # in the corotating frame, so its shape is what the potential
-        # actually gives: it leaves through L1 and either hits the
-        # accretor or swings past it.  The disk is sized by the angular
-        # momentum the stream arrives with, so a head-on hit makes a thin
-        # ring and a near miss makes a wide disk -- no tuning needed.
-        #
-        # Each artist owns its own look, so they are styled one at a time.
-        transfer.artist("stream").stroke_width = 0.85
-        transfer.artist("stream").taper = 0.6
-        transfer.artist("stream").layers = 4
-        transfer.artist("stream").opacity = 0.85
-        transfer.artist("particles").n_particles = 36
-        transfer.artist("particles").cycles = 10.0
-        transfer.artist("particles").particle_size = 0.05
-        for artist in transfer.artists:
-            view.add_artist(artist)
-        view.add_artist(RateArtist(system.find("donor"), transfer.rate))
+        # The event's artists come from the registry, so they are already
+        # in the view; restyle them by name.  The stream follows a
+        # ballistic Roche-lobe trajectory integrated in the corotating
+        # frame, so its shape is what the potential actually gives: it
+        # leaves through L1 and either hits the accretor or swings past
+        # it.  The disk is sized by the angular momentum the stream
+        # arrives with, so a head-on hit makes a thin ring and a near
+        # miss makes a wide disk -- no tuning needed.
+        view.artist("mt_event", "stream").stroke_width = 0.85
+        view.artist("mt_event", "stream").taper = 0.6
+        view.artist("mt_event", "stream").layers = 4
+        view.artist("mt_event", "stream").opacity = 0.85
+        view.artist("mt_event", "particles").n_particles = 36
+        view.artist("mt_event", "particles").cycles = 10.0
+        view.artist("mt_event", "particles").particle_size = 0.05
+
+        # A live readout of the transfer rate, which hides itself when
+        # nothing is being transferred.
+        transfer = system.get_event_by_name("mt_event")
+        view.add_artist(RateArtist(system.get_node_by_name("donor"), transfer.rate))
 
         view.add_to(self)
         self.wait(1)
@@ -139,15 +137,15 @@ class MassTransferScene(Scene):
 
 
 if __name__ == "__main__":
-    sysm, transfer = build_system()
+    sysm = build_system()
     print(sysm.tree_str(0.0), "\n")
 
-    mdot = transfer.rate
+    mdot = sysm.get_event_by_name("mt_event").rate
     print("mass transfer episode:")
     for frac in [0.0, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 1.0]:
         t = frac * T_END
-        d = float(sysm.find("donor").props["mass"](t))
-        a = float(sysm.find("accretor").props["mass"](t))
+        d = float(sysm.get_node_by_name("donor").props["mass"](t))
+        a = float(sysm.get_node_by_name("accretor").props["mass"](t))
         print(
             f"  t={t / 1e3:6.0f} kyr  donor={d:.3f}  accretor={a:.3f}  "
             f"total={d + a:.3f}  Ṁ={float(mdot(t)) * 1e6:+7.2f}×10⁻⁶ M☉/yr"

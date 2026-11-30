@@ -12,10 +12,10 @@ Run with:  uv run python examples/basic_binary.py --disable_caching
 from manim import Scene, config
 
 from astronim import (
-    Body,
     ColorQuantity,
     FixedOrbits,
     OrbitGroup,
+    Star,
     System,
     TimeMap,
 )
@@ -33,8 +33,8 @@ def build_system() -> System:
     """A circular binary with mass ratio q = 0.5 (no Manim dependency)."""
     # Primary of 2 Msun and secondary of 1 Msun (q = 0.5) on a ~100 AU
     # circular orbit.
-    star1 = Body("star1", 2.0, radius=1.0, color=ColorQuantity.blackbody(6000))
-    star2 = Body("star2", 1.0, radius=0.8, color=ColorQuantity.blackbody(4500))
+    star1 = Star("star1", 2.0, radius=1.0, color=ColorQuantity.blackbody(6000))
+    star2 = Star("star2", 1.0, radius=0.8, color=ColorQuantity.blackbody(4500))
 
     binary = OrbitGroup(star1, star2, sep=100.0, ecc=0.0, name="binary")
 

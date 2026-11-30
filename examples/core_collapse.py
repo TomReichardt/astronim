@@ -139,7 +139,7 @@ class CoreCollapse(Scene):
                 system.root,
                 t_boom=T_BOOM,
                 duration=0.10 * T_END,
-                color="#ffe9bd",
+                stroke_color="#ffe9bd",
                 opacity=0.85,
                 z_index=-1,
             )
