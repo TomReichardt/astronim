@@ -11,9 +11,10 @@ Building a visualisation is three steps, each in its own module:
 
 ``SystemView`` is a plain manim ``VGroup``.  It knows nothing about
 cameras, zoom or pan: it draws the system in the system's own units and
-applies one constant scale, ``system.scale``, to convert those units to
-scene units.  Everything about *looking* at the result -- zooming,
-panning, tilting -- is ordinary manim, done on the scene's camera.
+applies one constant unit conversion, :attr:`SystemView.unit`, to turn
+those units into scene units.  Everything about *looking* at the result
+-- zooming, panning, tilting -- is ordinary manim, done on the scene's
+camera.
 
 That means a ``SystemView`` composes like any other mobject::
 
@@ -31,6 +32,7 @@ The camera is only known once the view joins a scene, and artists whose
 
 from manim import ValueTracker, VGroup, linear
 
+from ..scale import fit_scale
 from .assembly import assemble
 from .base import pin_to_frame
 
@@ -69,10 +71,11 @@ class SystemView(VGroup):
         registry cannot express; otherwise prefer ``overrides``.
     progress : float, optional
         Initial progress value.
-    scale : float or None, optional
-        Scene units per system unit.  ``None`` (default) uses
-        ``system.scale``, which fits the system's whole life to the
-        frame.  Pass a number to override it.
+    unit : float or None, optional
+        Scene units per system unit.  ``None`` (default) fits the
+        system's whole life to the frame, which is the right choice for
+        almost every scene.  Pass a number to override it -- a plain unit
+        conversion, not a camera move.
     **kwargs
         Passed to ``VGroup``.
 
@@ -80,8 +83,10 @@ class SystemView(VGroup):
     ----------
     progress : ValueTracker
         The animation progress.
-    scale : float
-        Scene units per system unit.
+    unit : float
+        Scene units per system unit.  Assigning to it re-fits the next
+        frame, so a scene can change the zoom part-way through without
+        touching the physics.
     artists : list of Artist
         The artists, in draw order.
     by_key : dict
@@ -95,48 +100,25 @@ class SystemView(VGroup):
         kinds=None,
         styles=None,
         overrides=None,
-        artists=None,
         *,
         progress: float = 0.0,
-        scale: float | None = None,
+        unit: float | None = None,
         **kwargs,
     ):
         super().__init__(**kwargs)
         self.system = system
         self.progress = ValueTracker(progress)
-        self.scale = float(system.scale if scale is None else scale)
+        # The unit conversion belongs to the view, not the system: two
+        # views of one system may want different zooms, and ``scale`` is
+        # already a method on ``Mobject``.
+        self.unit = float(fit_scale(system) if unit is None else unit)
+        self._camera = None
         self.by_key = assemble(system, kinds, styles, overrides)
         self.artists = []
-        for a in self._chosen(artists):  # order is draw order
+        for a in self.by_key.values():  # order is draw order
             self.add_artist(a)
         self.add_updater(lambda m: m.refresh())
         self.refresh()
-
-    def _chosen(self, artists):
-        """The artists to draw, honouring a manual ``artists=`` override.
-
-        Parameters
-        ----------
-        artists : list, dict, or None
-            The manual override, if any.
-
-        Returns
-        -------
-        list of Artist
-            The artists, in draw order.
-        """
-        if artists is None:
-            return list(self.by_key.values())
-        if isinstance(artists, dict):
-            given = {self.system.resolve(k): v for k, v in artists.items()}
-            out = []
-            for subject in (*self.system.nodes, *self.system.events):
-                if subject in given:
-                    out.extend(given[subject])
-                else:
-                    out.extend(a for (s, _), a in self.by_key.items() if s is subject)
-            return out
-        return list(artists)
 
     def artist(self, subject, name):
         """The artist drawing ``name`` on ``subject``.
@@ -196,22 +178,36 @@ class SystemView(VGroup):
             ``self``, for chaining.
         """
         camera = getattr(scene, "camera", None)
-        billboards = [a for a in self.artists if a.billboard]
-        hud = [a for a in self.artists if a.hud]
+        self._camera = camera
         # Register on the camera rather than the scene, so the view stays
         # one mobject and can still be transformed as a whole.  Use
         # pin_to_frame rather than the camera's own methods: those
         # register only the submobjects that exist right now, and a text
         # artist rebuilds its glyphs every time the label changes.
-        for artist in billboards:
-            pin_to_frame(camera, artist, billboard=True)
-        for artist in hud:
-            pin_to_frame(camera, artist)
+        for artist in self.artists:
+            self._pin(artist)
         scene.add(self)
         return self
 
+    def _pin(self, artist):
+        """Register ``artist`` on the camera if it needs pinning.
+
+        A no-op until :meth:`add_to` has supplied a camera, and on a
+        plain 2D camera, which ignores ``z`` anyway.
+        """
+        if self._camera is None:
+            return
+        if artist.billboard:
+            pin_to_frame(self._camera, artist, billboard=True)
+        elif artist.hud:
+            pin_to_frame(self._camera, artist)
+
     def refresh(self):
         """Evaluate the system and redraw every artist.
+
+        The frame is evaluated in the system's own units and then given
+        this view's :attr:`unit`, so the artists receive scene units and
+        never need to know about the conversion.
 
         Returns
         -------
@@ -219,6 +215,7 @@ class SystemView(VGroup):
             ``self``, for chaining.
         """
         frame = self.system.evaluate(self.progress.get_value())
+        frame.scale = self.unit
         for a in self.artists:
             if a.shown(frame):
                 a.update_from_frame(frame)
@@ -228,6 +225,9 @@ class SystemView(VGroup):
 
     def add_artist(self, artist):
         """Add an artist to this view (e.g. a ``ClockArtist`` overlay).
+
+        Safe to call after :meth:`add_to`: the artist is pinned to the
+        camera straight away if it is a billboard or HUD artist.
 
         Parameters
         ----------
@@ -241,6 +241,7 @@ class SystemView(VGroup):
         """
         self.artists.append(artist)
         self.add(artist)
+        self._pin(artist)
         return self
 
 

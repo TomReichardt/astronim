@@ -24,10 +24,11 @@ To draw a subject differently, pass ``overrides=`` (one subject),
 :class:`Artist` and add it to the registry.
 
 A ``SystemView`` is a plain manim ``VGroup``: it draws in the system's
-own units and applies one constant scale, ``system.scale``, to convert
-them to scene units.  It knows nothing about cameras.  Zooming, panning
-and tilting are ordinary manim, done on the scene's camera -- so a
-``ThreeDCamera`` scene gets a tilted view for free.
+own units and applies one constant unit conversion,
+:attr:`~astronim.render.view.SystemView.unit`, to turn them into scene
+units.  It knows nothing about cameras.  Zooming, panning and tilting
+are ordinary manim, done on the scene's camera -- so a ``ThreeDCamera``
+scene gets a tilted view for free.
 
 Add a view with ``view.add_to(scene)`` rather than ``scene.add(view)``.
 The camera is only known once the view joins a scene, and artists whose

@@ -112,10 +112,12 @@ class Frame:
         Body -> ``{name: value}``; ``'color'`` is ``(..., 3)`` RGB, the
         rest scalar.
     scale : float
-        Scene units per system unit.  The render layer sets this so
-        artists can convert their geometry with :meth:`to_scene`; a frame
-        straight from :meth:`System.evaluate` carries the system's own
-        ``scale``.
+        Scene units per system unit.  A frame straight from
+        :meth:`System.evaluate` carries ``1.0`` -- the system is purely
+        physical.  :class:`~astronim.render.view.SystemView` sets this to
+        its own :attr:`~astronim.render.view.SystemView.unit` before
+        handing the frame to the artists, so they can convert their
+        geometry with :meth:`to_scene`.
     """
 
     system: "System"

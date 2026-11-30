@@ -73,23 +73,27 @@ class TestAssembly:
         assert artist.body is a
         artist.update_from_frame(sys.evaluate(0.5))
 
-    def test_plain_list_manual(self):
-        # A plain list gives full manual control.
+    def test_overrides_remove_every_artist_of_one_subject(self):
+        # The registry builds every default artist, so removing one is a
+        # matter of naming it with ``None``.
         sys = _binary()
         a = sys.get_node_by_name("a")
-        artist = SphereArtist(a)
-        view = SystemView(sys, artists=[artist])
-        assert view.artists == [artist]
-
-    def test_dict_override(self):
-        # A dict gives those subjects exactly those artists.
-        sys = _binary()
-        a = sys.get_node_by_name("a")
-        view = SystemView(sys, artists={a: []})
+        view = SystemView(sys, overrides={a: {"sphere": None, "label": None}})
         a_artists = [x for x in view.artists if getattr(x, "body", None) is a]
         assert a_artists == []
         # Other nodes still get theirs.
         assert any(isinstance(x, SphereArtist) for x in view.artists)
+
+    def test_add_artist_appends_to_the_drawn_set(self):
+        # Extra artists (a clock, a halo) go on top of the registry's.
+        sys = _binary()
+        a = sys.get_node_by_name("a")
+        view = SystemView(sys)
+        before = len(view.artists)
+        extra = SphereArtist(a, name="extra")
+        view.add_artist(extra)
+        assert view.artists[-1] is extra
+        assert len(view.artists) == before + 1
 
     def test_a_subclass_can_be_restyled_through_kinds(self):
         # A project restyles a whole class without editing the library.
@@ -332,7 +336,23 @@ def _transfer_system():
 
 def _projected(view):
     """The frame as the artists see it: positions already in scene units."""
-    return view.system.evaluate(view.progress.get_value())
+    frame = view.system.evaluate(view.progress.get_value())
+    frame.scale = view.unit
+    return frame
+
+
+def _solo(view, *artists):
+    """Draw only ``artists``, the way ``artists=[...]`` used to.
+
+    The registry builds every default artist, so a test that wants to
+    watch one artist in isolation removes the rest through ``overrides``.
+    """
+    for subject in (*view.system.nodes, *view.system.events):
+        view.by_key = {k: a for k, a in view.by_key.items() if k[0] is not subject}
+    view.artists = []
+    for a in artists:
+        view.add_artist(a)
+    return view
 
 
 def _disk_line(r_acc, q=0.5, with_sep=False):
@@ -348,7 +368,7 @@ def _disk_line(r_acc, q=0.5, with_sep=False):
     accretor = Body("accretor", q * (2.0 - 0.5 * done), radius=r_acc)
     g = OrbitGroup(donor, accretor, sep=10.0, name="bin")
     sys = System(g, TimeMap.linear(0.0, 100.0))
-    view = SystemView(sys, artists=[])
+    view = _solo(SystemView(sys))
     view.progress.set_value(0.5)
     view.refresh()
     frame = _projected(view)
@@ -371,7 +391,7 @@ class TestStreamArtists:
         sys = _transfer_system()
         mdot = sys.get_node_by_name("donor").props["mass"].rate()
         stream = StreamArtist("donor", "accretor", mdot)
-        view = SystemView(sys, artists=[stream])
+        view = _solo(SystemView(sys), stream)
         for s in (0.0, 0.2, 0.8, 1.0):
             view.progress.set_value(s)
             view.refresh()
@@ -394,7 +414,7 @@ class TestStreamArtists:
         sys = _transfer_system()
         mdot = sys.get_node_by_name("donor").props["mass"].rate()
         stream = StreamArtist("donor", "accretor", mdot)
-        view = SystemView(sys, artists=[stream])
+        view = _solo(SystemView(sys), stream)
         view.progress.set_value(0.5)
         view.refresh()
         assert max(float(b.get_fill_opacity()) for b in stream.bands) > 0.3
@@ -405,7 +425,7 @@ class TestStreamArtists:
         sys = _transfer_system()
         mdot = sys.get_node_by_name("donor").props["mass"].rate()
         stream = StreamArtist("donor", "accretor", mdot, n_points=40)
-        view = SystemView(sys, artists=[stream])
+        view = _solo(SystemView(sys), stream)
         view.progress.set_value(0.5)
         view.refresh()
         line = _centreline(_projected(view), "donor", "accretor")
@@ -421,7 +441,7 @@ class TestStreamArtists:
         sys = _transfer_system()
         mdot = sys.get_node_by_name("donor").props["mass"].rate()
         stream = StreamArtist("donor", "accretor", mdot, n_points=40, taper=1.0)
-        view = SystemView(sys, artists=[stream])
+        view = _solo(SystemView(sys), stream)
         view.progress.set_value(0.5)
         view.refresh()
         line = _centreline(_projected(view), "donor", "accretor")
@@ -440,7 +460,7 @@ class TestStreamArtists:
         sys = _transfer_system()
         mdot = sys.get_node_by_name("donor").props["mass"].rate()
         stream = StreamArtist("donor", "accretor", mdot, n_points=40, taper=1.0, wide="target")
-        view = SystemView(sys, artists=[stream])
+        view = _solo(SystemView(sys), stream)
         view.progress.set_value(0.5)
         view.refresh()
         line = _centreline(_projected(view), "donor", "accretor")
@@ -466,7 +486,7 @@ class TestStreamArtists:
         sys = _transfer_system()
         mdot = sys.get_node_by_name("donor").props["mass"].rate()
         stream = StreamArtist("donor", "accretor", mdot)
-        view = SystemView(sys, artists=[stream])
+        view = _solo(SystemView(sys), stream)
         view.progress.set_value(0.5)
         view.refresh()
         frame = _projected(view)
@@ -484,7 +504,7 @@ class TestStreamArtists:
         sys = _transfer_system()
         mdot = sys.get_node_by_name("donor").props["mass"].rate()
         stream = StreamArtist("donor", "accretor", mdot)
-        view = SystemView(sys, artists=[stream])
+        view = _solo(SystemView(sys), stream)
         view.progress.set_value(0.5)
         view.refresh()
         line = _centreline(_projected(view), "donor", "accretor")
@@ -504,7 +524,7 @@ class TestStreamArtists:
         sys = _transfer_system()
         mdot = sys.get_node_by_name("donor").props["mass"].rate()
         stream = StreamArtist("donor", "accretor", mdot, layers=4)
-        view = SystemView(sys, artists=[stream])
+        view = _solo(SystemView(sys), stream)
         view.progress.set_value(0.5)
         view.refresh()
         assert len(stream.bands) == 4
@@ -552,7 +572,7 @@ class TestStreamArtists:
         sys = _transfer_system()
         mdot = sys.get_node_by_name("donor").props["mass"].rate()
         parts = StreamParticlesArtist("donor", "accretor", mdot)
-        view = SystemView(sys, artists=[parts])
+        view = _solo(SystemView(sys), parts)
         for s in (0.0, 0.2, 0.8, 1.0):
             view.progress.set_value(s)
             view.refresh()
@@ -564,7 +584,7 @@ class TestStreamArtists:
         sys = _transfer_system()
         mdot = sys.get_node_by_name("donor").props["mass"].rate()
         parts = StreamParticlesArtist("donor", "accretor", mdot)
-        view = SystemView(sys, artists=[parts])
+        view = _solo(SystemView(sys), parts)
         view.progress.set_value(0.5)
         view.refresh()
         line = _centreline(_projected(view), "donor", "accretor")
@@ -579,7 +599,7 @@ class TestStreamArtists:
         sys = _transfer_system()
         mdot = sys.get_node_by_name("donor").props["mass"].rate()
         parts = StreamParticlesArtist("donor", "accretor", mdot, n_particles=40)
-        view = SystemView(sys, artists=[parts])
+        view = _solo(SystemView(sys), parts)
         view.progress.set_value(0.5)
         view.refresh()
         line = _centreline(_projected(view), "donor", "accretor")
@@ -596,7 +616,7 @@ class TestStreamArtists:
         sys = _transfer_system()
         mdot = sys.get_node_by_name("donor").props["mass"].rate()
         parts = StreamParticlesArtist("donor", "accretor", mdot, particle_size=0.09)
-        view = SystemView(sys, artists=[parts])
+        view = _solo(SystemView(sys), parts)
         view.progress.set_value(0.5)
         view.refresh()
         line = _centreline(_projected(view), "donor", "accretor")
@@ -610,7 +630,7 @@ class TestStreamArtists:
         sys = _transfer_system()
         mdot = sys.get_node_by_name("donor").props["mass"].rate()
         parts = StreamParticlesArtist("donor", "accretor", mdot)
-        view = SystemView(sys, artists=[parts])
+        view = _solo(SystemView(sys), parts)
         view.progress.set_value(0.45)
         view.refresh()
         before = np.array([d.get_center() for d in parts.dots])
@@ -625,7 +645,7 @@ class TestStreamArtists:
         stream = StreamArtist("donor", "accretor", Quantity.constant(0.0))
         parts = StreamParticlesArtist("donor", "accretor", Quantity.constant(0.0))
         disk = AccretionDiskArtist("donor", "accretor", Quantity.constant(0.0))
-        view = SystemView(sys, artists=[stream, parts, disk])
+        view = _solo(SystemView(sys), stream, parts, disk)
         view.progress.set_value(0.5)
         view.refresh()
         assert max(float(b.get_fill_opacity()) for b in stream.bands) == 0.0
@@ -636,7 +656,7 @@ class TestStreamArtists:
         sys = _transfer_system()
         mdot = sys.get_node_by_name("donor").props["mass"].rate()
         disk = AccretionDiskArtist("donor", "accretor", mdot)
-        view = SystemView(sys, artists=[disk])
+        view = _solo(SystemView(sys), disk)
         for s in (0.0, 0.2, 0.8, 1.0):
             view.progress.set_value(s)
             view.refresh()
@@ -646,10 +666,10 @@ class TestStreamArtists:
         sys = _transfer_system()
         mdot = sys.get_node_by_name("donor").props["mass"].rate()
         disk = AccretionDiskArtist("donor", "accretor", mdot)
-        view = SystemView(sys, artists=[disk])
+        view = _solo(SystemView(sys), disk)
         view.progress.set_value(0.5)
         view.refresh()
-        frame = sys.evaluate(0.5)
+        frame = _projected(view)
         expected = frame.get_node_state(sys.get_node_by_name("accretor")).pos
         assert np.allclose(disk.rings[0].get_center(), expected, atol=1e-6)
 
@@ -659,7 +679,7 @@ class TestStreamArtists:
         sys = _transfer_system()
         mdot = sys.get_node_by_name("donor").props["mass"].rate()
         disk = AccretionDiskArtist("donor", "accretor", mdot)
-        view = SystemView(sys, artists=[disk])
+        view = _solo(SystemView(sys), disk)
         view.progress.set_value(0.5)
         view.refresh()
         line = _centreline(_projected(view), "donor", "accretor")
@@ -673,7 +693,7 @@ class TestStreamArtists:
         sys = _transfer_system()
         mdot = sys.get_node_by_name("donor").props["mass"].rate()
         disk = AccretionDiskArtist("donor", "accretor", mdot, layers=4)
-        view = SystemView(sys, artists=[disk])
+        view = _solo(SystemView(sys), disk)
         view.progress.set_value(0.5)
         view.refresh()
         ops = [float(r.get_fill_opacity()) for r in disk.rings]
@@ -725,7 +745,7 @@ class TestRingArtist:
         view = _ringed()
         art = next(a for a in view.artists if isinstance(a, RingArtist))
         x, _ = _extents(art.ann.points)
-        assert np.isclose(x, 2.0 * 2.0 * view.scale)
+        assert np.isclose(x, 2.0 * 2.0 * view.unit)
 
 
 class TestBillboarding:
@@ -850,6 +870,46 @@ class TestBillboarding:
         view = _ringed()
         view.add_to(scene)
         assert view in scene.mobjects
+
+    def test_an_artist_added_after_add_to_is_still_pinned(self):
+        # A clock added once the view is already in the scene must still
+        # be pinned, or it drifts with the camera.
+        from manim import Scene, ThreeDCamera
+
+        from astronim.render import ClockArtist
+
+        class Tilted(Scene):
+            def __init__(self, **kwargs):
+                super().__init__(camera_class=ThreeDCamera, **kwargs)
+
+            def construct(self):
+                pass
+
+        scene = Tilted()
+        view = _ringed()
+        view.add_to(scene)
+        clock = ClockArtist()
+        view.add_artist(clock)
+        assert clock.text in scene.camera.fixed_in_frame_mobjects
+
+    def test_a_billboard_added_after_add_to_is_still_pinned(self):
+        from manim import Scene, ThreeDCamera
+
+        from astronim.render.artists.sphere import SphereArtist
+
+        class Tilted(Scene):
+            def __init__(self, **kwargs):
+                super().__init__(camera_class=ThreeDCamera, **kwargs)
+
+            def construct(self):
+                pass
+
+        scene = Tilted()
+        view = _ringed()
+        view.add_to(scene)
+        extra = SphereArtist(view.system.get_node_by_name("planet"), name="extra")
+        view.add_artist(extra)
+        assert extra in scene.camera.fixed_orientation_mobjects
 
 
 class TestPinToFrame:
@@ -989,11 +1049,11 @@ class TestPipeline:
 
         assert fit_scale(_binary(), (14.0, 8.0)) > 0
 
-    def test_fit_scale_matches_the_system_default(self):
+    def test_the_view_fits_the_system_by_default(self):
         from astronim.scale import fit_scale
 
         sys = _binary()
-        assert np.isclose(fit_scale(sys, (14.0, 8.0)), sys.scale)
+        assert np.isclose(SystemView(sys).unit, fit_scale(sys, (14.0, 8.0)))
 
     def test_to_scene_is_the_identity_at_scale_one(self):
         # A frame with no scale leaves points alone, so a caller that has

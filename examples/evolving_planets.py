@@ -93,7 +93,7 @@ class EvolvingPlanets(Scene):
         # past ~1 AU it visibly engulfs the inner planet.  The bodies are
         # exaggerated a little so the planets stay visible, and the scale
         # is measured with that exaggeration applied so they still fit.
-        view = SystemView(system, scale=fit_scale(system, body_scale=3.0))
+        view = SystemView(system, unit=fit_scale(system, body_scale=3.0))
         view.add_artist(ClockArtist(unit="Gyr"))
 
         view.add_to(self)

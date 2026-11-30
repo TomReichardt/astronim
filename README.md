@@ -123,28 +123,32 @@ uv run python my_script.py --disable_caching
 ## Scaling: physical units to the screen
 
 A `System` is **purely physical**.  `System.evaluate()` returns
-positions and radii in your own units (AU, solar radii, ...).  Turning
-them into scene units is a single constant, `system.scale`, measured
-once from the system's whole extent.
+positions and radii in your own units (AU, solar radii, ...) and carries
+no screen geometry at all.  Turning them into scene units is a single
+constant, `SystemView.unit`, fitted once from the system's whole extent.
 
-### One scale for everything
+### One unit for everything
 
 All lengths in a system (orbit separations and body radii) are assumed
 to be in the **same physical units**.  The conversion to scene units is
-then a single linear factor:
+then a single linear factor, owned by the view:
 
 ```python
-system.scale          # scene units per physical unit, e.g. 0.36
+view.unit             # scene units per physical unit, e.g. 0.36
 ```
 
 Because separations and radii share that one factor, drawn sizes are
 physically comparable — a body whose physical radius exceeds an orbit's
 separation visibly reaches past it (e.g. a star engulfing a planet).
 
-### Choosing the scale
+The unit lives on the view rather than the system for two reasons: two
+views of one system may want different zooms, and `scale` is already a
+method on manim's `Mobject`.
 
-`System` measures the scale itself, and `SystemView` uses it.  You can
-override it, or measure it with different knobs:
+### Choosing the unit
+
+`SystemView` fits the system itself.  You can override it, or measure it
+with different knobs:
 
 ```python
 from astronim.render import SystemView
@@ -154,19 +158,19 @@ from astronim.scale import fit_scale
 view = SystemView(system)
 
 # Automatic, with bodies drawn 3x their true size.
-view = SystemView(system, scale=fit_scale(system, body_scale=3.0))
+view = SystemView(system, unit=fit_scale(system, body_scale=3.0))
 
-# Fully explicit: no auto-fit, this scale is used as-is.
-view = SystemView(system, scale=0.06)
+# Fully explicit: no auto-fit, this unit is used as-is.
+view = SystemView(system, unit=0.06)
 ```
 
 | knob | meaning | automatic default |
 | --- | --- | --- |
-| `scale` | scene units per physical unit | fitted to the system's extent |
+| `unit` | scene units per physical unit | fitted to the system's extent |
 | `body_scale` | radius exaggeration factor | `1.0` (faithful) |
 | `margin` | fraction of the frame half-height to fill | `0.9` |
 
-The scale is always **linear**.  Log compression is not a rendering
+The unit is always **linear**.  Log compression is not a rendering
 concern — it changes which orbit is drawn — so it lives on the geometry
 instead (see below).
 
@@ -199,17 +203,20 @@ body that engulfs an orbit visibly does so).
 
 `frame` is the `(width, height)` of the frame in scene units and
 `margin` is the fraction of the frame half-height the largest extent may
-occupy.  Re-measure at any time with `fit_scale()`:
+occupy.  Re-measure at any time with `fit_scale()` and assign it to the
+view's `unit`:
 
 ```python
 from astronim.scale import fit_scale
 
-view.scale = fit_scale(system, frame=(14.222, 8.0), margin=0.9)
-view.scale = fit_scale(system, margin=0.5)   # leave a wide border
+view.unit = fit_scale(system, frame=(14.222, 8.0), margin=0.9)
+view.unit = fit_scale(system, margin=0.5)   # leave a wide border
 ```
 
-This is useful after changing the system, or when a 3D camera changes
-how much of the scene is visible.
+The next `refresh()` picks it up, so the zoom can change part-way
+through a scene without touching the physics.  This is useful after
+changing the system, or when a 3D camera changes how much of the scene
+is visible.
 
 ### Zooming and panning
 
@@ -227,18 +234,23 @@ self.camera.frame.set_width(8.0)          # MovingCameraScene
 
 A system that shrinks or grows dramatically (an inspiralling binary, an
 expanding envelope) keeps its *physical* size on screen, because the
-scale is measured once over the system's whole life.  If you want it to
+unit is fitted once over the system's whole life.  If you want it to
 hold a constant *screen* size instead, that is a camera zoom, and you
 animate it like any other camera move.
 
-### Why the scale is on the System
+### Why the unit is on the view
 
-The scale is a unit conversion — "how many scene units is one AU" — so
-it belongs with the units it converts.  Measuring it once, from the
-system's whole extent, means it is a constant: it never overflows the
-frame, and it never changes under the artists' feet.  `System` still has
-no dependency on manim's frame size beyond the default `(14.222, 8.0)`,
-so it can be inspected and tested purely in physical units.
+The unit is a unit conversion — "how many scene units is one AU" — but
+it is a *rendering* decision, so it belongs to the view.  That keeps
+`System` purely physical: it has no dependency on manim's frame size at
+all, and can be inspected and tested in its own units.  It also means
+two views of one system can use different zooms, and that the name
+`scale` stays free for manim's own `Mobject.scale` method.
+
+Fitting once, from the system's whole extent, makes the unit a constant:
+it never overflows the frame, and it never changes under the artists'
+feet.  Assigning a new `view.unit` re-fits the next frame, so a scene
+can change the zoom part-way through without touching the physics.
 
 ### Who moves when the masses change
 
@@ -900,11 +912,12 @@ turn, so nesting needs no special case.
 
 #### Replacing artists
 
-For full control, pass a plain list of `Artist` objects to `SystemView`.
-A dict `{subject: [artist, ...]}` overrides just those subjects and lets
-the rest come from the registry.
-
-Add extra artists (e.g. a clock) with `view.add_artist(artist)`.
+The registry builds every default artist, so there is no separate
+"manual list" mode: to change what is drawn, name the artist in
+`overrides` (a dict merges into its style, `None` removes it, a factory
+replaces it).  To add something the registry does not know about, use
+`view.add_artist(artist)` — it is pinned to the camera straight away if
+it is a billboard or HUD artist, even after `view.add_to(scene)`.
 
 To draw a custom node type, write the artist and register it — no
 subclass of the node, no method to override:
@@ -945,8 +958,9 @@ def update_from_frame(self, frame):
 
 `frame.progress` is the animation progress (0 to 1) and `frame.now` is
 the simulation time it maps to, both as plain floats.  `frame.scale` is
-the scene units per system unit, and `frame.to_scene(points)` applies it
-— for artists that need to convert a length or a curve.  That is the
+the scene units per system unit — the view's `unit`, written onto the
+frame before the artists see it — and `frame.to_scene(points)` applies
+it, for artists that need to convert a length or a curve.  That is the
 whole interface — an artist never touches the `System` directly.
 
 The key idea: **`System` is the only thing that knows about time and

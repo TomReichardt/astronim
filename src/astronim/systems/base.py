@@ -34,7 +34,7 @@ from ..bodies import Body
 from ..events.base import Event
 from ..nodes import Group, Node, Switch
 from ..placements import PlacementContext
-from ..scale import fit_scale, log_scale, system_extent
+from ..scale import log_scale, system_extent
 from .frame import Frame
 from .timemap import TimeMap
 
@@ -164,25 +164,11 @@ class System:
         # the system's own extent, so it is fixed for the system's life.
         #
         # The span is arbitrary: it is a pure scale factor, and the
-        # system's own ``scale`` cancels it exactly.  Using 1.0 keeps this
-        # layer free of any screen geometry.
-        #
-        # ``scale`` is measured after the map exists, because measuring it
-        # evaluates the system, and a log system's positions are already
-        # compressed.  Both need a placeholder first: evaluating reads
-        # ``scale``, and a log system's evaluation reads ``log_map``.
-        self.scale = 1.0
+        # view's own unit cancels it exactly.  Using 1.0 keeps this layer
+        # free of any screen geometry.
         if self.log:
             lo, hi = system_extent(self)
             self.log_map = log_scale(lo, hi, span=1.0, center=False)
-
-        # The system's own units are whatever its physics uses (AU, solar
-        # radii, log-compressed units), and they can span orders of
-        # magnitude.  ``scale`` is the single constant that converts them
-        # to scene units, measured once over the system's whole life so it
-        # never overflows the frame.  It is a unit conversion, not a camera
-        # move: zooming and panning belong to the scene.
-        self.scale = fit_scale(self)
 
     # -- lookup -----------------------------------------------------------
     def nodes_of(self, cls):
@@ -379,11 +365,11 @@ class System:
         )
         self._place(self.root, ctx)
         if not with_props:
-            return Frame(self, s, t, pos, act, {}, {}, self.scale)
+            return Frame(self, s, t, pos, act, {}, {})
         bodies = self.nodes_of(Body)
         radius = {b: np.asarray(b.props["radius"](t), dtype=float) for b in bodies}
         props = {b: {k: v(t) for k, v in b.props.items()} for b in bodies}
-        return Frame(self, s, t, pos, act, radius, props, self.scale)
+        return Frame(self, s, t, pos, act, radius, props)
 
     # -- diagnostics (delegated to orbit.diagnostics) ---------------------
     def tree_str(self, s: float = 0.0) -> str:

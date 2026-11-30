@@ -186,7 +186,7 @@ def phase_at(t: float) -> str:
     return "neutron star"
 
 
-def _barycentre_pan(system, star, companion, *, ease=0.04, n=2001):
+def _barycentre_pan(system, star, companion, *, unit, ease=0.04, n=2001):
     """A ``s -> (2,)`` pan that keeps the barycentre centred, eased.
 
     The barycentre is a *derived* quantity: when a mass changes, it
@@ -207,6 +207,9 @@ def _barycentre_pan(system, star, companion, *, ease=0.04, n=2001):
         The system to follow.
     star, companion : Node
         The two bodies whose barycentre is tracked.
+    unit : float
+        Scene units per system unit, so the pan is in the same units as
+        the view it moves.
     ease : float, optional
         Fraction of the animation over which the view settles on a new
         barycentre.  ``0`` snaps immediately.
@@ -233,7 +236,7 @@ def _barycentre_pan(system, star, companion, *, ease=0.04, n=2001):
             out[i] = out[i - 1] + alpha * (m[i] - out[i - 1])
         acc += out[:, None] * np.asarray(frame.pos[b], dtype=float)
         total += out
-    target = (acc / np.maximum(total, 1e-30)[:, None])[:, :2] * system.scale
+    target = (acc / np.maximum(total, 1e-30)[:, None])[:, :2] * unit
     return lambda s: np.stack(
         [np.interp(s, s_grid, target[:, 0]), np.interp(s, s_grid, target[:, 1])],
         axis=-1,
@@ -277,7 +280,7 @@ class CoreCollapseTable(Scene):
 
         # Keep the barycentre centred by panning the view -- an ordinary
         # mobject transform, eased so a mass step glides instead of cutting.
-        pan = _barycentre_pan(system, star, companion, ease=0.04)
+        pan = _barycentre_pan(system, star, companion, unit=view.unit, ease=0.04)
         view.add_updater(lambda m: m.move_to([-pan(m.progress.get_value())[0], -pan(m.progress.get_value())[1], 0.0]))
 
         view.add_to(self)

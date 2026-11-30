@@ -247,9 +247,9 @@ draws, each rendered to its own file:
   marker.
 - **Parent-frame trails** — `relative_to` draws each trail relative to
   the group's barycentre.
-- **A custom artist** — subclass `Artist` and pass a list to
-  `SystemView(system, artists=[...])` for full manual control, or a
-  `kinds={NodeClass: {"name": Artist}}` entry to register it.
+- **A custom artist** — subclass `Artist` and register it with a
+  `kinds={NodeClass: {"name": Artist}}` entry, or add one directly with
+  `view.add_artist(artist)`.
 
 ## Scaling
 
@@ -269,17 +269,17 @@ which is exactly the case where the choice of scale matters.
   log-compressed before the Kepler solve, so each decade of distance
   gets equal room. This changes the orbits themselves, which is why it
   lives on the geometry rather than the view.
-- **Body exaggeration** — `SystemView(system, scale=fit_scale(system,
+- **Body exaggeration** — `SystemView(system, unit=fit_scale(system,
   body_scale=8.0))`. The orbits are unchanged but every body is drawn
   eight times larger than its true size, so the planets are visible at
   all.
-- **Explicit scale** — `SystemView(system, scale=0.06)`. An explicit
-  scale is used as-is, with no auto-fit.
-- **Margin** — `SystemView(system, scale=fit_scale(system, margin=0.5))`.
+- **Explicit unit** — `SystemView(system, unit=0.06)`. An explicit unit
+  is used as-is, with no auto-fit.
+- **Margin** — `SystemView(system, unit=fit_scale(system, margin=0.5))`.
   Auto-fit, but only half the frame half-height is used, leaving a wide
   border.
-- **Re-fitting** — `view.scale = fit_scale(system, margin=0.9)` part-way
-  through. Shows that the scale can be changed at any time without
+- **Re-fitting** — `view.unit = fit_scale(system, margin=0.9)` part-way
+  through. Shows that the unit can be changed at any time without
   touching the physics.
 
 The script also prints a numeric table showing how each option maps the

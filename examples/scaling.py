@@ -3,7 +3,7 @@
 
 A ``System`` is purely physical: it knows nothing about the screen.
 Turning its lengths into scene units is a single constant,
-``system.scale``, measured once from the system's whole extent.
+``SystemView.unit``, fitted once from the system's whole extent.
 ``SystemView`` applies it and nothing else -- zooming and panning are
 ordinary manim, done on the scene's camera.  This example renders the
 *same* physical system six ways so the differences are visible side by
@@ -26,14 +26,14 @@ Scenes (each rendered to its own file):
 3. **Body exaggeration** (``body_scale=8.0``) — the orbits are unchanged
    but every body is drawn eight times larger than its true size, so the
    planets are visible at all.
-4. **Explicit scale** (``scale=0.06``) — an explicit scale is used as-is,
+4. **Explicit unit** (``unit=0.06``) — an explicit unit is used as-is,
    with no auto-fit.  Here it is deliberately smaller than the auto-fit,
    so the whole system sits in the middle.
 5. **Margin** (``margin=0.5``) — auto-fit, but only half the frame
    half-height is used, leaving a wide border.
-6. **Re-fitting** (``view.scale = ...``) — starts with a wide margin,
+6. **Re-fitting** (``view.unit = ...``) — starts with a wide margin,
    then re-fits to use the whole frame part-way through, showing that the
-   scale can be changed at any time without touching the physics.
+   unit can be changed at any time without touching the physics.
 
 Run with:  uv run python examples/scaling.py --disable_caching
 """
@@ -118,7 +118,7 @@ class BodyScale(Scene):
         system = build_system()
         # Bodies drawn larger than life must still fit, so the scale is
         # measured with the exaggeration applied.
-        view = SystemView(system, scale=fit_scale(system, body_scale=8.0))
+        view = SystemView(system, unit=fit_scale(system, body_scale=8.0))
         view.add_artist(_clock())
         view.add_to(self)
         self.wait(1)
@@ -127,11 +127,11 @@ class BodyScale(Scene):
 
 
 class ExplicitRange(Scene):
-    """An explicit scale, used as-is: no auto-fit, a smaller scale."""
+    """An explicit unit, used as-is: no auto-fit, a smaller unit."""
 
     def construct(self):
         self.camera.background_color = "#0b0d12"
-        view = SystemView(build_system(), scale=0.06)
+        view = SystemView(build_system(), unit=0.06)
         view.add_artist(_clock())
         view.add_to(self)
         self.wait(1)
@@ -145,7 +145,7 @@ class Margin(Scene):
     def construct(self):
         self.camera.background_color = "#0b0d12"
         system = build_system()
-        view = SystemView(system, scale=fit_scale(system, margin=0.5))
+        view = SystemView(system, unit=fit_scale(system, margin=0.5))
         view.add_artist(_clock())
         view.add_to(self)
         self.wait(1)
@@ -159,14 +159,14 @@ class Refit(Scene):
     def construct(self):
         self.camera.background_color = "#0b0d12"
         system = build_system()
-        view = SystemView(system, scale=fit_scale(system, margin=0.4))
+        view = SystemView(system, unit=fit_scale(system, margin=0.4))
         view.add_artist(_clock())
         view.add_to(self)
         self.wait(1)
         play_progress(self, view, to=0.5, run_time=RUN_TIME / 2)
         # Re-fit in place: the physics is untouched, only the unit
         # conversion changes.
-        view.scale = fit_scale(system, margin=0.9)
+        view.unit = fit_scale(system, margin=0.9)
         self.wait(1)
         play_progress(self, view, to=1.0, run_time=RUN_TIME / 2)
         self.wait(2)

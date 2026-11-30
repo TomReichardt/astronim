@@ -43,6 +43,7 @@ from scipy.integrate import solve_ivp
 
 from astronim import Body, ColorQuantity, Group, System, Table, TimeMap
 from astronim.render import ClockArtist, SystemView, TrailArtist, play_progress
+from astronim.scale import fit_scale
 
 RUN_TIME = 24.0
 
@@ -173,9 +174,9 @@ class FigureEightTable(Scene):
         # the right rule for a round orbit but wasteful for a shape this
         # flat: the figure-eight is about 3:1 wide, so fitting its radius
         # leaves most of the frame empty above and below.  ``SystemView``
-        # takes the scale as an argument, so overriding it is one number
+        # takes the unit as an argument, so overriding it is one number
         # -- still a plain unit conversion, not a camera move.
-        view = SystemView(system, scale=system.scale * 1.75)
+        view = SystemView(system, unit=fit_scale(system) * 1.75)
         view.add_artist(ClockArtist(fmt=lambda t: f"t = {t / PERIOD:.2f} periods"))
 
         # A faint backdrop of the whole tabulated path, so the shape is
