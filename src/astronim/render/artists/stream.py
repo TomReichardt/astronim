@@ -401,12 +401,13 @@ class StreamArtist(Artist):
     opacity = 0.5
     threshold = 1e-3
     n_points = 120
+    dynamic = ("stroke_width", "taper", "stroke_color", "opacity", "threshold")
 
-    def __init__(self, source, target, rate, *, name="stream", z_index=None, **style):
-        super().__init__(name=name, **style)
+    def __init__(self, subject, target, rate, *, name="stream", z_index=None, **style):
+        super().__init__(subject, name=name, **style)
         if self.wide not in ("source", "target"):
             raise ValueError("wide must be 'source' or 'target'")
-        self.source, self.target, self.rate = source, target, rate
+        self.target, self.rate = target, rate
         self.layers = max(int(self.layers), 1)
         self.n_points = int(self.n_points)
         self.stroke_color = to_manim_color(parse_color(self.stroke_color))
@@ -437,7 +438,7 @@ class StreamArtist(Artist):
 
     def update_from_frame(self, frame):
         sysm = frame.system
-        src, tgt = sysm.resolve(self.source), sysm.resolve(self.target)
+        src, tgt = sysm.resolve(self.subject), sysm.resolve(self.target)
         if not (bool(frame.get_node_state(src).active) and bool(frame.get_node_state(tgt).active)):
             self._hide()
             return
@@ -448,7 +449,7 @@ class StreamArtist(Artist):
         if level < self.threshold:
             self._hide()
             return
-        line = _centreline(frame, self.source, self.target)
+        line = _centreline(frame, self.subject, self.target)
         if line is None:
             self._hide()
             return
@@ -545,12 +546,13 @@ class StreamParticlesArtist(Artist):
     seed = 0
     opacity = 0.9
     threshold = 1e-3
+    dynamic = ("cycles", "stroke_color", "particle_size", "min_size", "spread", "opacity", "threshold")
 
-    def __init__(self, source, target, rate, *, name="particles", z_index=None, **style):
-        super().__init__(name=name, **style)
+    def __init__(self, subject, target, rate, *, name="particles", z_index=None, **style):
+        super().__init__(subject, name=name, **style)
         if self.wide not in ("source", "target"):
             raise ValueError("wide must be 'source' or 'target'")
-        self.source, self.target, self.rate = source, target, rate
+        self.target, self.rate = target, rate
         self.stroke_color = to_manim_color(parse_color(self.stroke_color))
         self.offsets = np.arange(self.n_particles, dtype=float) / max(self.n_particles, 1)
         # Fixed lateral offsets, drawn once so the scatter is identical on
@@ -574,7 +576,7 @@ class StreamParticlesArtist(Artist):
 
     def update_from_frame(self, frame):
         sysm = frame.system
-        src, tgt = sysm.resolve(self.source), sysm.resolve(self.target)
+        src, tgt = sysm.resolve(self.subject), sysm.resolve(self.target)
         if not (bool(frame.get_node_state(src).active) and bool(frame.get_node_state(tgt).active)):
             self._hide()
             return
@@ -585,7 +587,7 @@ class StreamParticlesArtist(Artist):
         if level < self.threshold:
             self._hide()
             return
-        line = _centreline(frame, self.source, self.target)
+        line = _centreline(frame, self.subject, self.target)
         if line is None:
             self._hide()
             return
@@ -647,10 +649,11 @@ class AccretionDiskArtist(DiskArtist):
     layers = 8
     opacity = 0.5
     threshold = 1e-3
+    dynamic = ("stroke_color", "opacity", "threshold")
 
-    def __init__(self, source, target, rate, *, z_index=None, **style):
+    def __init__(self, subject, target, rate, *, z_index=None, **style):
         super().__init__(target, z_index=z_index, **style)
-        self.source, self.target, self.rate = source, target, rate
+        self.subject, self.target, self.rate = subject, target, rate
         self._profile = None
 
     def _geometry(self, frame):
@@ -660,7 +663,7 @@ class AccretionDiskArtist(DiskArtist):
         event is not happening, or the stream has no centreline yet).
         """
         sysm = frame.system
-        src, tgt = sysm.resolve(self.source), sysm.resolve(self.target)
+        src, tgt = sysm.resolve(self.subject), sysm.resolve(self.target)
         if not (bool(frame.get_node_state(src).active) and bool(frame.get_node_state(tgt).active)):
             return None
         if self._profile is None:
@@ -669,7 +672,7 @@ class AccretionDiskArtist(DiskArtist):
         level = float(np.interp(frame.progress, sg, strength))
         if level < self.threshold:
             return None
-        line = _centreline(frame, self.source, self.target)
+        line = _centreline(frame, self.subject, self.target)
         if line is None:
             return None
         # ``line.disk`` is where the material would circularise, which is a

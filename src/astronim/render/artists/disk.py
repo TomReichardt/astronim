@@ -3,7 +3,7 @@
 from manim import Annulus
 
 from ...quantities import parse_color
-from ..base import Artist, resolve, to_manim_color, vec3
+from ..base import Artist, to_manim_color, vec3
 
 __all__ = ["DiskArtist"]
 
@@ -40,7 +40,7 @@ class DiskArtist(Artist):
     z_index : int, optional
         Manim z-index for the disk.
     name : str, optional
-        Artist name, used by ``view.artist(...)``.  Defaults to
+        Artist name, used by ``view.find(...)``.  Defaults to
         ``"disk"``.
     """
 
@@ -50,10 +50,10 @@ class DiskArtist(Artist):
     stroke_color = "#ffb347"
     layers = 8
     opacity = 0.5
+    dynamic = ("inner", "outer", "level", "stroke_color", "opacity")
 
-    def __init__(self, body, *, name="disk", z_index=None, **style):
-        super().__init__(name=name, **style)
-        self.body = body
+    def __init__(self, subject, *, name="disk", z_index=None, **style):
+        super().__init__(subject, name=name, **style)
         self.layers = max(int(self.layers), 1)
         self.rings = [
             Annulus(inner_radius=1.0, outer_radius=1.0, fill_opacity=0.0, stroke_width=0) for _ in range(self.layers)
@@ -74,14 +74,15 @@ class DiskArtist(Artist):
         instead of taking them as attributes.  Returning ``None`` means
         "do not draw this frame".
         """
-        st = frame.get_node_state(self.body)
+        st = frame.get_node_state(self.subject)
         if not bool(st.active):
             return None
+        style = self.now(frame)
         return (
             vec3(st.pos),
-            float(resolve(self.inner, frame)),
-            float(resolve(self.outer, frame)),
-            float(resolve(self.level, frame)),
+            float(style["inner"]),
+            float(style["outer"]),
+            float(style["level"]),
         )
 
     def update_from_frame(self, frame):
@@ -93,8 +94,9 @@ class DiskArtist(Artist):
 
     def _draw(self, frame, centre, inner, outer, level):
         """Draw the annuli for one frame."""
-        col = to_manim_color(parse_color(resolve(self.stroke_color, frame)))
-        opacity = float(resolve(self.opacity, frame))
+        style = self.now(frame)
+        col = to_manim_color(parse_color(style["stroke_color"]))
+        opacity = float(style["opacity"])
         # Exposed so a debug overlay can draw the radius this artist used.
         self.centre, self.disk = centre, outer
         for i, ring in enumerate(self.rings):

@@ -133,7 +133,7 @@ class TestSupernovaArtists:
         from astronim.render import ShockwaveArtist
 
         view, boom = self._view()
-        art = view.artist(boom, "shockwave")
+        art = view.find(boom, "shockwave")[0]
         assert isinstance(art, ShockwaveArtist)
         assert art.t_boom == pytest.approx(10.0)
 
@@ -145,6 +145,6 @@ class TestSupernovaArtists:
         binary = OrbitGroup(star, comp, sep=3.0, name="binary")
         boom = Supernova("boom", star, binary, t=10.0, mass=1.4)
         sys = System(binary, TimeMap.linear(0.0, 20.0), events=[boom])
-        view = SystemView(sys, overrides={boom: {"shockwave": None}})
-        with pytest.raises(KeyError):
-            view.artist(boom, "shockwave")
+        view = SystemView(sys)
+        view.remove_artist(boom, "shockwave")
+        assert view.find(boom, "shockwave") == []

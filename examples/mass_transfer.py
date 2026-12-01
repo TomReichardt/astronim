@@ -107,7 +107,7 @@ class MassTransferScene(Scene):
         system = build_system()
 
         view = SystemView(system)
-        view.add_artist(ClockArtist(unit="kyr"))
+        view.add_artist(view, "clock", ClockArtist(unit="kyr"))
 
         # The event's artists come from the registry, so they are already
         # in the view; restyle them by name.  The stream follows a
@@ -117,18 +117,17 @@ class MassTransferScene(Scene):
         # it.  The disk is sized by the angular momentum the stream
         # arrives with, so a head-on hit makes a thin ring and a near
         # miss makes a wide disk -- no tuning needed.
-        view.artist("mt_event", "stream").stroke_width = 0.85
-        view.artist("mt_event", "stream").taper = 0.6
-        view.artist("mt_event", "stream").layers = 4
-        view.artist("mt_event", "stream").opacity = 0.85
-        view.artist("mt_event", "particles").n_particles = 36
-        view.artist("mt_event", "particles").cycles = 10.0
-        view.artist("mt_event", "particles").particle_size = 0.05
+        view.find("mt_event", "stream").set(stroke_width=0.85, taper=0.6, layers=4, opacity=0.85)
+        view.find("mt_event", "particles").set(n_particles=36, cycles=10.0, particle_size=0.05)
 
         # A live readout of the transfer rate, which hides itself when
         # nothing is being transferred.
         transfer = system.get_event_by_name("mt_event")
-        view.add_artist(RateArtist(system.get_node_by_name("donor"), transfer.rate))
+        view.add_artist(
+            view,
+            "rate",
+            RateArtist(system.get_node_by_name("donor"), transfer.rate),
+        )
 
         view.add_to(self)
         self.wait(1)

@@ -61,7 +61,7 @@ class InspirallingBinary(Scene):
         system = build_system()
 
         view = SystemView(system)
-        view.add_artist(ClockArtist(unit="kyr"))
+        view.add_artist(view, "clock", ClockArtist(unit="kyr"))
 
         view.add_to(self)
         self.wait(1)

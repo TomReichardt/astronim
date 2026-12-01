@@ -176,10 +176,12 @@ class CoreCollapseBinary(Scene):
         system = build_system()
 
         view = SystemView(system)
-        view.add_artist(StarfieldArtist())
-        view.add_artist(ClockArtist(unit="Myr"))
-        view.add_artist(CaptionArtist(system.get_node_by_name("progenitor"), phase=phase_at))
+        view.add_artist(view, "starfield", StarfieldArtist())
+        view.add_artist(view, "clock", ClockArtist(unit="Myr"))
+        view.add_artist(view, "caption", CaptionArtist(system.get_node_by_name("progenitor"), phase=phase_at))
         view.add_artist(
+            view,
+            "shockwave",
             ShockwaveArtist(
                 system.get_node_by_name("progenitor"),
                 t_boom=T_BOOM,
@@ -187,7 +189,7 @@ class CoreCollapseBinary(Scene):
                 stroke_color="#ffe9bd",
                 opacity=0.85,
                 z_index=-1,
-            )
+            ),
         )
 
         view.add_to(self)

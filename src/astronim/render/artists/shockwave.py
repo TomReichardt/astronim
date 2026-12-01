@@ -11,7 +11,7 @@ import numpy as np
 from manim import Circle
 
 from ...quantities import parse_color
-from ..base import Artist, resolve, to_manim_color
+from ..base import Artist, to_manim_color
 
 __all__ = ["ShockwaveArtist"]
 
@@ -46,7 +46,7 @@ class ShockwaveArtist(Artist):
         Draw order.  Defaults to ``-1`` so the blast sits behind the
         stars.
     name : str, optional
-        Artist name, used by ``view.artist(...)``.  Defaults to
+        Artist name, used by ``view.find(...)``.  Defaults to
         ``"shockwave"``.
     """
 
@@ -55,10 +55,10 @@ class ShockwaveArtist(Artist):
     n_rings = 3
     flash_radius = 0.55
     max_radius = 3.4
+    dynamic = ("duration", "opacity", "max_radius", "stroke_color")
 
-    def __init__(self, body, *, t_boom, duration, name="shockwave", z_index=-1, **style):
-        super().__init__(name=name, **style)
-        self.body = body
+    def __init__(self, subject, *, t_boom, duration, name="shockwave", z_index=-1, **style):
+        super().__init__(subject, name=name, **style)
         self.t_boom = float(t_boom)
         self.duration = duration
 
@@ -80,10 +80,11 @@ class ShockwaveArtist(Artist):
         frame : Frame
             The evaluated frame.
         """
-        duration = float(resolve(self.duration, frame))
-        opacity = float(resolve(self.opacity, frame))
-        max_radius = float(resolve(self.max_radius, frame))
-        col = to_manim_color(parse_color(resolve(self.stroke_color, frame)))
+        style = self.now(frame)
+        duration = float(style["duration"])
+        opacity = float(style["opacity"])
+        max_radius = float(style["max_radius"])
+        col = to_manim_color(parse_color(style["stroke_color"]))
         u = (frame.now - self.t_boom) / duration
         if not (0.0 <= u <= 1.0):
             self.flash.set_fill(opacity=0.0)
@@ -91,7 +92,7 @@ class ShockwaveArtist(Artist):
                 ring.set_stroke(opacity=0.0)
             return
 
-        centre = [float(v) for v in np.asarray(frame.get_node_state(self.body).pos)[:2]] + [0.0]
+        centre = [float(v) for v in np.asarray(frame.get_node_state(self.subject).pos)[:2]] + [0.0]
 
         # The flash is brief: brightest at the instant of the event.
         flash_op = opacity * max(0.0, 1.0 - u / 0.25) ** 2

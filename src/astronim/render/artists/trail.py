@@ -45,7 +45,7 @@ class TrailArtist(Artist):
     max_points : int, optional
         Maximum number of samples.
     name : str, optional
-        Artist name, used by ``view.artist(...)``.  Defaults to
+        Artist name, used by ``view.find(...)``.  Defaults to
         ``"trail"``.
     """
 
@@ -60,10 +60,10 @@ class TrailArtist(Artist):
     fallback = "lightgrey"
     turn_tol = 0.08
     max_points = 900
+    dynamic = ("stroke_width", "opacity", "stroke_color")
 
-    def __init__(self, node, *, name="trail", **style):
-        super().__init__(name=name, **style)
-        self.node = node
+    def __init__(self, subject, *, name="trail", **style):
+        super().__init__(subject, name=name, **style)
         # ``segments`` is the count; the instance attribute of the same
         # name is the list of mobjects, one per fade step.
         self.segments = [VMobject() for _ in range(self.segments)]
@@ -73,13 +73,14 @@ class TrailArtist(Artist):
     def _colour(self, frame):
         if self.stroke_color is not None:
             return to_manim_color(parse_color(resolve(self.stroke_color, frame)))
-        props = frame.props.get(self.node)
+        props = frame.props.get(self.subject)
         if props is not None:
             return to_manim_color(props["color"])
         return to_manim_color(parse_color(self.fallback))
 
     def update_from_frame(self, frame):
         sysm, s = frame.system, frame.progress
+        style = self.now(frame)
         if self.orbits is not None:
             g, n = self.orbits
             s0 = float(sysm.resolve(g).placement.s_back(s, n))
@@ -91,7 +92,7 @@ class TrailArtist(Artist):
             return
         ss, pts, act = sample_path(
             sysm,
-            self.node,
+            self.subject,
             s0,
             s,
             n_points=self.n_points,
@@ -106,8 +107,8 @@ class TrailArtist(Artist):
             pts = pts + vec3(frame.get_node_state(self.relative_to).pos)
         ss, pts = ss[act], pts[act]
         col = self._colour(frame)
-        width = resolve(self.stroke_width, frame)
-        opacity = resolve(self.opacity, frame)
+        width = style["stroke_width"]
+        opacity = style["opacity"]
         n_seg = len(self.segments)
         if len(pts) < 2:
             for sg in self.segments:

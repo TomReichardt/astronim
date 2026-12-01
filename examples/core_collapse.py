@@ -131,10 +131,12 @@ class CoreCollapse(Scene):
         system = build_system()
 
         view = SystemView(system)
-        view.add_artist(StarfieldArtist())
-        view.add_artist(ClockArtist(unit="Myr"))
-        view.add_artist(CaptionArtist(system.root, phase=phase_at))
+        view.add_artist(view, "starfield", StarfieldArtist())
+        view.add_artist(view, "clock", ClockArtist(unit="Myr"))
+        view.add_artist(view, "caption", CaptionArtist(system.root, phase=phase_at))
         view.add_artist(
+            view,
+            "shockwave",
             ShockwaveArtist(
                 system.root,
                 t_boom=T_BOOM,
@@ -142,7 +144,7 @@ class CoreCollapse(Scene):
                 stroke_color="#ffe9bd",
                 opacity=0.85,
                 z_index=-1,
-            )
+            ),
         )
 
         view.add_to(self)

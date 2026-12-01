@@ -25,7 +25,7 @@ class ClockArtist(Artist):
     corner : manim direction, optional
         Screen corner for the readout.
     name : str, optional
-        Artist name, used by ``view.artist(...)``.  Defaults to
+        Artist name, used by ``view.find(...)``.  Defaults to
         ``"clock"``.
 
     Examples
@@ -36,6 +36,7 @@ class ClockArtist(Artist):
 
     #: Screen furniture: pinned to the corner, not to the world.
     space = "hud"
+    dynamic = ("font_size", "corner")
     fmt = None
     unit = "yr"
     decimals = None
@@ -50,8 +51,8 @@ class ClockArtist(Artist):
         "Gyr": (1e9, 2),
     }
 
-    def __init__(self, *, name="clock", **style):
-        super().__init__(name=name, **style)
+    def __init__(self, subject=None, *, name="clock", **style):
+        super().__init__(subject, name=name, **style)
         if self.fmt is None:
             if self.unit not in self.UNITS:
                 raise ValueError(f"unit must be one of {sorted(self.UNITS)}, got {self.unit!r}")

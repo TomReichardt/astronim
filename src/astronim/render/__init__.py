@@ -18,10 +18,18 @@ In practice step 3 does 2 for you::
     view.add_to(self)
     play_progress(self, view, run_time=40)
 
-To draw a subject differently, pass ``overrides=`` (one subject),
-``styles=`` (one artist class) or ``kinds=`` (one subject class) to
-``SystemView``.  To draw something the library does not have, subclass
-:class:`Artist` and add it to the registry.
+To change how something looks, edit the built view.  There is one
+selector and four verbs::
+
+    view.find(star, "sphere").set(glow=0.9)   # restyle what is there
+    view.find(SphereArtist).set(glow=0.9)     # ... every sphere
+    view.add_artist(star, "halo", Halo)       # draw something new
+    view.remove_artist(star, "label")         # stop drawing something
+    view.replace_artist(star, "sphere", Big)  # swap one for another
+
+To change the look of a whole class before the view is built, pass
+``kinds=``.  To draw something the library does not have, subclass
+:class:`Artist` and add it with ``view.add_artist``.
 
 A ``SystemView`` is a plain manim ``VGroup``: it draws in the system's
 own units and applies one constant unit conversion,

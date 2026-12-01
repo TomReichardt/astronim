@@ -16,32 +16,21 @@ up in :data:`~astronim.render.defaults.DEFAULT_KINDS`, and builds the
 artists that entry names.  Nothing here knows what a ``Body`` or an
 ``OrbitGroup`` is.
 
-Three layers are merged per subject, most specific last:
-
-``DEFAULT_KINDS``
-    The library default, keyed by type.
-``kinds``
-    A caller-supplied table of the same shape, so a project can restyle
-    a whole class without editing the library.
-``overrides``
-    ``{subject: {name: ...}}``, for one subject at a time.  A value of
-    ``None`` removes that artist, a dict tweaks its style keywords, and
-    a factory replaces or adds it.
-
-``styles`` is a fourth, orthogonal knob: ``{factory: {kwarg: value}}``
-applies to every artist built by that factory, so
-``styles={SphereArtist: {"glow": 0.9}}`` makes every sphere glow.
+There is exactly one layer.  A caller who wants a different look edits
+the built view -- ``view.find(...).set(...)``, ``view.add(...)``,
+``view.remove(...)`` -- rather than describing the change up front and
+having it merged here.  That keeps this function a single pass with no
+merge rules to reason about, and it means the view is the one place that
+knows what is currently drawn.
 
 The result is a dict keyed by ``(subject, name)`` rather than a list,
 because a name is how an artist is addressed afterwards::
 
-    view.artist(star, "sphere").glow = 0.9
+    view.find(star, "sphere").set(glow=0.9)
 
 Dicts preserve insertion order, so iterating the values still gives a
 stable draw order.
 """
-
-from functools import reduce
 
 from .defaults import DEFAULT_KINDS
 
@@ -52,8 +41,7 @@ def _split(factory):
     """Normalise a registry entry to a ``(factory, kwargs)`` pair.
 
     A registry entry may be a bare factory or a ``(factory, kwargs)``
-    pair; both mean the same thing, so they are reduced to one shape
-    before merging.
+    pair; both mean the same thing, so they are reduced to one shape.
 
     Parameters
     ----------
@@ -66,35 +54,6 @@ def _split(factory):
         ``(factory, kwargs)``.
     """
     return factory if isinstance(factory, tuple) else (factory, {})
-
-
-def _merge(parts, edits):
-    """Apply one layer of edits to a ``{name: (factory, kwargs)}`` table.
-
-    Parameters
-    ----------
-    parts : dict
-        The table built so far.
-    edits : dict
-        ``{name: None | dict | factory}``.  ``None`` removes the artist,
-        a dict merges into its style keywords, and a factory replaces it
-        (or adds a new one).
-
-    Returns
-    -------
-    dict
-        A new table; the input is not modified.
-    """
-    parts = dict(parts)
-    for name, edit in edits.items():
-        if edit is None:
-            parts.pop(name, None)
-        elif isinstance(edit, dict):
-            factory, kwargs = parts[name]
-            parts[name] = (factory, {**kwargs, **edit})
-        else:
-            parts[name] = _split(edit)
-    return parts
 
 
 def _nearest(table, subject):
@@ -119,7 +78,7 @@ def _nearest(table, subject):
     return next((table[c] for c in type(subject).__mro__ if c in table), {})
 
 
-def assemble(system, kinds=None, styles=None, overrides=None):
+def assemble(system, kinds=None):
     """Build the artists that draw ``system``.
 
     Parameters
@@ -127,33 +86,20 @@ def assemble(system, kinds=None, styles=None, overrides=None):
     system : System
         The system to draw.
     kinds : dict, optional
-        Extra or replacement registry entries, keyed by type.  Merged
-        over :data:`~astronim.render.defaults.DEFAULT_KINDS`, so a
-        project can restyle a whole class without editing the library.
-    styles : dict, optional
-        ``{factory: {kwarg: value}}``, applied to every artist built by
-        that factory.  The way to restyle a class of artist everywhere.
-    overrides : dict, optional
-        ``{subject: {name: ...}}``, for individual subjects.  A value of
-        ``None`` removes that artist, a dict tweaks its style keywords,
-        and a factory replaces or adds it.  Keys may be subjects or
-        their names.
+        Replacement registry entries, keyed by type.  A type named here
+        uses this entry *instead of* the default one, so a project can
+        restyle a whole class without editing the library.  Types not
+        named here keep their default look.
 
     Returns
     -------
     dict
         ``{(subject, name): Artist}``, in draw order.
     """
-    kinds, styles = kinds or {}, styles or {}
-    overrides = {system.resolve(k): v for k, v in (overrides or {}).items()}
+    table = {**DEFAULT_KINDS, **(kinds or {})}
     out = {}
     for subject in (*system.nodes, *system.events):
-        layers = (
-            _nearest(DEFAULT_KINDS, subject),
-            _nearest(kinds, subject),
-            overrides.get(subject, {}),
-        )
-        for name, (make, kwargs) in reduce(_merge, layers, {}).items():
-            style = {**styles.get(make, {}), **kwargs}
-            out[(subject, name)] = make(subject, **style)
+        for name, entry in _nearest(table, subject).items():
+            make, kwargs = _split(entry)
+            out[(subject, name)] = make(subject, **kwargs)
     return out

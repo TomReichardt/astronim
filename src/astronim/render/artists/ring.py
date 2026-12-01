@@ -3,7 +3,7 @@
 from manim import Annulus
 
 from ...quantities import parse_color
-from ..base import Artist, resolve, to_manim_color, vec3
+from ..base import Artist, to_manim_color, vec3
 
 __all__ = ["RingArtist"]
 
@@ -35,21 +35,21 @@ class RingArtist(Artist):
     glow : float, optional
         Relative size of a soft halo (0 = none).
     name : str, optional
-        Artist name, used by ``view.artist(...)``.  Defaults to
+        Artist name, used by ``view.find(...)``.  Defaults to
         ``"ring"``.
     """
 
     glow = 0.0
+    dynamic = ("glow",)
 
-    def __init__(self, ring, *, name="ring", **style):
-        super().__init__(name=name, **style)
-        self.ring = ring
+    def __init__(self, subject, *, name="ring", **style):
+        super().__init__(subject, name=name, **style)
         self._built = False
         self.halo = Annulus(inner_radius=1.0, outer_radius=1.0, fill_opacity=0.0, stroke_width=0)
         self.add(self.halo)
 
     def _build(self, frame):
-        r = frame.system.resolve(self.ring)
+        r = frame.system.resolve(self.subject)
         inner, outer = self._radii(r, frame.scale)
         self.ann = Annulus(
             inner_radius=inner,
@@ -86,8 +86,9 @@ class RingArtist(Artist):
         return Annulus(inner_radius=inner, outer_radius=outer, fill_opacity=1.0, stroke_width=0).points
 
     def update_from_frame(self, frame):
-        r = frame.system.resolve(self.ring)
+        r = frame.system.resolve(self.subject)
         st = frame.get_node_state(r)
+        style = self.now(frame)
         if not self._built:
             self._build(frame)
         centre = vec3(st.pos)
@@ -96,7 +97,7 @@ class RingArtist(Artist):
         self.ann.set_points(self._shape(inner, outer))
         self.ann.move_to(centre)
         self.ann.set_fill(col, opacity=r.opacity if bool(st.active) else 0.0)
-        glow = float(resolve(self.glow, frame))
+        glow = float(style["glow"])
         if glow > 0:
             width = outer - inner
             self.halo.set_points(

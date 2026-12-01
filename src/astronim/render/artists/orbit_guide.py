@@ -4,7 +4,7 @@ import numpy as np
 from manim import VMobject
 
 from ...quantities import parse_color
-from ..base import Artist, resolve, to_manim_color
+from ..base import Artist, to_manim_color
 
 __all__ = ["OrbitGuideArtist"]
 
@@ -25,32 +25,33 @@ class OrbitGuideArtist(Artist):
     opacity : float, optional
         Stroke opacity.
     name : str, optional
-        Artist name, used by ``view.artist(...)``.  Defaults to
+        Artist name, used by ``view.find(...)``.  Defaults to
         ``"guide"``.
     """
 
+    dynamic = ("n", "stroke_color", "stroke_width", "opacity")
     n = 160
     stroke_color = "grey"
     stroke_width = 1.0
     opacity = 0.35
 
-    def __init__(self, group, *, name="guide", **style):
-        super().__init__(name=name, **style)
-        self.group = group
+    def __init__(self, subject, *, name="guide", **style):
+        super().__init__(subject, name=name, **style)
         self.curves = (VMobject(), VMobject())
         for c in self.curves:
             self.add(c)
 
     def update_from_frame(self, frame):
-        g = frame.system.resolve(self.group)
+        g = frame.system.resolve(self.subject)
+        style = self.now(frame)
         on = bool(frame.get_node_state(g).active)
         mech = g.placement
         # more vertices for eccentric ellipses, whose periapsis end curves tightly
         e = float(mech.orbit_state(g, frame.progress)["e"])
-        n = int(resolve(self.n, frame) / np.sqrt(1.0 - e * e))
-        col = to_manim_color(parse_color(resolve(self.stroke_color, frame)))
-        width = resolve(self.stroke_width, frame)
-        opacity = resolve(self.opacity, frame)
+        n = int(style["n"] / np.sqrt(1.0 - e * e))
+        col = to_manim_color(parse_color(style["stroke_color"]))
+        width = style["stroke_width"]
+        opacity = style["opacity"]
         for curve, pts in zip(self.curves, mech.orbit_curve(g, frame.progress, n), strict=False):
             # orbit_curve works in the system's own units; to_scene converts
             # them to scene units.  The camera does the projecting.

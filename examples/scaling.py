@@ -90,7 +90,7 @@ class LinearAuto(Scene):
     def construct(self):
         self.camera.background_color = "#0b0d12"
         view = SystemView(build_system())
-        view.add_artist(_clock())
+        view.add_artist(view, "clock", _clock())
         view.add_to(self)
         self.wait(1)
         play_progress(self, view, to=1.0, run_time=RUN_TIME)
@@ -103,7 +103,7 @@ class LogAuto(Scene):
     def construct(self):
         self.camera.background_color = "#0b0d12"
         view = SystemView(build_system(log=True))
-        view.add_artist(_clock())
+        view.add_artist(view, "clock", _clock())
         view.add_to(self)
         self.wait(1)
         play_progress(self, view, to=1.0, run_time=RUN_TIME)
@@ -119,7 +119,7 @@ class BodyScale(Scene):
         # Bodies drawn larger than life must still fit, so the scale is
         # measured with the exaggeration applied.
         view = SystemView(system, unit=fit_scale(system, body_scale=8.0))
-        view.add_artist(_clock())
+        view.add_artist(view, "clock", _clock())
         view.add_to(self)
         self.wait(1)
         play_progress(self, view, to=1.0, run_time=RUN_TIME)
@@ -132,7 +132,7 @@ class ExplicitRange(Scene):
     def construct(self):
         self.camera.background_color = "#0b0d12"
         view = SystemView(build_system(), unit=0.06)
-        view.add_artist(_clock())
+        view.add_artist(view, "clock", _clock())
         view.add_to(self)
         self.wait(1)
         play_progress(self, view, to=1.0, run_time=RUN_TIME)
@@ -146,7 +146,7 @@ class Margin(Scene):
         self.camera.background_color = "#0b0d12"
         system = build_system()
         view = SystemView(system, unit=fit_scale(system, margin=0.5))
-        view.add_artist(_clock())
+        view.add_artist(view, "clock", _clock())
         view.add_to(self)
         self.wait(1)
         play_progress(self, view, to=1.0, run_time=RUN_TIME)
@@ -160,7 +160,7 @@ class Refit(Scene):
         self.camera.background_color = "#0b0d12"
         system = build_system()
         view = SystemView(system, unit=fit_scale(system, margin=0.4))
-        view.add_artist(_clock())
+        view.add_artist(view, "clock", _clock())
         view.add_to(self)
         self.wait(1)
         play_progress(self, view, to=0.5, run_time=RUN_TIME / 2)

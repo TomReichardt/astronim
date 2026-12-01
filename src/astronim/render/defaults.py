@@ -17,17 +17,23 @@ Each entry maps an artist *name* to a factory.  A factory is one of:
   the event's donor, accretor and rate).
 
 The name is the key an artist is addressed by, so
-``view.artist(star, "sphere")`` finds the sphere and
-``view.artist(transfer, "stream")`` finds the stream.
+``view.find(star, "sphere")`` finds the sphere and
+``view.find(transfer, "stream")`` finds the stream.
 
 Lookup walks the subject's MRO, so the most specific entry wins: a
 ``Star`` gets the ``Star`` entry, a ``Planet`` falls back to ``Body``,
 and a ``Body`` falls back to ``Leaf``.  A type with no entry gets no
 artists -- which is the right default for a bare ``Node`` or ``Event``.
 
-To change the look of one subject, pass ``overrides=`` to
-:class:`~astronim.render.view.SystemView`; to change it for a whole
-class, pass ``styles=``; to change it for everything, edit this table.
+The view is a subject too, but it is a single object rather than a
+class, so it has no entry here.  Its furniture (a clock, a backdrop) is
+added explicitly with ``view.add_artist(view, "clock", ClockArtist)``,
+which keeps this table a pure type -> look mapping.
+
+To change the look of one subject, use ``view.find(...).set(...)``; to
+change it for a whole class, pass ``kinds=`` to
+:class:`~astronim.render.view.SystemView`; to change it for everything,
+edit this table.
 """
 
 from ..bodies import Body, Ring, Star

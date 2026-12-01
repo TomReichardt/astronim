@@ -177,7 +177,7 @@ class FigureEightTable(Scene):
         # takes the unit as an argument, so overriding it is one number
         # -- still a plain unit conversion, not a camera move.
         view = SystemView(system, unit=fit_scale(system) * 1.75)
-        view.add_artist(ClockArtist(fmt=lambda t: f"t = {t / PERIOD:.2f} periods"))
+        view.add_artist(view, "clock", ClockArtist(fmt=lambda t: f"t = {t / PERIOD:.2f} periods"))
 
         # A faint backdrop of the whole tabulated path, so the shape is
         # legible from the first frame.  This is the table drawn
@@ -195,6 +195,8 @@ class FigureEightTable(Scene):
         # once and the three trails overlap into a single curve.
         for star, color in zip(system.get_node_by_name("trio").children(), STAR_COLORS, strict=True):
             view.add_artist(
+                view,
+                f"trail_{star.name}",
                 TrailArtist(
                     star,
                     window=TRAIL_WINDOW,
@@ -202,7 +204,7 @@ class FigureEightTable(Scene):
                     stroke_width=4.0,
                     opacity=1.0,
                     n_points=240,
-                )
+                ),
             )
 
         view.add_to(self)

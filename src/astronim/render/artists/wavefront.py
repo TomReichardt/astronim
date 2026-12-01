@@ -42,7 +42,7 @@ class WavefrontArtist(Artist):
     z_index : int or None, optional
         Draw order (default ``-2``, behind the stars).
     name : str, optional
-        Artist name, used by ``view.artist(...)``.  Defaults to
+        Artist name, used by ``view.find(...)``.  Defaults to
         ``"wavefront"``.
     """
 
@@ -53,10 +53,10 @@ class WavefrontArtist(Artist):
     speed = 3.0
     inner_radius = 0.35
     outer_radius = 3.55
+    dynamic = ("amplitude", "stroke_color", "opacity", "speed", "inner_radius", "outer_radius")
 
-    def __init__(self, node, *, name="wavefront", z_index=-2, **style):
-        super().__init__(name=name, **style)
-        self.node = node
+    def __init__(self, subject, *, name="wavefront", z_index=-2, **style):
+        super().__init__(subject, name=name, **style)
         self.n_rings = max(int(self.n_rings), 1)
         self.stroke_color = to_manim_color(parse_color(self.stroke_color))
         self.rings = [Circle(radius=1.0, stroke_width=3, fill_opacity=0.0) for _ in range(self.n_rings)]
@@ -74,12 +74,14 @@ class WavefrontArtist(Artist):
         frame : Frame
             The evaluated frame.
         """
-        node = frame.system.resolve(self.node)
+        node = frame.system.resolve(self.subject)
         centre = vec3(frame.get_node_state(node).pos)
+        style = self.now(frame)
 
         amp = 1.0
-        if self.amplitude is not None:
-            amp = float(np.clip(self.amplitude(frame.now), 0.0, 1.0))
+        if style["amplitude"] is not None:
+            # ``now`` has already resolved the callable at this frame.
+            amp = float(np.clip(style["amplitude"], 0.0, 1.0))
         if amp <= 1e-3:
             for ring in self.rings:
                 ring.set_stroke(opacity=0.0)
@@ -87,11 +89,11 @@ class WavefrontArtist(Artist):
 
         # Each ring is at a different phase of the same outward march.
         phase = frame.progress
-        span = self.outer_radius - self.inner_radius
+        span = style["outer_radius"] - style["inner_radius"]
         for i, ring in enumerate(self.rings):
-            u = (phase * self.speed + i / self.n_rings) % 1.0
-            radius = self.inner_radius + span * u
+            u = (phase * style["speed"] + i / self.n_rings) % 1.0
+            radius = style["inner_radius"] + span * u
             ring.set_points(Circle(radius=radius, stroke_width=3, fill_opacity=0.0).points)
             ring.move_to(centre)
             # Fade out as the front travels, so there is no hard edge.
-            ring.set_stroke(self.stroke_color, width=3, opacity=self.opacity * amp * (1.0 - u) ** 1.5)
+            ring.set_stroke(style["stroke_color"], width=3, opacity=style["opacity"] * amp * (1.0 - u) ** 1.5)

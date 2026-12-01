@@ -65,12 +65,12 @@ class SupernovaBinary(Scene):
         system = build_system()
 
         view = SystemView(system)
-        view.add_artist(ClockArtist(unit="yr", decimals=1))
+        view.add_artist(view, "clock", ClockArtist(unit="yr", decimals=1))
 
         # The event's shockwave comes from the registry, so the explosion
         # reads as an explosion rather than as a star quietly changing
         # size.  Restyle it by name.
-        view.artist("boom", "shockwave").max_radius = 4.0
+        view.find("boom", "shockwave").set(max_radius=4.0)
 
         view.add_to(self)
         self.wait(1)

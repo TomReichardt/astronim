@@ -36,21 +36,21 @@ class CaptionArtist(Artist):
     corner : str, optional
         Which corner to sit in (default ``"lower_left"``).
     name : str, optional
-        Artist name, used by ``view.artist(...)``.  Defaults to
+        Artist name, used by ``view.find(...)``.  Defaults to
         ``"caption"``.
     """
 
     #: Screen furniture: pinned to the corner, not to the world.
     space = "hud"
+    dynamic = ("phase", "unit", "font_size", "stroke_color")
     phase = None
     unit = "M☉"
     font_size = 26
     stroke_color = "#cfd6e4"
     corner = "lower_left"
 
-    def __init__(self, body, *, name="caption", **style):
-        super().__init__(name=name, **style)
-        self.body = body
+    def __init__(self, subject, *, name="caption", **style):
+        super().__init__(subject, name=name, **style)
         self.font_size = int(self.font_size)
         self.stroke_color = to_manim_color(parse_color(self.stroke_color))
 
@@ -76,7 +76,7 @@ class CaptionArtist(Artist):
             The evaluated frame.
         """
         t = frame.now
-        mass = float(np.asarray(self.body.mass_at(t)))
+        mass = float(np.asarray(self.subject.mass_at(t)))
         label = (self.phase(t) if self.phase else "", f"{mass:.1f} {self.unit}")
         if label != self._last:
             self._last = label

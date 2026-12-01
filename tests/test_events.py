@@ -123,9 +123,9 @@ class TestMassTransfer:
         g = OrbitGroup(donor, accretor, sep=10.0, name="bin")
         sys = System(g, TimeMap.linear(0.0, 10.0), events=[tr])
         view = SystemView(sys)
-        assert isinstance(view.artist(tr, "stream"), StreamArtist)
-        assert isinstance(view.artist(tr, "particles"), StreamParticlesArtist)
-        assert isinstance(view.artist(tr, "disk"), AccretionDiskArtist)
+        assert isinstance(view.find(tr, "stream")[0], StreamArtist)
+        assert isinstance(view.find(tr, "particles")[0], StreamParticlesArtist)
+        assert isinstance(view.find(tr, "disk")[0], AccretionDiskArtist)
 
     def test_its_artists_are_driven_by_the_event_rate(self):
         from astronim import OrbitGroup, System, TimeMap
@@ -137,7 +137,7 @@ class TestMassTransfer:
         sys = System(g, TimeMap.linear(0.0, 10.0), events=[tr])
         view = SystemView(sys)
         for name in ("stream", "particles", "disk"):
-            assert view.artist(tr, name).rate is tr.rate
+            assert view.find(tr, name)[0].rate is tr.rate
 
     def test_an_event_name_must_be_unique(self):
         from astronim import OrbitGroup, System, TimeMap

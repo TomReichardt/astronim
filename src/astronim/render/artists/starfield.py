@@ -32,20 +32,21 @@ class StarfieldArtist(Artist):
         Draw order.  Defaults to ``-10`` so the field sits behind
         everything.
     name : str, optional
-        Artist name, used by ``view.artist(...)``.  Defaults to
+        Artist name, used by ``view.find(...)``.  Defaults to
         ``"starfield"``.
     """
 
     #: A backdrop, not part of the system: it should not tilt with the
     #: camera, or the stars would slide around as the view rotates.
     space = "hud"
+    dynamic = ("stroke_color",)
     n = 220
     seed = 7
     stroke_color = "#8fa3c8"
     extent = (7.0, 4.0)
 
-    def __init__(self, *, name="starfield", z_index=-10, **style):
-        super().__init__(name=name, **style)
+    def __init__(self, subject=None, *, name="starfield", z_index=-10, **style):
+        super().__init__(subject, name=name, **style)
         rng = np.random.default_rng(self.seed)
         half_w, half_h = self.extent
         self.dots = VGroup()

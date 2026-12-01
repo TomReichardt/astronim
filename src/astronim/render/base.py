@@ -30,7 +30,15 @@ import copy
 import numpy as np
 from manim import ManimColor, VGroup
 
-__all__ = ["Artist", "pin_to_frame", "to_manim_color", "vec3", "sample_path", "resolve"]
+__all__ = [
+    "Artist",
+    "pin_to_frame",
+    "unpin_from_frame",
+    "to_manim_color",
+    "vec3",
+    "sample_path",
+    "resolve",
+]
 
 
 def pin_to_frame(camera, mobject, *, billboard=False):
@@ -92,7 +100,48 @@ def pin_to_frame(camera, mobject, *, billboard=False):
         known = family
 
     mobject.add_updater(sync)
+    # Remembered so ``unpin_from_frame`` can take it off again.
+    mobject._pin_updater = sync
     sync(mobject)
+    return mobject
+
+
+def unpin_from_frame(camera, mobject, *, billboard=False):
+    """Undo :func:`pin_to_frame`.
+
+    Removing an artist from a view has to take its pinning with it, or
+    the camera keeps a reference to a mobject that is no longer drawn
+    and keeps re-registering its family every frame.
+
+    Parameters
+    ----------
+    camera : Camera
+        The scene's camera.  A camera without the fixed-mobject API is
+        ignored, matching :func:`pin_to_frame`.
+    mobject : Mobject
+        The mobject to unpin.
+    billboard : bool, optional
+        Which registry to leave, matching the ``billboard`` argument
+        that pinned it.
+
+    Returns
+    -------
+    Mobject
+        ``mobject``, for chaining.
+    """
+    if billboard:
+        remove = getattr(camera, "remove_fixed_orientation_mobjects", None)
+    else:
+        remove = getattr(camera, "remove_fixed_in_frame_mobjects", None)
+    if remove is None:
+        return mobject
+    # The updater ``pin_to_frame`` installed is the one that keeps
+    # re-registering the family, so it has to go too.
+    updater = getattr(mobject, "_pin_updater", None)
+    if updater is not None:
+        mobject.remove_updater(updater)
+        mobject._pin_updater = None
+    remove(*mobject.get_family())
     return mobject
 
 
@@ -234,13 +283,30 @@ class Artist(VGroup):
           however the camera is tilted.
         * ``"hud"`` -- screen furniture (a clock, a caption) that must
           stay put on screen however the camera moves.
+    dynamic : tuple of str
+        The style attributes that may be a callable ``frame -> value``
+        and are therefore re-resolved every frame.  Everything else is
+        read once, in ``__init__``, and is static thereafter.
+
+        This is what makes ``view.find(...).set(glow=...)`` honest: a
+        name in ``dynamic`` takes effect on the next frame, and a name
+        outside it is a structural attribute (``n_particles``,
+        ``layers``) that sizes the mobject's children and so cannot be
+        changed after construction.
+    subject : Node, Event or None
+        What this artist draws.  Set by :meth:`Artist.__init__` from the
+        first positional argument, so every artist has one uniform way
+        to reach its subject without each subclass storing its own
+        ``self.body`` / ``self.group`` / ``self.node``.
     """
 
     visible = True
     space = "world"
+    dynamic = ()
 
-    def __init__(self, *, name=None, **style):
+    def __init__(self, subject=None, *, name=None, **style):
         super().__init__(name=name)  # name = the key within its subject
+        self.subject = subject
         allowed = _style_names(type(self))
         # ``VGroup.__init__`` writes a few of its own attributes onto the
         # instance (``stroke_width``, ``z_index``, ...).  Those would
@@ -270,7 +336,7 @@ class Artist(VGroup):
         """Copy this artist, keeping the subjects it draws.
 
         An artist holds references to the nodes and events it draws
-        (``self.body``, ``self.group``, ...).  A plain deepcopy would
+        (``self.subject``, ``self.source``, ...).  A plain deepcopy would
         duplicate those too, and the copy would then look up a subject
         that is not in the system.  Subjects are therefore shared, and
         everything else -- the mobjects, the style attributes -- is
@@ -321,6 +387,34 @@ class Artist(VGroup):
             ``visible`` resolved for this frame.
         """
         return bool(resolve(self.visible, frame))
+
+    def now(self, frame):
+        """This artist's style attributes, resolved for ``frame``.
+
+        Every name in :attr:`dynamic` is resolved through
+        :func:`resolve`, so a plain value comes back unchanged and a
+        callable or :class:`~astronim.quantities.Quantity` is evaluated
+        at the frame's simulation time.  The result is a dict of plain
+        values, ready to draw with::
+
+            style = self.now(frame)
+            self.disc.set_fill(style["stroke_color"], opacity=style["opacity"])
+
+        Attributes outside :attr:`dynamic` are not included: they are
+        structural (they size the mobject's children) and are read once,
+        in ``__init__``.
+
+        Parameters
+        ----------
+        frame : Frame
+            The evaluated frame.
+
+        Returns
+        -------
+        dict
+            ``{name: value}`` for each dynamic attribute.
+        """
+        return {name: resolve(getattr(self, name), frame) for name in self.dynamic}
 
     def update_from_frame(self, frame):
         """Redraw this artist from a frame.

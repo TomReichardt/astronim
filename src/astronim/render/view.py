@@ -28,18 +28,92 @@ artists place their mobjects in 3D and the camera projects them.
 Add a view with ``view.add_to(scene)`` rather than ``scene.add(view)``.
 The camera is only known once the view joins a scene, and artists whose
 ``space`` is ``"billboard"`` or ``"hud"`` need to be registered on it.
+
+Editing the artists
+-------------------
+The view is the one place that knows what is currently drawn, so it is
+also the place to change it.  There is one selector and four verbs::
+
+    view.find(star, "sphere").set(glow=0.9)   # restyle what is there
+    view.find(SphereArtist).set(glow=0.9)     # ... every sphere
+    view.find().set(opacity=0.5)              # ... everything
+    view.add_artist(star, "halo", Halo)       # draw something new
+    view.remove_artist(star, "label")         # stop drawing something
+    view.replace_artist(star, "sphere", Big)  # swap one for another
+
+The view itself is a subject, so its own furniture is addressed the same
+way: ``view.add_artist(view, "clock", ClockArtist)`` puts a clock on the
+view, and ``view.find(view, "clock")`` finds it again.  Nothing is added
+to the view by default -- a scene asks for the furniture it wants.
+
+These verbs are named ``*_artist`` rather than ``add``/``remove``/
+``replace`` because a ``SystemView`` is a manim ``VGroup``, and those
+three names are already mobject operations -- ``VGroup.__init__`` calls
+``self.add(...)`` itself.  Overriding them would break the mobject.
+
+Do structure edits first.  ``find`` returns the artists that exist *at
+that moment*, so a type-wide ``set`` cannot reach an artist added after
+it.
 """
 
 from manim import ValueTracker, VGroup, linear
 
 from ..scale import fit_scale
 from .assembly import assemble
-from .base import pin_to_frame
+from .base import Artist, pin_to_frame, unpin_from_frame
 
-__all__ = ["SystemView", "play_progress", "DEFAULT_FRAME"]
+__all__ = ["SystemView", "Selection", "play_progress", "DEFAULT_FRAME"]
 
 #: Default manim frame size in scene units (width, height).
 DEFAULT_FRAME = (14.222, 8.0)
+
+
+class Selection(list):
+    """The artists a :meth:`SystemView.find` matched.
+
+    A plain list of artists, plus :meth:`set` for the common case of
+    restyling all of them at once.  Being a list means it can be
+    iterated, indexed and unpacked like any other sequence::
+
+        for artist in view.find(SphereArtist):
+            ...
+
+        sphere, label = view.find(star)
+    """
+
+    def set(self, **attrs):
+        """Set style attributes on every artist in the selection.
+
+        Only attributes the artist declares as style are accepted, and
+        only ones that are *not* callable.  That second check is what
+        stops ``set(scale=2.0)`` from quietly replacing manim's
+        ``Mobject.scale`` method with a number -- the same hazard that
+        made the view's own unit conversion a ``unit`` rather than a
+        ``scale``.
+
+        Parameters
+        ----------
+        **attrs
+            Style attribute names and their new values.
+
+        Returns
+        -------
+        Selection
+            ``self``, so calls can be chained.
+
+        Raises
+        ------
+        AttributeError
+            If an artist has no such style attribute, or if the
+            attribute is a method.
+        """
+        for artist in self:
+            for name, value in attrs.items():
+                current = getattr(artist, name, None)
+                if not hasattr(artist, name) or callable(current):
+                    raise AttributeError(f"{type(artist).__name__} has no style attribute {name!r}")
+                setattr(artist, name, value)
+        return self
 
 
 class SystemView(VGroup):
@@ -52,23 +126,9 @@ class SystemView(VGroup):
     system : System
         The system to render.
     kinds : dict, optional
-        Extra or replacement registry entries, keyed by type.  Merged
-        over :data:`~astronim.render.defaults.DEFAULT_KINDS`, so a
-        project can restyle a whole class without editing the library.
-    styles : dict, optional
-        ``{factory: {kwarg: value}}``, applied to every artist built by
-        that factory.
-    overrides : dict, optional
-        ``{subject: {name: ...}}``, for individual subjects.  A value of
-        ``None`` removes that artist, a dict tweaks its style keywords,
-        and a factory replaces or adds it.  See
-        :func:`~astronim.render.assembly.assemble`.
-    artists : list or dict, optional
-        Full manual control, bypassing the registry.  A list is used as
-        the whole set, in that order; a dict ``{subject: [artist, ...]}``
-        gives those subjects exactly those artists and lets the rest use
-        the registry.  Use this when you want to draw something the
-        registry cannot express; otherwise prefer ``overrides``.
+        Replacement registry entries, keyed by type.  A type named here
+        uses this entry instead of the default one, so a project can
+        restyle a whole class without editing the library.
     progress : float, optional
         Initial progress value.
     unit : float or None, optional
@@ -91,15 +151,13 @@ class SystemView(VGroup):
         The artists, in draw order.
     by_key : dict
         ``{(subject, name): Artist}``, the same artists keyed by what
-        they draw.  Use :meth:`artist` rather than indexing this.
+        they draw.  Use :meth:`find` rather than indexing this.
     """
 
     def __init__(
         self,
         system,
         kinds=None,
-        styles=None,
-        overrides=None,
         *,
         progress: float = 0.0,
         unit: float | None = None,
@@ -112,41 +170,238 @@ class SystemView(VGroup):
         # views of one system may want different zooms, and ``scale`` is
         # already a method on ``Mobject``.
         self.unit = float(fit_scale(system) if unit is None else unit)
-        self._camera = None
-        self.by_key = assemble(system, kinds, styles, overrides)
+        self._scene = None
+        self.by_key = assemble(system, kinds)
         self.artists = []
-        for a in self.by_key.values():  # order is draw order
-            self.add_artist(a)
+        for artist in self.by_key.values():  # order is draw order
+            self._mount(artist)
         self.add_updater(lambda m: m.refresh())
         self.refresh()
 
-    def artist(self, subject, name):
-        """The artist drawing ``name`` on ``subject``.
+    # -- selecting --------------------------------------------------------
 
-        The way to restyle one artist after the view is built::
-
-            view.artist(star, "sphere").glow = 0.9
-            view.artist(transfer, "stream").taper = 0.6
+    def _subjects(self, target):
+        """The subjects ``target`` names.
 
         Parameters
         ----------
-        subject : str, Node or Event
-            The subject the artist draws, or its name.
+        target : SystemView, type, Node, Event or str
+            The view itself, an artist class, a subject class, or one
+            subject (by object or by name).
+
+        Returns
+        -------
+        list
+            The matching subjects.
+        """
+        if target is self:
+            return [self]
+        if isinstance(target, type):
+            return [s for s in (*self.system.nodes, *self.system.events) if isinstance(s, target)]
+        return [self.system.resolve(target)]
+
+    def find(self, target=None, name=None):
+        """The artists matching ``target`` and ``name``.
+
+        Parameters
+        ----------
+        target : SystemView, type, Node, Event or str, optional
+            What to match:
+
+            * ``None`` -- every artist in the view.
+            * the view itself -- the view's own furniture (clock,
+              starfield, ...).
+            * an :class:`~astronim.render.base.Artist` subclass -- every
+              artist of that class, whatever it draws.
+            * a subject class -- every artist drawing a subject of that
+              type.
+            * a node, event or name -- the artists drawing that subject.
+        name : str, optional
+            The artist's name within its subject (``"sphere"``,
+            ``"stream"``, ...).  Omit to match every name.
+
+        Returns
+        -------
+        Selection
+            The matching artists, in draw order.  Empty if nothing
+            matches.
+
+        Examples
+        --------
+        >>> view.find(star, "sphere").set(glow=0.9)  # doctest: +SKIP
+        >>> view.find(SphereArtist).set(glow=0.9)  # doctest: +SKIP
+        >>> view.find().set(opacity=0.5)  # doctest: +SKIP
+        """
+        by_class = isinstance(target, type) and issubclass(target, Artist)
+        subjects = None if target is None or by_class else self._subjects(target)
+        out = Selection()
+        for (subject, artist_name), artist in self.by_key.items():
+            if name is not None and artist_name != name:
+                continue
+            if by_class and not isinstance(artist, target):
+                continue
+            if subjects is not None and subject not in subjects:
+                continue
+            out.append(artist)
+        return out
+
+    # -- editing ----------------------------------------------------------
+
+    def add_artist(self, target, name, make, **style):
+        """Draw a new artist on ``target``.
+
+        Parameters
+        ----------
+        target : SystemView, Node, Event or str
+            The subject to draw on.  Must name exactly one subject.
         name : str
-            The artist's name within that subject (``"sphere"``,
-            ``"stream"``, ...).
+            The artist's name within that subject.  Must not already be
+            taken -- use :meth:`replace_artist` to swap an existing one.
+        make : type, callable or Artist
+            The artist class, a factory ``subject -> Artist``, or a
+            ready-made artist instance.  An instance is used as it is,
+            which is the way to add an artist that needs more than one
+            subject (a stream needs a donor, an accretor and a rate).
+        **style
+            Style keywords for the artist.  Not allowed with an
+            instance, which is already built.
 
         Returns
         -------
         Artist
-            The matching artist.
+            The artist that was added.
 
         Raises
         ------
         KeyError
-            If the subject has no artist with that name.
+            If ``target`` names more than one subject, or if the name is
+            already taken.
         """
-        return self.by_key[(self.system.resolve(subject), name)]
+        subject = self._one(target)
+        key = (subject, name)
+        if key in self.by_key:
+            raise KeyError(f"{subject!r} already has an artist named {name!r}; use replace_artist()")
+        if isinstance(make, Artist):
+            if style:
+                raise TypeError("style keywords cannot be given with a ready-made artist")
+            artist = make
+        else:
+            artist = make(subject, **style)
+        self.by_key[key] = artist
+        self._mount(artist)
+        return artist
+
+    def replace_artist(self, target, name, make, **style):
+        """Swap the artist named ``name`` on ``target`` for a new one.
+
+        Parameters
+        ----------
+        target : SystemView, Node, Event or str
+            The subject whose artist to replace.
+        name : str
+            The artist's name within that subject.
+        make : type or callable
+            The replacement artist class, or a factory.
+        **style
+            Style keywords for the new artist.
+
+        Returns
+        -------
+        Artist
+            The new artist.
+        """
+        self.remove_artist(target, name)
+        return self.add_artist(target, name, make, **style)
+
+    def remove_artist(self, target, name):
+        """Stop drawing the artist named ``name`` on ``target``.
+
+        The artist is taken out of the view, out of :attr:`by_key`, and
+        off the camera if it was pinned there, so nothing keeps drawing
+        or re-registering it.
+
+        Parameters
+        ----------
+        target : SystemView, Node, Event or str
+            The subject whose artist to remove.
+        name : str
+            The artist's name within that subject.
+
+        Returns
+        -------
+        Artist
+            The artist that was removed.
+
+        Raises
+        ------
+        KeyError
+            If there is no such artist.
+        """
+        subject = self._one(target)
+        artist = self.by_key.pop((subject, name))
+        self.artists.remove(artist)
+        self._unpin(artist)
+        VGroup.remove(self, artist)
+        return artist
+
+    def _one(self, target):
+        """Resolve ``target`` to exactly one subject.
+
+        Parameters
+        ----------
+        target : SystemView, Node, Event or str
+            The subject reference.
+
+        Returns
+        -------
+        Node, Event or SystemView
+            The single subject.
+
+        Raises
+        ------
+        KeyError
+            If ``target`` names no subject or more than one.
+        """
+        subjects = self._subjects(target)
+        if len(subjects) != 1:
+            raise KeyError(f"{target!r} names {len(subjects)} subjects; expected exactly one")
+        return subjects[0]
+
+    # -- drawing ----------------------------------------------------------
+
+    def _mount(self, artist):
+        """Add ``artist`` to the mobject tree and pin it if it needs it."""
+        self.artists.append(artist)
+        VGroup.add(self, artist)
+        self._pin(artist)
+
+    def _pin(self, artist):
+        """Register ``artist`` on the camera if it needs pinning.
+
+        A no-op until :meth:`add_to` has supplied a camera, and on a
+        plain 2D camera, which ignores ``z`` anyway.
+        """
+        if self._scene is None:
+            return
+        camera = getattr(self._scene, "camera", None)
+        if camera is None:
+            return
+        if artist.billboard:
+            pin_to_frame(camera, artist, billboard=True)
+        elif artist.hud:
+            pin_to_frame(camera, artist)
+
+    def _unpin(self, artist):
+        """Undo :meth:`_pin` for an artist that is leaving the view."""
+        if self._scene is None:
+            return
+        camera = getattr(self._scene, "camera", None)
+        if camera is None:
+            return
+        if artist.billboard:
+            unpin_from_frame(camera, artist, billboard=True)
+        elif artist.hud:
+            unpin_from_frame(camera, artist)
 
     def add_to(self, scene):
         """Add this view to ``scene``, telling its camera how to draw it.
@@ -177,8 +432,7 @@ class SystemView(VGroup):
         SystemView
             ``self``, for chaining.
         """
-        camera = getattr(scene, "camera", None)
-        self._camera = camera
+        self._scene = scene
         # Register on the camera rather than the scene, so the view stays
         # one mobject and can still be transformed as a whole.  Use
         # pin_to_frame rather than the camera's own methods: those
@@ -188,19 +442,6 @@ class SystemView(VGroup):
             self._pin(artist)
         scene.add(self)
         return self
-
-    def _pin(self, artist):
-        """Register ``artist`` on the camera if it needs pinning.
-
-        A no-op until :meth:`add_to` has supplied a camera, and on a
-        plain 2D camera, which ignores ``z`` anyway.
-        """
-        if self._camera is None:
-            return
-        if artist.billboard:
-            pin_to_frame(self._camera, artist, billboard=True)
-        elif artist.hud:
-            pin_to_frame(self._camera, artist)
 
     def refresh(self):
         """Evaluate the system and redraw every artist.
@@ -216,32 +457,11 @@ class SystemView(VGroup):
         """
         frame = self.system.evaluate(self.progress.get_value())
         frame.scale = self.unit
-        for a in self.artists:
-            if a.shown(frame):
-                a.update_from_frame(frame)
+        for artist in self.artists:
+            if artist.shown(frame):
+                artist.update_from_frame(frame)
             else:
-                a.set_opacity(0.0)
-        return self
-
-    def add_artist(self, artist):
-        """Add an artist to this view (e.g. a ``ClockArtist`` overlay).
-
-        Safe to call after :meth:`add_to`: the artist is pinned to the
-        camera straight away if it is a billboard or HUD artist.
-
-        Parameters
-        ----------
-        artist : Artist
-            The artist to add.
-
-        Returns
-        -------
-        SystemView
-            ``self``, for chaining.
-        """
-        self.artists.append(artist)
-        self.add(artist)
-        self._pin(artist)
+                artist.set_opacity(0.0)
         return self
 
 

@@ -26,9 +26,8 @@ from astronim.render.base import vec3
 class _StubArtist(Artist):
     """An artist that does nothing (for assembly tests)."""
 
-    def __init__(self, node, **style):
-        super().__init__(name="stub", **style)
-        self.node = node
+    def __init__(self, subject, **style):
+        super().__init__(subject, name="stub", **style)
 
     def update_from_frame(self, frame):
         pass
@@ -69,36 +68,132 @@ class TestAssembly:
         # would look up a node that is not in the system.
         sys = _binary()
         a = sys.get_node_by_name("a")
-        artist = copy.deepcopy(SystemView(sys).artist(a, "sphere"))
-        assert artist.body is a
+        artist = copy.deepcopy(SystemView(sys).find(a, "sphere")[0])
+        assert artist.subject is a
         artist.update_from_frame(sys.evaluate(0.5))
 
-    def test_overrides_remove_every_artist_of_one_subject(self):
+    def test_removing_an_artist_takes_it_out_of_the_view(self):
         # The registry builds every default artist, so removing one is a
-        # matter of naming it with ``None``.
+        # matter of naming it.
         sys = _binary()
         a = sys.get_node_by_name("a")
-        view = SystemView(sys, overrides={a: {"sphere": None, "label": None}})
-        a_artists = [x for x in view.artists if getattr(x, "body", None) is a]
-        assert a_artists == []
+        view = SystemView(sys)
+        view.remove_artist(a, "sphere")
+        view.remove_artist(a, "label")
+        assert view.find(a) == []
         # Other nodes still get theirs.
         assert any(isinstance(x, SphereArtist) for x in view.artists)
 
     def test_add_artist_appends_to_the_drawn_set(self):
-        # Extra artists (a clock, a halo) go on top of the registry's.
+        # Extra artists (a halo, a second sphere) go on top of the
+        # registry's.
         sys = _binary()
         a = sys.get_node_by_name("a")
         view = SystemView(sys)
         before = len(view.artists)
-        extra = SphereArtist(a, name="extra")
-        view.add_artist(extra)
+        extra = view.add_artist(a, "extra", SphereArtist)
         assert view.artists[-1] is extra
         assert len(view.artists) == before + 1
+        assert view.find(a, "extra")[0] is extra
+
+    def test_add_artist_refuses_a_name_that_is_taken(self):
+        sys = _binary()
+        a = sys.get_node_by_name("a")
+        view = SystemView(sys)
+        with pytest.raises(KeyError, match="already has an artist"):
+            view.add_artist(a, "sphere", SphereArtist)
+
+    def test_replace_artist_swaps_one_for_another(self):
+        sys = _binary()
+        a = sys.get_node_by_name("a")
+        view = SystemView(sys)
+        old = view.find(a, "sphere")[0]
+        new = view.replace_artist(a, "sphere", _StubArtist)
+        assert isinstance(new, _StubArtist)
+        assert old not in view.artists
+        assert view.find(a, "sphere")[0] is new
+
+    def test_the_view_is_a_subject(self):
+        # The view's own furniture is addressed like any other subject,
+        # so a clock is found and removed the same way a sphere is.
+        from astronim.render import ClockArtist
+
+        view = SystemView(_binary())
+        clock = view.add_artist(view, "clock", ClockArtist)
+        assert view.find(view, "clock")[0] is clock
+        assert view.find(view) == [clock]
+        view.remove_artist(view, "clock")
+        assert view.find(view) == []
+
+    def test_add_artist_refuses_a_target_that_names_many_subjects(self):
+        # ``Body`` names both stars, so there is no single subject to
+        # hang the artist on.
+        view = SystemView(_binary())
+        with pytest.raises(KeyError, match="names 2 subjects"):
+            view.add_artist(Body, "extra", SphereArtist)
+
+    def test_removing_an_artist_unpins_it(self):
+        # A removed HUD artist must leave the camera's registry, or the
+        # camera keeps re-registering a mobject that is no longer drawn.
+        from manim import Scene, ThreeDCamera
+
+        from astronim.render import ClockArtist
+
+        class Tilted(Scene):
+            def __init__(self, **kwargs):
+                super().__init__(camera_class=ThreeDCamera, **kwargs)
+
+            def construct(self):
+                pass
+
+        scene = Tilted()
+        view = SystemView(_binary())
+        clock = view.add_artist(view, "clock", ClockArtist)
+        view.add_to(scene)
+        assert clock.text in scene.camera.fixed_in_frame_mobjects
+        view.remove_artist(view, "clock")
+        assert clock.text not in scene.camera.fixed_in_frame_mobjects
+
+    def test_a_dynamic_attribute_is_resolved_per_frame(self):
+        # ``glow`` is in ``SphereArtist.dynamic``, so a Quantity set on it
+        # is evaluated at each frame rather than frozen at construction.
+        sys = _binary()
+        a = sys.get_node_by_name("a")
+        view = SystemView(sys)
+        view.find(a, "sphere").set(glow=Quantity.ramp(0.0, 100.0, 0.2, 1.0))
+        widths = []
+        for s in (0.0, 1.0):
+            view.progress.set_value(s)
+            view.refresh()
+            widths.append(view.find(a, "sphere")[0].halo.width)
+        assert widths[1] > widths[0]
+
+    def test_a_structural_attribute_is_not_dynamic(self):
+        # ``layers`` sizes the mobject's children, so it is read once in
+        # ``__init__`` and is deliberately outside ``dynamic``.
+        from astronim.render import StreamArtist, StreamParticlesArtist
+
+        assert "layers" not in StreamArtist.dynamic
+        assert "n_particles" not in StreamParticlesArtist.dynamic
+        assert "stroke_width" in StreamArtist.dynamic
+
+    def test_a_callable_dynamic_attribute_is_resolved_once(self):
+        # ``now`` resolves the callable, so an artist must not call the
+        # result again.  ``WavefrontArtist.amplitude`` is a callable by
+        # default, which is what caught this.
+        from astronim.render import WavefrontArtist
+
+        sys = _binary()
+        view = SystemView(sys)
+        wave = view.add_artist(sys.root, "wavefront", WavefrontArtist, amplitude=lambda t: 1.0)
+        view.progress.set_value(0.5)
+        view.refresh()
+        assert wave.rings[0].get_stroke_opacity() > 0.0
 
     def test_a_subclass_can_be_restyled_through_kinds(self):
         # A project restyles a whole class without editing the library.
-        # A ``kinds`` entry merges over the inherited one, so removing an
-        # artist means naming it with ``None``.
+        # A ``kinds`` entry replaces the inherited one outright, so the
+        # entry has to name everything that class should get.
         class Quiet(Body):
             pass
 
@@ -106,14 +201,14 @@ class TestAssembly:
         b = Body("b", mass=1.0)
         g = OrbitGroup(a, b, sep=10.0, name="bin")
         sys = System(g, TimeMap.linear(0.0, 100.0))
-        view = SystemView(sys, kinds={Quiet: {"sphere": None, "label": None, "stub": _StubArtist}})
-        # The subclass gets the stub, and no SphereArtist.
+        view = SystemView(sys, kinds={Quiet: {"stub": _StubArtist}})
+        # The subclass gets the stub, and nothing else.
         stub = [x for x in view.artists if isinstance(x, _StubArtist)]
         assert len(stub) == 1
-        assert stub[0].node is a
-        assert not any(isinstance(x, SphereArtist) and getattr(x, "body", None) is a for x in view.artists)
+        assert stub[0].subject is a
+        assert not any(isinstance(x, SphereArtist) and x.subject is a for x in view.artists)
         # The plain Body still gets its defaults.
-        b_artists = [x for x in view.artists if getattr(x, "body", None) is b]
+        b_artists = [x for x in view.artists if x.subject is b]
         assert any(isinstance(x, SphereArtist) for x in b_artists)
         assert any(isinstance(x, LabelArtist) for x in b_artists)
 
@@ -128,7 +223,7 @@ class TestAssembly:
         view = SystemView(sys)
 
         def sphere_for(node):
-            return [x for x in view.artists if isinstance(x, SphereArtist) and getattr(x, "body", None) is node]
+            return [x for x in view.artists if isinstance(x, SphereArtist) and x.subject is node]
 
         star_spheres = sphere_for(star)
         planet_spheres = sphere_for(planet)
@@ -144,22 +239,22 @@ class TestRegistry:
     def test_a_body_gets_a_sphere_and_a_label(self):
         view = SystemView(_binary())
         a = view.system.get_node_by_name("a")
-        assert isinstance(view.artist(a, "sphere"), SphereArtist)
-        assert isinstance(view.artist(a, "label"), LabelArtist)
+        assert isinstance(view.find(a, "sphere")[0], SphereArtist)
+        assert isinstance(view.find(a, "label")[0], LabelArtist)
 
     def test_an_orbit_group_gets_a_guide_and_a_barycentre(self):
         view = SystemView(_binary())
         g = view.system.get_node_by_name("bin")
-        assert isinstance(view.artist(g, "guide"), OrbitGuideArtist)
-        assert isinstance(view.artist(g, "barycentre"), BarycentreArtist)
+        assert isinstance(view.find(g, "guide")[0], OrbitGuideArtist)
+        assert isinstance(view.find(g, "barycentre")[0], BarycentreArtist)
 
     def test_a_star_glows_and_a_planet_does_not(self):
         star = Star("star", mass=1.0)
         planet = Planet("planet", mass=1e-3)
         g = OrbitGroup(star, planet, sep=100.0, name="bin")
         view = SystemView(System(g, TimeMap.linear(0.0, 100.0)))
-        assert view.artist(star, "sphere").glow > 0
-        assert view.artist(planet, "sphere").glow == 0
+        assert view.find(star, "sphere")[0].glow > 0
+        assert view.find(planet, "sphere")[0].glow == 0
 
     def test_a_plain_node_gets_nothing(self):
         from astronim.nodes import Node
@@ -171,24 +266,23 @@ class TestRegistry:
         g = Group([Bare()], name="g")
         assert assemble(System(g, TimeMap.linear(0.0, 1.0))) == {}
 
-    def test_an_unknown_name_raises(self):
+    def test_an_unknown_name_finds_nothing(self):
         view = SystemView(_binary())
         a = view.system.get_node_by_name("a")
-        with pytest.raises(KeyError):
-            view.artist(a, "nope")
+        assert view.find(a, "nope") == []
 
     def test_artist_accepts_a_name(self):
         view = SystemView(_binary())
-        assert view.artist("a", "sphere") is view.artist(view.system.get_node_by_name("a"), "sphere")
+        assert view.find("a", "sphere")[0] is view.find(view.system.get_node_by_name("a"), "sphere")[0]
 
     def test_restyling_one_artist_leaves_the_other_alone(self):
         # Each artist owns its attributes, so nothing is guessed.
         view = SystemView(_binary())
         star = view.system.get_node_by_name("a")
-        view.artist(star, "sphere").glow = 0.9
-        view.artist(star, "label").font_size = 28
-        assert view.artist(star, "sphere").glow == 0.9
-        assert view.artist(star, "label").font_size == 28
+        view.find(star, "sphere")[0].glow = 0.9
+        view.find(star, "label")[0].font_size = 28
+        assert view.find(star, "sphere")[0].glow == 0.9
+        assert view.find(star, "label")[0].font_size == 28
 
     def test_two_artists_of_the_same_class_are_independent(self):
         # The reason style is not a dict: a subject may have two of a kind.
@@ -230,42 +324,68 @@ class TestRegistry:
         star = Star("s", mass=1.0)
         sys = System(OrbitGroup(star, Body("b"), sep=10.0, name="bin"), TimeMap.linear(0.0, 100.0))
         view = SystemView(sys)
-        view.artist(star, "sphere").glow = Quantity.ramp(0.0, 100.0, 0.2, 1.0)
-        assert np.isclose(resolve(view.artist(star, "sphere").glow, sys.evaluate(0.0)), 0.2)
-        assert np.isclose(resolve(view.artist(star, "sphere").glow, sys.evaluate(1.0)), 1.0)
+        view.find(star, "sphere")[0].glow = Quantity.ramp(0.0, 100.0, 0.2, 1.0)
+        assert np.isclose(resolve(view.find(star, "sphere")[0].glow, sys.evaluate(0.0)), 0.2)
+        assert np.isclose(resolve(view.find(star, "sphere")[0].glow, sys.evaluate(1.0)), 1.0)
 
     def test_visible_may_be_a_quantity(self):
         # An artist can fade in with the physics.
         star = Star("s", mass=1.0)
         sys = System(OrbitGroup(star, Body("b"), sep=10.0, name="bin"), TimeMap.linear(0.0, 100.0))
         view = SystemView(sys)
-        view.artist(star, "label").visible = Quantity.ramp(0.0, 100.0, 0.0, 1.0)
-        assert not view.artist(star, "label").shown(sys.evaluate(0.0))
-        assert view.artist(star, "label").shown(sys.evaluate(1.0))
+        view.find(star, "label")[0].visible = Quantity.ramp(0.0, 100.0, 0.0, 1.0)
+        assert not view.find(star, "label")[0].shown(sys.evaluate(0.0))
+        assert view.find(star, "label")[0].shown(sys.evaluate(1.0))
 
-    def test_overrides_remove_one_artist(self):
+    def test_remove_artist_removes_one_artist(self):
         sys = _binary()
         a = sys.get_node_by_name("a")
-        view = SystemView(sys, overrides={a: {"label": None}})
-        assert not any(isinstance(x, LabelArtist) and x.body is a for x in view.artists)
-        assert any(isinstance(x, SphereArtist) and x.body is a for x in view.artists)
+        view = SystemView(sys)
+        view.remove_artist(a, "label")
+        assert not any(isinstance(x, LabelArtist) and x.subject is a for x in view.artists)
+        assert any(isinstance(x, SphereArtist) and x.subject is a for x in view.artists)
 
-    def test_overrides_tweak_one_artist(self):
+    def test_find_set_tweaks_one_artist(self):
         sys = _binary()
         a = sys.get_node_by_name("a")
-        view = SystemView(sys, overrides={a: {"sphere": {"glow": 0.7}}})
-        assert view.artist(a, "sphere").glow == 0.7
+        view = SystemView(sys)
+        view.find(a, "sphere").set(glow=0.7)
+        assert view.find(a, "sphere")[0].glow == 0.7
 
-    def test_overrides_replace_one_artist(self):
+    def test_replace_artist_replaces_one_artist(self):
         sys = _binary()
         a = sys.get_node_by_name("a")
-        view = SystemView(sys, overrides={a: {"sphere": _StubArtist}})
-        assert isinstance(view.artist(a, "sphere"), _StubArtist)
+        view = SystemView(sys)
+        view.replace_artist(a, "sphere", _StubArtist)
+        assert isinstance(view.find(a, "sphere")[0], _StubArtist)
 
-    def test_styles_apply_to_every_artist_of_a_class(self):
-        view = SystemView(_binary(), styles={SphereArtist: {"glow": 0.5}})
-        spheres = [x for x in view.artists if isinstance(x, SphereArtist)]
-        assert spheres and all(x.glow == 0.5 for x in spheres)
+    def test_find_by_class_reaches_every_artist_of_that_class(self):
+        view = SystemView(_binary())
+        spheres = view.find(SphereArtist)
+        assert len(spheres) == 2
+        spheres.set(glow=0.5)
+        assert all(x.glow == 0.5 for x in view.artists if isinstance(x, SphereArtist))
+
+    def test_find_with_no_target_reaches_everything(self):
+        view = SystemView(_binary())
+        assert len(view.find()) == len(view.artists)
+
+    def test_find_returns_an_empty_selection_for_no_match(self):
+        view = SystemView(_binary())
+        assert view.find("a", "nope") == []
+
+    def test_set_refuses_a_method(self):
+        # ``scale`` is a manim method, not a style attribute.  Setting it
+        # would replace the method with a number, which is exactly the
+        # bug that made the view's unit conversion a ``unit``.
+        view = SystemView(_binary())
+        with pytest.raises(AttributeError, match="scale"):
+            view.find(SphereArtist).set(scale=2.0)
+
+    def test_set_refuses_an_unknown_attribute(self):
+        view = SystemView(_binary())
+        with pytest.raises(AttributeError, match="glwo"):
+            view.find(SphereArtist).set(glwo=0.9)
 
     def test_kinds_restyle_a_whole_class(self):
         class Quiet(Body):
@@ -274,16 +394,17 @@ class TestRegistry:
         a = Quiet("a", mass=2.0)
         g = OrbitGroup(a, Body("b", mass=1.0), sep=10.0, name="bin")
         sys = System(g, TimeMap.linear(0.0, 100.0))
-        view = SystemView(sys, kinds={Quiet: {"label": None}})
-        assert not any(isinstance(x, LabelArtist) and x.body is a for x in view.artists)
+        view = SystemView(sys, kinds={Quiet: {"sphere": SphereArtist}})
+        assert not any(isinstance(x, LabelArtist) and x.subject is a for x in view.artists)
+        assert any(isinstance(x, SphereArtist) and x.subject is a for x in view.artists)
 
     def test_a_subclass_inherits_the_nearest_entry(self):
         # A Planet has no entry of its own, so it falls back to Body.
         planet = Planet("p", mass=1.0)
         g = OrbitGroup(planet, Body("b", mass=1.0), sep=10.0, name="bin")
         view = SystemView(System(g, TimeMap.linear(0.0, 100.0)))
-        assert isinstance(view.artist(planet, "sphere"), SphereArtist)
-        assert isinstance(view.artist(planet, "label"), LabelArtist)
+        assert isinstance(view.find(planet, "sphere")[0], SphereArtist)
+        assert isinstance(view.find(planet, "label")[0], LabelArtist)
 
     def test_physics_modules_do_not_import_the_renderer_at_module_level(self):
         # The artists() methods import lazily, so the tree stays free of
@@ -345,13 +466,13 @@ def _solo(view, *artists):
     """Draw only ``artists``, the way ``artists=[...]`` used to.
 
     The registry builds every default artist, so a test that wants to
-    watch one artist in isolation removes the rest through ``overrides``.
+    watch one artist in isolation removes the rest first and re-mounts
+    the given instances as they are.
     """
-    for subject in (*view.system.nodes, *view.system.events):
-        view.by_key = {k: a for k, a in view.by_key.items() if k[0] is not subject}
-    view.artists = []
+    for subject, name in list(view.by_key):
+        view.remove_artist(subject, name)
     for a in artists:
-        view.add_artist(a)
+        view.add_artist(a.subject, a.name, a)
     return view
 
 
@@ -853,8 +974,7 @@ class TestBillboarding:
 
         scene = Tilted()
         view = _ringed()
-        clock = ClockArtist()
-        view.add_artist(clock)
+        clock = view.add_artist(view, "clock", ClockArtist)
         view.add_to(scene)
         assert clock.text in scene.camera.fixed_in_frame_mobjects
 
@@ -888,8 +1008,7 @@ class TestBillboarding:
         scene = Tilted()
         view = _ringed()
         view.add_to(scene)
-        clock = ClockArtist()
-        view.add_artist(clock)
+        clock = view.add_artist(view, "extra_clock", ClockArtist)
         assert clock.text in scene.camera.fixed_in_frame_mobjects
 
     def test_a_billboard_added_after_add_to_is_still_pinned(self):
@@ -907,8 +1026,7 @@ class TestBillboarding:
         scene = Tilted()
         view = _ringed()
         view.add_to(scene)
-        extra = SphereArtist(view.system.get_node_by_name("planet"), name="extra")
-        view.add_artist(extra)
+        extra = view.add_artist(view.system.get_node_by_name("planet"), "extra", SphereArtist)
         assert extra in scene.camera.fixed_orientation_mobjects
 
 
@@ -998,8 +1116,7 @@ class TestPinToFrame:
 
         scene = Tilted()
         view = _ringed()
-        clock = ClockArtist(unit="kyr")
-        view.add_artist(clock)
+        clock = view.add_artist(view, "clock", ClockArtist, unit="kyr")
         view.add_to(scene)
         for step in range(1, 6):
             view.progress.set_value(step / 5)
@@ -1017,8 +1134,12 @@ class TestPipeline:
         assert any(isinstance(x, SphereArtist) for x in artists.values())
 
     def test_assemble_matches_what_the_view_builds(self):
+        # ``assemble`` builds the system's artists; the view adds its own
+        # furniture (a clock, a backdrop) on top.
         sys = _binary()
-        assert [type(a) for a in assemble(sys).values()] == [type(a) for a in SystemView(sys).artists]
+        view = SystemView(sys)
+        system_artists = [a for (subject, _), a in view.by_key.items() if subject is not view]
+        assert [type(a) for a in assemble(sys).values()] == [type(a) for a in system_artists]
 
     def test_trails_come_from_the_orbit_group(self):
         # Trails are an orbit's artists, not a separate assembly step.
@@ -1027,18 +1148,19 @@ class TestPipeline:
         sys = _binary()
         assert any(isinstance(a, TrailArtist) for a in assemble(sys).values())
         bin_ = sys.get_node_by_name("bin")
-        assert not any(
-            isinstance(a, TrailArtist)
-            for a in assemble(sys, overrides={bin_: {"trail_a": None, "trail_b": None}}).values()
-        )
+        view = SystemView(sys)
+        view.remove_artist(bin_, "trail_a")
+        view.remove_artist(bin_, "trail_b")
+        assert not any(isinstance(a, TrailArtist) for a in view.artists)
 
     def test_trail_style_reaches_the_trail(self):
         from astronim.render import TrailArtist
 
         sys = _binary()
         bin_ = sys.get_node_by_name("bin")
-        view = SystemView(sys, overrides={bin_: {"trail_a": {"stroke_width": 3.0}}})
-        trail = view.artist(bin_, "trail_a")
+        view = SystemView(sys)
+        view.find(bin_, "trail_a").set(stroke_width=3.0)
+        trail = view.find(bin_, "trail_a")[0]
         assert isinstance(trail, TrailArtist)
         assert trail.stroke_width == 3.0
         assert trail.orbits == (bin_, 0.85)

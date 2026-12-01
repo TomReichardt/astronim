@@ -39,12 +39,13 @@ class RateArtist(Artist):
     threshold : float, optional
         Rates below this magnitude hide the label.
     name : str, optional
-        Artist name, used by ``view.artist(...)``.  Defaults to
+        Artist name, used by ``view.find(...)``.  Defaults to
         ``"rate"``.
     """
 
     #: Text must stay readable from any angle.
     space = "billboard"
+    dynamic = ("scale", "unit", "symbol", "font_size", "gap", "stroke_color", "threshold")
     scale = 1e6
     unit = "M☉/yr"
     symbol = "Ṁ"
@@ -53,9 +54,9 @@ class RateArtist(Artist):
     stroke_color = "#ffd27a"
     threshold = 1e-9
 
-    def __init__(self, body, rate, *, name="rate", **style):
-        super().__init__(name=name, **style)
-        self.body, self.rate = body, rate
+    def __init__(self, subject, rate, *, name="rate", **style):
+        super().__init__(subject, name=name, **style)
+        self.rate = rate
         self.font_size = int(self.font_size)
         self.stroke_color = to_manim_color(parse_color(self.stroke_color))
         self.text = Text("", font_size=self.font_size, color=self.stroke_color)
@@ -71,15 +72,16 @@ class RateArtist(Artist):
             The evaluated frame.
         """
         value = float(self.rate(frame.now))
-        if abs(value) < self.threshold:
+        style = self.now(frame)
+        if abs(value) < style["threshold"]:
             self.text.set_opacity(0.0)
             return
-        label = f"{self.symbol} = {abs(value) * self.scale:.1f} {self.unit}"
+        label = f"{style['symbol']} = {abs(value) * style['scale']:.1f} {style['unit']}"
         if label != self._last:
             self._last = label
-            self.text.become(Text(label, font_size=self.font_size, color=self.stroke_color))
-        st = frame.get_node_state(self.body)
+            self.text.become(Text(label, font_size=style["font_size"], color=style["stroke_color"]))
+        st = frame.get_node_state(self.subject)
         p = st.pos
         r = max(float(st.radius), 0.03)
-        self.text.move_to([float(p[0]), float(p[1]) + r + self.gap, 0.0])
+        self.text.move_to([float(p[0]), float(p[1]) + r + style["gap"], 0.0])
         self.text.set_opacity(1.0 if bool(st.active) else 0.0)

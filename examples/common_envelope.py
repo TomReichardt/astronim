@@ -97,16 +97,11 @@ class CommonEnvelopeScene(Scene):
         system = build_system()
 
         view = SystemView(system)
-        view.add_artist(ClockArtist(unit="kyr"))
+        view.add_artist(view, "clock", ClockArtist(unit="kyr"))
 
         # The event's artists come from the registry; restyle by name.
-        view.artist("mt_event", "stream").stroke_width = 0.85
-        view.artist("mt_event", "stream").taper = 0.6
-        view.artist("mt_event", "stream").layers = 4
-        view.artist("mt_event", "stream").opacity = 0.85
-        view.artist("mt_event", "particles").n_particles = 36
-        view.artist("mt_event", "particles").cycles = 10.0
-        view.artist("mt_event", "particles").particle_size = 0.05
+        view.find("mt_event", "stream").set(stroke_width=0.85, taper=0.6, layers=4, opacity=0.85)
+        view.find("mt_event", "particles").set(n_particles=36, cycles=10.0, particle_size=0.05)
 
         view.add_to(self)
         play_progress(self, view, to=1.0, run_time=RUN_TIME)

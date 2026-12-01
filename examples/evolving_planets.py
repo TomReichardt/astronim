@@ -94,7 +94,7 @@ class EvolvingPlanets(Scene):
         # exaggerated a little so the planets stay visible, and the scale
         # is measured with that exaggeration applied so they still fit.
         view = SystemView(system, unit=fit_scale(system, body_scale=3.0))
-        view.add_artist(ClockArtist(unit="Gyr"))
+        view.add_artist(view, "clock", ClockArtist(unit="Gyr"))
 
         view.add_to(self)
         self.wait(1)

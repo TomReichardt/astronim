@@ -121,12 +121,14 @@ class GravitationalWave(Scene):
         system = build_system()
 
         view = SystemView(system)
-        view.add_artist(ClockArtist(unit="kyr"))
+        view.add_artist(view, "clock", ClockArtist(unit="kyr"))
 
         # The waves themselves.  They radiate from the binary's centre of
         # mass and brighten as the pair closes in, so the chirp is visible
         # as well as implied by the shrinking orbit.
         view.add_artist(
+            view,
+            "wavefront",
             WavefrontArtist(
                 system.root,
                 amplitude=chirp_amplitude(system.get_node_by_name("binary").sep),
@@ -134,7 +136,7 @@ class GravitationalWave(Scene):
                 stroke_color="#7fd4ff",
                 opacity=0.55,
                 z_index=-2,
-            )
+            ),
         )
 
         view.add_to(self)

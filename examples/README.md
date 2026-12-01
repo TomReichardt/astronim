@@ -239,17 +239,17 @@ draws, each rendered to its own file:
 - **Defaults** — `SystemView(system)` builds every artist from
   `DEFAULT_KINDS` (spheres, labels, orbit guides, barycentre markers,
   trails, rings).
-- **Styling nodes** — `overrides={star: {"sphere": {"glow": 0.9}}}` and
-  `overrides={star: {"label": {"font_size": 28}}}`.  Each artist owns its
-  look, so they are styled one at a time; `None` removes one.
-- **Styling guides** — `overrides={orbit: {"guide": {"stroke_color":
-  "#4aa3ff"}}}` restyles the orbit guide without touching the barycentre
+- **Styling nodes** — `view.find(star, "sphere").set(glow=0.9)` and
+  `view.find(star, "label").set(font_size=28)`.  Each artist owns its
+  look, so they are styled one at a time; `remove_artist` takes one away.
+- **Styling guides** — `view.find(orbit, "guide").set(stroke_color=
+  "#4aa3ff")` restyles the orbit guide without touching the barycentre
   marker.
 - **Parent-frame trails** — `relative_to` draws each trail relative to
   the group's barycentre.
-- **A custom artist** — subclass `Artist` and register it with a
-  `kinds={NodeClass: {"name": Artist}}` entry, or add one directly with
-  `view.add_artist(artist)`.
+- **A custom artist** — subclass `Artist` and add it with
+  `view.add_artist(subject, "name", Artist)`, or register it for a whole
+  class with a `kinds={NodeClass: {"name": Artist}}` entry.
 
 ## Scaling
 

@@ -3,7 +3,7 @@
 import numpy as np
 from manim import Circle
 
-from ..base import Artist, resolve, to_manim_color
+from ..base import Artist, to_manim_color
 
 __all__ = ["SphereArtist"]
 
@@ -32,7 +32,7 @@ class SphereArtist(Artist):
     glow : float, optional
         Relative size of a soft halo (0 = none).
     name : str, optional
-        Artist name, used by ``view.artist(...)``.  Defaults to
+        Artist name, used by ``view.find(...)``.  Defaults to
         ``"sphere"``.
     z_index : int, optional
         Manim z-index for the disc.
@@ -41,15 +41,15 @@ class SphereArtist(Artist):
     #: A body is a sphere, so its disc must stay circular however the
     #: camera is tilted.
     space = "billboard"
+    dynamic = ("radius_scale", "glow")
     fill_key = "color"
     opacity_key = "opacity"
     radius_scale = 1.0
     min_radius = 0.03
     glow = 0.0
 
-    def __init__(self, body, *, name="sphere", z_index=None, **style):
-        super().__init__(name=name, **style)
-        self.body = body
+    def __init__(self, subject, *, name="sphere", z_index=None, **style):
+        super().__init__(subject, name=name, **style)
         self.disc = Circle(radius=1.0, stroke_width=0, fill_opacity=1.0)
         self.halo = Circle(radius=1.0, stroke_width=0, fill_opacity=0.0)
         self.add(self.halo, self.disc)
@@ -57,11 +57,12 @@ class SphereArtist(Artist):
             self.set_z_index(z_index)
 
     def update_from_frame(self, frame):
-        st = frame.get_node_state(self.body)
-        r = max(float(st.radius) * resolve(self.radius_scale, frame), self.min_radius)
+        st = frame.get_node_state(self.subject)
+        style = self.now(frame)
+        r = max(float(st.radius) * style["radius_scale"], self.min_radius)
         col = to_manim_color(st.props[self.fill_key])
         op = float(np.clip(st.props[self.opacity_key], 0, 1)) * (1.0 if bool(st.active) else 0.0)
-        glow = float(resolve(self.glow, frame))
+        glow = float(style["glow"])
         self.disc.scale_to_fit_width(2.0 * r).move_to(st.pos)
         self.disc.set_fill(col, opacity=op)
         # ``glow`` may be time-varying, so the halo is always built and

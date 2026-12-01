@@ -254,20 +254,28 @@ class CoreCollapseTable(Scene):
         companion = system.get_node_by_name("companion")
 
         view = SystemView(system)
-        view.add_artist(StarfieldArtist())
+        view.add_artist(view, "starfield", StarfieldArtist())
         view.add_artist(
+            view,
+            "trail_star",
             TrailArtist(
                 star,
                 window=0.14,
                 stroke_color="#ffd9a0",
                 stroke_width=2.4,
                 opacity=0.9,
-            )
+            ),
         )
-        view.add_artist(TrailArtist(companion, window=0.14, stroke_width=2.4, opacity=0.9))
-        view.add_artist(ClockArtist(unit="Myr"))
-        view.add_artist(CaptionArtist(star, phase=phase_at))
         view.add_artist(
+            view,
+            "trail_companion",
+            TrailArtist(companion, window=0.14, stroke_width=2.4, opacity=0.9),
+        )
+        view.add_artist(view, "clock", ClockArtist(unit="Myr"))
+        view.add_artist(view, "caption", CaptionArtist(star, phase=phase_at))
+        view.add_artist(
+            view,
+            "shockwave",
             ShockwaveArtist(
                 star,
                 t_boom=T_BOOM,
@@ -275,7 +283,7 @@ class CoreCollapseTable(Scene):
                 stroke_color="#ffe9bd",
                 opacity=0.85,
                 z_index=-1,
-            )
+            ),
         )
 
         # Keep the barycentre centred by panning the view -- an ordinary

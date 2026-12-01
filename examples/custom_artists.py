@@ -9,13 +9,8 @@ The nodes know nothing about how they look.  ``DEFAULT_KINDS`` maps a
 node class to the artists that draw it, and ``SystemView`` builds them.
 Restyling is then a matter of naming the artist you mean::
 
-    view.artist(star, "sphere").glow = 0.9
-    view.artist(star, "label").font_size = 28
-
-or, if you would rather not build the view first, of describing the
-change up front::
-
-    SystemView(system, overrides={star: {"sphere": {"glow": 0.9}}})
+    view.find(star, "sphere").set(glow=0.9)
+    view.find(star, "label").set(font_size=28)
 
 Because the look lives on the artist rather than in a dict, a node can
 have two artists of the same kind and style them differently, and any
@@ -26,8 +21,8 @@ This example walks through the options, one scene per idea:
 
 1. **Defaults** — ``SystemView(system)`` builds every artist from the
    registry and draws them as they come.
-2. **Styling a node** — ``overrides`` restyles the star's sphere and
-   label, and removes the moon's artists entirely.
+2. **Styling a node** — ``find(...).set(...)`` restyles the star's
+   sphere and label, and ``remove_artist`` takes the moon's away.
 3. **Styling the guides** — an ``OrbitGroup``'s guide and barycentre
    marker are separate artists, so each is styled on its own.
 4. **Trails** — an ``OrbitGroup`` draws its children's trails, one
@@ -92,16 +87,20 @@ class Halo(Artist):
     radius from the frame and draws a circle around it.
     ``update_from_frame`` is called once per frame with the evaluated
     ``Frame``, so anything the frame knows about is available here.
+
+    The subject is the first positional argument and is stored as
+    ``self.subject`` by the base class, so there is one uniform way to
+    reach what an artist draws.
     """
 
-    def __init__(self, body, *, color="#ffd27a", width=2.0, scale=2.2, name="halo"):
-        super().__init__(name=name)
-        self.body, self.scale = body, scale
+    def __init__(self, subject, *, color="#ffd27a", width=2.0, scale=2.2, name="halo"):
+        super().__init__(subject, name=name)
+        self.scale = scale
         self.ring = Circle(radius=1.0, color=color, stroke_width=width, fill_opacity=0.0)
         self.add(self.ring)
 
     def update_from_frame(self, frame):
-        st = frame.get_node_state(self.body)
+        st = frame.get_node_state(self.subject)
         r = float(st.radius) * self.scale
         self.ring.move_to(st.pos).scale_to_fit_width(2.0 * r)
         self.ring.set_stroke(opacity=1.0 if bool(st.active) else 0.0)
@@ -113,7 +112,7 @@ class Defaults(Scene):
     def construct(self):
         self.camera.background_color = "#0b0d12"
         view = SystemView(build_system())
-        view.add_artist(ClockArtist(unit="kyr"))
+        view.add_artist(view, "clock", ClockArtist(unit="kyr"))
         view.add_to(self)
         self.wait(1)
         play_progress(self, view, to=1.0, run_time=RUN_TIME)
@@ -121,12 +120,12 @@ class Defaults(Scene):
 
 
 class StyleNodes(Scene):
-    """Style a node by naming its artists in ``overrides``.
+    """Style a node by naming its artists with ``find``.
 
     ``SphereArtist`` has ``glow``, ``radius_scale``, ``min_radius`` and
     ``z_index``; ``LabelArtist`` has ``font_size``, ``gap`` and
-    ``stroke_color``.  A dict merges into the artist's style, and
-    ``None`` removes the artist altogether.
+    ``stroke_color``.  ``set`` changes the style, and ``remove_artist``
+    takes an artist away altogether.
     """
 
     def construct(self):
@@ -136,18 +135,13 @@ class StyleNodes(Scene):
         star = system.get_node_by_name("star")
         moon = system.get_node_by_name("moon")
 
-        view = SystemView(
-            system,
-            overrides={
-                star: {
-                    "sphere": {"glow": 0.9, "radius_scale": 1.2},
-                    "label": {"font_size": 28, "stroke_color": "#ffd27a"},
-                },
-                # A node with no artists at all.
-                moon: {"sphere": None, "label": None},
-            },
-        )
-        view.add_artist(ClockArtist(unit="kyr"))
+        view = SystemView(system)
+        view.find(star, "sphere").set(glow=0.9, radius_scale=1.2)
+        view.find(star, "label").set(font_size=28, stroke_color="#ffd27a")
+        # A node with no artists at all.
+        view.remove_artist(moon, "sphere")
+        view.remove_artist(moon, "label")
+        view.add_artist(view, "clock", ClockArtist(unit="kyr"))
         view.add_to(self)
         self.wait(1)
         play_progress(self, view, to=1.0, run_time=RUN_TIME)
@@ -170,28 +164,12 @@ class StyleGuides(Scene):
         planet_orbit = system.get_node_by_name("planet orbit")
         moon_orbit = system.get_node_by_name("moon orbit")
 
-        view = SystemView(
-            system,
-            overrides={
-                planet_orbit: {
-                    "guide": {
-                        "stroke_color": "#4aa3ff",
-                        "stroke_width": 2.0,
-                        "opacity": 0.6,
-                    },
-                    "barycentre": {"radius": 0.06},
-                },
-                moon_orbit: {
-                    "guide": {
-                        "stroke_color": "#ff9a4a",
-                        "stroke_width": 1.5,
-                        "opacity": 0.8,
-                    },
-                    "barycentre": {"radius": 0.04},
-                },
-            },
-        )
-        view.add_artist(ClockArtist(unit="kyr"))
+        view = SystemView(system)
+        view.find(planet_orbit, "guide").set(stroke_color="#4aa3ff", stroke_width=2.0, opacity=0.6)
+        view.find(planet_orbit, "barycentre").set(radius=0.06)
+        view.find(moon_orbit, "guide").set(stroke_color="#ff9a4a", stroke_width=1.5, opacity=0.8)
+        view.find(moon_orbit, "barycentre").set(radius=0.04)
+        view.add_artist(view, "clock", ClockArtist(unit="kyr"))
         view.add_to(self)
         self.wait(1)
         play_progress(self, view, to=1.0, run_time=RUN_TIME)
@@ -212,18 +190,16 @@ class Trails(Scene):
         system = build_system()
 
         moon_orbit = system.get_node_by_name("moon orbit")
-        trail = {
-            "relative_to": moon_orbit,
-            "orbits": (moon_orbit, 1.0),
-            "stroke_width": 3.0,
-            "opacity": 0.9,
-        }
 
-        view = SystemView(
-            system,
-            overrides={moon_orbit: {"trail_a": trail, "trail_b": trail}},
-        )
-        view.add_artist(ClockArtist(unit="kyr"))
+        view = SystemView(system)
+        for name in ("trail_a", "trail_b"):
+            view.find(moon_orbit, name).set(
+                relative_to=moon_orbit,
+                orbits=(moon_orbit, 1.0),
+                stroke_width=3.0,
+                opacity=0.9,
+            )
+        view.add_artist(view, "clock", ClockArtist(unit="kyr"))
         view.add_to(self)
         self.wait(1)
         play_progress(self, view, to=1.0, run_time=RUN_TIME)
@@ -243,9 +219,17 @@ class CustomArtist(Scene):
         self.camera.background_color = "#0b0d12"
         system = build_system()
         view = SystemView(system)
-        view.add_artist(Halo(system.get_node_by_name("star"), color="#ffd27a", scale=2.2))
-        view.add_artist(Halo(system.get_node_by_name("planet"), color="#4aa3ff", scale=3.0))
-        view.add_artist(ClockArtist(unit="kyr"))
+        view.add_artist(
+            view,
+            "halo_star",
+            Halo(system.get_node_by_name("star"), color="#ffd27a", scale=2.2),
+        )
+        view.add_artist(
+            view,
+            "halo_planet",
+            Halo(system.get_node_by_name("planet"), color="#4aa3ff", scale=3.0),
+        )
+        view.add_artist(view, "clock", ClockArtist(unit="kyr"))
         view.add_to(self)
         self.wait(1)
         play_progress(self, view, to=1.0, run_time=RUN_TIME)
