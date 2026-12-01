@@ -259,13 +259,16 @@ class Artist(VGroup):
         class Flare(Artist):
             glow = 0.5
             stroke_color = "white"
+            dynamic = ("glow",)
 
-            def __init__(self, body, *, name="flare", **style):
-                super().__init__(name=name, **style)
-                self.body = body
+            def __init__(self, subject, *, name="flare", **style):
+                super().__init__(subject, name=name, **style)
 
-    That makes the style surface explicit: ``Flare(body, glow=0.9)``
-    works, ``Flare(body, glwo=0.9)`` raises ``TypeError``.
+    The subject is the first positional argument and the base class
+    stores it as ``self.subject``, so a subclass never keeps its own
+    ``self.body`` / ``self.group`` / ``self.node``.  That makes the
+    style surface explicit: ``Flare(star, glow=0.9)`` works,
+    ``Flare(star, glwo=0.9)`` raises ``TypeError``.
 
     Attributes
     ----------

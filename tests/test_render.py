@@ -407,9 +407,9 @@ class TestRegistry:
         assert isinstance(view.find(planet, "label")[0], LabelArtist)
 
     def test_physics_modules_do_not_import_the_renderer_at_module_level(self):
-        # The artists() methods import lazily, so the tree stays free of
-        # manim.  A module-level import would make every physics module
-        # depend on the renderer.
+        # The tree must stay free of manim: the look lives in the render
+        # layer's registry, not on the nodes.  A module-level import would
+        # make every physics module depend on the renderer.
         import ast
         import pathlib
 

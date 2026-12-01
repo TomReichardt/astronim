@@ -55,13 +55,12 @@ class BreathingGroup(Group):
 class DotArtist(Artist):
     """Draws a node as a dot at its position (no manim needed to test)."""
 
-    def __init__(self, node, **style):
-        super().__init__(name="dot", **style)
-        self.node = node
+    def __init__(self, subject, **style):
+        super().__init__(subject, name="dot", **style)
         self.last = None
 
     def update_from_frame(self, frame):
-        self.last = np.asarray(frame.get_node_state(self.node).pos, dtype=float)
+        self.last = np.asarray(frame.get_node_state(self.subject).pos, dtype=float)
 
 
 #: The whole "installation" step for the render side: one registry entry.
