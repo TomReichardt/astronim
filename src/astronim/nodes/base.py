@@ -35,10 +35,79 @@ class Node:
         event can move a group's barycentre without disturbing the
         geometry inside it: a mass step translates the pair rigidly, and
         the translation belongs on the group, not on its children.
+    history : list of (str, Event or None)
+        Every edit made through :meth:`update`, in order, as
+        ``(key, source)``.  It is the record of what an event did.
+    responds : list of (Event, callable)
+        Registered by :meth:`respond_to`.  The placement that prepares
+        this node runs each one at its event's time.
     """
 
     name: str
     offset = None
+
+    def __init__(self):
+        self.history = []
+        self.responds = []
+
+    def update(self, key, fn, *, source=None):
+        """Change one of this node's quantities, and log it.
+
+        The only way an event edits a node.  ``fn`` receives the current
+        value as a :class:`~astronim.quantities.Quantity` and returns the
+        new one, so an edit composes with whatever is already there
+        rather than overwriting it.
+
+        Called by :meth:`~astronim.events.base.Event.apply`, which
+        :class:`~astronim.systems.base.System` runs while it is being
+        built.  Until then the node still holds its unedited value, so a
+        read of :attr:`props` before the system exists sees the *old*
+        quantity -- there is no way to tell from the node that an event
+        is coming.
+
+        Parameters
+        ----------
+        key : str
+            The property to change.
+        fn : callable
+            ``Quantity -> Quantity``.
+        source : Event, optional
+            What asked for the change, recorded in :attr:`history`.
+
+        Returns
+        -------
+        Node
+            ``self``, for chaining.
+        """
+        from ..quantities import as_quantity
+
+        self.props[key] = fn(as_quantity(self.props[key]))
+        self.history.append((key, source))
+        return self
+
+    def respond_to(self, event, fn):
+        """Run ``fn`` when ``event`` happens.
+
+        For behaviour that is more than a quantity edit -- an orbit
+        changing shape, say.  The placement that prepares this node calls
+        ``fn(placement, node, event)`` at the event's time, in time
+        order.  A response must not add or remove nodes: the tree is
+        indexed before the placements prepare.
+
+        Parameters
+        ----------
+        event : Event
+            The event to respond to.
+        fn : callable
+            ``(placement, node, event) -> None``.
+
+        Returns
+        -------
+        Node
+            ``self``, for chaining.
+        """
+        self.responds.append((event, fn))
+        return self
 
     def mass_at(self, t):
         """Total mass of the subtree at simulation time ``t``.

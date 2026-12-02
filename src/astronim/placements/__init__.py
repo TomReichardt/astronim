@@ -24,7 +24,7 @@ orbit
 
 from .base import Placement, PlacementContext
 from .concentric import ConcentricPlacement
-from .orbit import OrbitPlacement
+from .orbit import OrbitPlacement, mass_loss
 from .table import TablePlacement
 
 __all__ = [
@@ -33,4 +33,5 @@ __all__ = [
     "TablePlacement",
     "ConcentricPlacement",
     "OrbitPlacement",
+    "mass_loss",
 ]

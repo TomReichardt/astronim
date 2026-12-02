@@ -41,7 +41,9 @@ class Body(Leaf):
     name : str
         The body's name.
     props : dict
-        Property name -> Quantity or ColorQuantity.
+        Property name -> Quantity or ColorQuantity.  An event's edits
+        land here only when the :class:`~astronim.systems.base.System` is
+        built, so a read before that sees the unedited value.
     """
 
     def __init__(self, name: str = "", mass=1.0, radius=1.0, color="white", opacity=1.0, **props):

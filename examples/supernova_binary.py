@@ -24,6 +24,7 @@ from astronim import (
     Supernova,
     System,
     TimeMap,
+    mass_loss,
 )
 from astronim.render import ClockArtist, SystemView, play_progress
 
@@ -45,9 +46,11 @@ def build_system() -> System:
 
     binary = OrbitGroup(primary, companion, sep=SEP, ecc=ECC, name="binary")
 
-    # The event reads the pre-event orbit, so it is attached to the
-    # system rather than mutating the group directly.
-    boom = Supernova("boom", primary, binary, t=T_BOOM, mass=M_REMNANT)
+    # The event only edits the star.  What the orbit does about it is a
+    # separate choice, made here: ``mass_loss`` reshapes the orbit around
+    # the bodies so they do not jump.
+    boom = Supernova(primary, t=T_BOOM, mass=M_REMNANT, name="boom")
+    binary.respond_to(boom, mass_loss)
 
     return System(
         binary,

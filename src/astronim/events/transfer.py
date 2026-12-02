@@ -6,7 +6,7 @@ riding it and the disk it settles into are built from those by
 ``DEFAULT_KINDS``, so they cannot disagree with the masses.
 """
 
-from ..quantities import Quantity, as_quantity
+from ..quantities import Quantity
 from .base import Event
 
 __all__ = ["MassTransfer"]
@@ -41,11 +41,9 @@ class MassTransfer(Event):
         shape, and the rate is recovered from it.
     ease : str, optional
         Interpolation kind for the progress curve (float ``amount`` only).
-    sep : tuple of float, optional
-        ``(initial, final)`` orbital separation.  When given, the
-        separation is widened linearly in the transferred fraction, which
-        is the qualitative behaviour of conservative transfer onto the
-        lighter star.  When omitted, the orbit is left alone.
+    name : str, optional
+        Name for the event.  Defaults to
+        ``"MassTransfer(<donor> -> <accretor>)"``.
 
     Attributes
     ----------
@@ -57,31 +55,18 @@ class MassTransfer(Event):
         Cumulative fraction transferred, 0 -> 1.
     rate : Quantity
         Transfer rate (mass per unit simulation time), negative because
-        the donor is losing mass.
-    sep : Quantity or None
-        The separation history, if one was requested.
-
-    Examples
-    --------
-    >>> from astronim import Body, MassTransfer
-    >>> donor, accretor = Body("donor", 1.5), Body("accretor", 1.0)
-    >>> transfer = MassTransfer(donor, accretor, start=3.0, stop=7.0, amount=0.5)
-    >>> float(donor.mass_at(0.0)), float(donor.mass_at(10.0))
-    (1.5, 1.0)
-
-    Two episodes in sequence, the second faster than the first:
-
-    >>> from astronim import Quantity
-    >>> first = MassTransfer(donor, accretor, start=0.0, stop=4.0, amount=0.2)
-    >>> second = MassTransfer(donor, accretor, start=6.0, stop=7.0, amount=0.3)
-    >>> float(donor.mass_at(10.0))
-    1.0
+        the donor is losing mass.  It comes from this episode alone, so
+        two episodes do not contaminate each other.
     """
 
-    def __init__(self, name, donor, accretor, *, start, stop, amount, ease: str = "smooth", sep=None):
-        super().__init__(start, stop, ease=ease)
+    def __init__(self, donor, accretor, *, start, stop, amount, ease: str = "smooth", name=None):
+        super().__init__(
+            start,
+            stop,
+            ease=ease,
+            name=name or f"MassTransfer({donor.name} -> {accretor.name})",
+        )
         self.donor, self.accretor = donor, accretor
-        self.name = name or f"MassTransfer({donor.name} -> {accretor.name})"
 
         # ``amount`` is either a total (spread over the episode) or a
         # cumulative history.  Either way it becomes a Quantity, so the
@@ -94,17 +79,16 @@ class MassTransfer(Event):
                 raise ValueError("amount must be positive")
             self.amount = total * self.done
 
-        # Compose with the existing histories rather than replacing them,
-        # so a second episode starts from wherever the first left off.
-        donor.set("mass", as_quantity(donor.props["mass"]) - self.amount)
-        accretor.set("mass", as_quantity(accretor.props["mass"]) + self.amount)
-
-        #: Transfer rate, recovered from the donor's history rather than
-        #: written out by hand -- so it is always consistent with it.
-        self.rate = donor.props["mass"].rate(name="mdot")
-
-        #: Separation history, if the caller asked for one.
-        self.sep = None if sep is None else float(sep[0]) + (float(sep[1]) - float(sep[0])) * self.done
+        #: Transfer rate, recovered from this episode's own history rather
+        #: than from the donor's whole mass, so a second episode does not
+        #: inherit the first one's rate.
+        self.rate = -1.0 * self.amount.rate(name="mdot")
 
     def __repr__(self):
         return f"MassTransfer({self.donor.name} -> {self.accretor.name}, start={self.start:g}, stop={self.stop:g})"
+
+    def _apply(self):
+        # Compose with the existing histories rather than replacing them,
+        # so a second episode starts from wherever the first left off.
+        self.donor.update("mass", lambda q: q - self.amount, source=self)
+        self.accretor.update("mass", lambda q: q + self.amount, source=self)

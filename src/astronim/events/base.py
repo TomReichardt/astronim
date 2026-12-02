@@ -1,8 +1,8 @@
-"""The event protocol: an interval and a progress curve (no manim).
+"""The event protocol: an interval, a progress curve, and one edit (no manim).
 
 An :class:`Event` is the shared shape every process has: it starts, it
-stops, and it has a cumulative progress curve.  The subclasses in the
-sibling modules supply the physics.
+stops, it has a cumulative progress curve, and it edits the tree exactly
+once.  The subclasses in the sibling modules supply the physics.
 
 An event does not know how it looks.  That lives in the render layer's
 registry (:data:`~astronim.render.defaults.DEFAULT_KINDS`), keyed by
@@ -20,18 +20,27 @@ __all__ = ["Event"]
 class Event:
     """Base class for a process that happens over an interval.
 
-    Subclasses supply :attr:`start`, :attr:`stop`, :attr:`done` and
-    :attr:`name`.  The base class provides the shared shape: a
-    cumulative progress curve, a rate recovered from it, and a
-    :meth:`window` that says whether the event is happening at a given
-    time.
+    Subclasses supply :meth:`_apply`, the edit they make to the tree.
+    The base class provides the shared shape: a cumulative progress
+    curve, a rate recovered from it, and a :meth:`window` that says
+    whether the event is happening at a given time.
+
+    Constructing an event changes nothing.  Its effect on the tree is
+    applied once, by :meth:`apply`, which
+    :class:`~astronim.systems.base.System` calls before anything reads a
+    quantity.  That keeps the constructor pure and makes the edit
+    visible in the node's :attr:`~astronim.nodes.base.Node.history`.
 
     Parameters
     ----------
     start : float
         Simulation time the event begins.
-    stop : float
-        Simulation time the event ends.
+    stop : float, optional
+        Simulation time the event ends.  ``None`` (default) means an
+        instant, which is modelled as a very short interval so the
+        progress curve still has a shape.
+    name : str, optional
+        Name for the event.  Defaults to the class name.
     ease : str, optional
         Interpolation kind for the progress curve (see
         :meth:`Quantity.ramp`).  Defaults to ``"smooth"``.
@@ -39,19 +48,47 @@ class Event:
 
     name: str
 
-    def __init__(self, start, stop, *, ease: str = "smooth"):
+    def __init__(self, start, stop=None, *, name=None, ease: str = "smooth"):
         super().__init__()
-        start, stop = float(start), float(stop)
+        start = float(start)
+        if stop is None:
+            # An instant still needs a non-zero width for ``ramp``.
+            stop = start + 1e-6 * max(abs(start), 1.0)
+        stop = float(stop)
         if not stop > start:
             raise ValueError("stop must be greater than start")
         self.start, self.stop = start, stop
         self.ease = ease
+        self.name = name or type(self).__name__
+        self._applied = False
         #: Cumulative progress: 0 before :attr:`start`, 1 from
         #: :attr:`stop` onwards.
         self.done = Quantity.ramp(start, stop, 0.0, 1.0, ease=ease, name="done")
 
+    @property
+    def t(self):
+        """Simulation time of the event (its start)."""
+        return self.start
+
     def __repr__(self):
         return f"{type(self).__name__}(start={self.start:g}, stop={self.stop:g})"
+
+    def apply(self):
+        """Apply this event's effect to the tree, once.
+
+        Raises
+        ------
+        ValueError
+            If the event has already been applied.  An event belongs to
+            one system; applying it twice would double its effect.
+        """
+        if self._applied:
+            raise ValueError(f"{self!r} was already applied")
+        self._applied = True
+        self._apply()
+
+    def _apply(self):
+        """Edit the tree.  The subclass hook; the default does nothing."""
 
     @property
     def duration(self) -> float:
@@ -95,17 +132,3 @@ class Event:
             The gate.
         """
         return Quantity.window(self.start, self.stop, fade=fade, ease=ease, name="window")
-
-    def attach(self, system):
-        """Hook for events that need the assembled system.
-
-        Called once by :class:`~astronim.systems.base.System` after every
-        placement is prepared, so an event can read the pre-event orbit
-        and rewrite the quantities it needs to.  The default does
-        nothing.
-
-        Parameters
-        ----------
-        system : System
-            The system the event belongs to.
-        """

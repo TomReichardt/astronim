@@ -49,7 +49,6 @@ RUN_TIME = 30.0
 T_END = 1.0e6  # yr
 
 # The transfer episode: starts 30% of the way in, lasts 40% of the animation.
-# The transfer episode: starts 30% of the way in, lasts 40% of the animation.
 T_START = 0.30 * T_END
 T_STOP = 0.70 * T_END
 
@@ -63,32 +62,33 @@ SEP_1 = 1.6  # AU (the orbit widens as mass moves to the lighter star)
 
 def build_system() -> System:
     """A Roche-lobe-overflow binary (no Manim dependency)."""
-    # 1. The two stars, at their initial masses.  The event overwrites
-    #    the mass histories, so there is no need to write them here.
+    # 1. The two stars, at their initial masses.  The event supplies the
+    #    mass histories, so there is no need to write them here.
     donor = Body("donor", M_DONOR_0, radius=0.28, color=ColorQuantity.blackbody(5200.0))
     accretor = Body("accretor", M_ACCRETOR_0, radius=0.020, color=ColorQuantity.blackbody(9000))
 
-    # 2. The episode, declared once.  It supplies the mass histories, the
-    #    rate, and the separation history.
+    # 2. The episode, declared once.  It supplies the mass histories and
+    #    the rate; ``done`` is its own progress, 0 -> 1, which is what the
+    #    look and the orbit are driven from.
     transfer = MassTransfer(
-        "mt_event",
         donor,
         accretor,
         start=T_START,
         stop=T_STOP,
         amount=M_TRANSFERRED,
-        sep=(SEP_0, SEP_1),
+        name="mt_event",
     )
 
-    # 3. The donor's radius and temperature follow its own mass: a
+    # 3. The donor's radius and temperature follow the transfer: a
     #    stripped star is smaller and cooler.  (Toy relations, chosen to
     #    read clearly on screen.)
-    stripped = (M_DONOR_0 - donor.props["mass"]) / M_TRANSFERRED  # 0 -> 1
+    stripped = transfer.done  # 0 -> 1
     donor.set("radius", 0.28 - 0.10 * stripped)
     donor.set("color", ColorQuantity.blackbody(5200.0 - 1400.0 * stripped))
 
     # 4. The orbit widens as mass is transferred to the lighter star.
-    binary = OrbitGroup(donor, accretor, sep=transfer.sep, name="binary")
+    sep = SEP_0 + (SEP_1 - SEP_0) * transfer.done
+    binary = OrbitGroup(donor, accretor, sep=sep, name="binary")
 
     system = System(
         binary,

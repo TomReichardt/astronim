@@ -23,7 +23,7 @@ from .orbit import (
 from .orbit import (
     true_anomaly as orbit_true_anomaly,
 )
-from .placements import ConcentricPlacement, OrbitPlacement, Placement, PlacementContext, TablePlacement
+from .placements import ConcentricPlacement, OrbitPlacement, Placement, PlacementContext, TablePlacement, mass_loss
 from .quantities import (
     ColorQuantity,
     Quantity,
@@ -78,6 +78,7 @@ __all__ = [
     "Placement",
     "PlacementContext",
     "OrbitPlacement",
+    "mass_loss",
     "ConcentricPlacement",
     "TimeMap",
     "FixedOrbits",

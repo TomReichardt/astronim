@@ -70,12 +70,12 @@ def build_system() -> System:
     accretor = Body("accretor", M_ACCRETOR_0, radius=1, color=ColorQuantity.blackbody(9000))
 
     transfer = MassTransfer(
-        "mt_event",
         donor,
         accretor,
         start=T_START,
         stop=T_STOP,
         amount=M_TRANSFERRED,
+        name="mt_event",
     )
 
     binary = OrbitGroup(donor, accretor, sep=a, name="binary")

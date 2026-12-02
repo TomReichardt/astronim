@@ -64,10 +64,11 @@ class System:
     n_samples : int, optional
         Number of samples on the internal progress grid.
     events : sequence of Event, optional
-        Events that need the assembled system to work out what they do
-        (e.g. :class:`~astronim.events.Supernova`, which has to read the
-        pre-event orbit).  Each is attached after the placements are,
-        in the order given.
+        Events that edit the tree.  Each is applied once, in the order
+        given, before anything reads a quantity -- so the placements
+        integrate the post-event masses and the speed policy sees the
+        post-event orbits.  An event can only be applied once, so the
+        same event cannot be shared between two systems.
     log : bool, optional
         If True, compress the semi-major axis logarithmically before the
         Kepler solve, so orbits spanning orders of magnitude all get
@@ -106,8 +107,14 @@ class System:
         self.log = bool(log)
         self.log_map = None
 
+        # Events edit the tree, so they run before anything reads a
+        # quantity: the placements integrate the mass histories, and the
+        # speed policy reads the phase tables built from them.
+        self.events = list(events or [])
+        for ev in self.events:
+            ev.apply()
+
         self.nodes = list(root.walk())
-        self.events = events or []
         names = [n.name for n in self.nodes]
         if len(set(names)) != len(names):
             dup = sorted({n for n in names if names.count(n) > 1})
@@ -151,12 +158,19 @@ class System:
                 if k is not None:
                     p.set_rate(k)
 
-        # Events that need the assembled system (they read the pre-event
-        # orbit, so they must run after the placements are prepared).
+        # Event responses reshape orbits, and they measure the phase they
+        # must preserve against the frozen rate constant, so they run
+        # last -- after every table exists and every ``k`` is fixed.
+        for p in self.placements:
+            p.apply_responses()
+
+        # Events share the node namespace, so a name is enough to find
+        # either.  Their effects are already applied (above); this is
+        # only the lookup table.
         for e in self.events:
-            e.attach(self)
             if e.name in self._by_name:
-                raise ValueError(f"name {e.name!r} is used by more than one node or event")
+                hint = " (an unnamed event defaults to its class name)" if e.name == type(e).__name__ else ""
+                raise ValueError(f"name {e.name!r} is used by more than one node or event{hint}")
             self._by_name[e.name] = e
 
         # Log compression is geometry, not rendering: it changes the

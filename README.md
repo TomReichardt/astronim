@@ -448,7 +448,7 @@ astronim/
 │   ├── orbit/               # Orbital PHYSICS only (no nodes, no placements)
 │   │   ├── kepler.py        #   solve_kepler, true_anomaly, kepler_position
 │   │   ├── speed.py         #   FixedOrbits, FixedPeriod, RawScale
-│   │   ├── massloss.py      #   lose_mass (element update after a mass step)
+│   │   ├── massloss.py      #   lose_mass, drawn_orbit (element update after a mass step)
 │   │   └── diagnostics.py   #   check_layout, check_motion
 │   ├── events/              # Process events
 │   │   ├── base.py          #   Event (interval, progress curve)
@@ -595,21 +595,49 @@ the rate recovered from them.  Declaring the process once means it
 cannot disagree with itself:
 
 ```python
-transfer = MassTransfer(
-    "mt", donor, accretor, start=T_START, stop=T_STOP, amount=0.5, sep=(1.0, 1.6)
-)
+transfer = MassTransfer(donor, accretor, start=T_START, stop=T_STOP, amount=0.5)
 
-binary = OrbitGroup(donor, accretor, sep=transfer.sep)
+sep = SEP_0 + (SEP_1 - SEP_0) * transfer.done
+binary = OrbitGroup(donor, accretor, sep=sep)
 system = System(binary, TimeMap.linear(0, T_END), events=[transfer])
 ```
 
-`transfer.done` is the cumulative ramp, `transfer.rate` the transfer
-rate, and `transfer.sep` the separation history.  The first argument is
-the event's name, which is how the render layer finds it: `DEFAULT_KINDS`
-maps `MassTransfer` to a stream, particles and a disk, so
-`view.find("mt", "stream")` reaches the ribbon.  Events are ordinary
-objects with ordinary constructors — there is no schema, and they compose
-with the rest of the library.
+Constructing an event changes nothing.  `System` applies it once, before
+anything reads a quantity, and records the edit on the node it touched
+(`donor.history`).  That is why the same event cannot be shared between
+two systems.
+
+`transfer.done` is the cumulative ramp and `transfer.rate` the transfer
+rate.  The name is a keyword argument, and it is how the render layer
+finds the event: `DEFAULT_KINDS` maps `MassTransfer` to a stream,
+particles and a disk, so `view.find("mt", "stream")` reaches the ribbon.
+Events are ordinary objects with ordinary constructors — there is no
+schema, and they compose with the rest of the library.
+
+### What an event does to an orbit
+
+An event edits nodes; it does not know about orbits.  A supernova is a
+mass step and nothing else, so a lone star explodes without any orbit
+machinery:
+
+```python
+System(solo, events=[Supernova(solo, t=10.0, mass=1.4)])
+```
+
+In a binary, the orbit has to be told what to do about it.  Register a
+response on the group, and it runs once the placements are built:
+
+```python
+boom = Supernova(star, t=10.0, mass=1.4)
+binary = OrbitGroup(star, companion, sep=3.0).respond_to(boom, mass_loss)
+system = System(binary, events=[boom])
+```
+
+`mass_loss` reshapes the orbit around the bodies, so they do not jump.
+The barycentre does move — a mass step translates the pair by
+`(f' - f) * rel`, because the ejecta carry momentum away.  A response
+must not add or remove nodes: the tree is indexed before placements
+prepare, so structural edits belong in the event's own `_apply`.
 
 ### Structural events
 
@@ -786,17 +814,21 @@ camera.
 - **`placements`** — the strategies.  `Placement` is the interface;
   `TablePlacement`, `OrbitPlacement` and `ConcentricPlacement` are the
   implementations.  This package never imports `nodes`: it only calls
-  `group.children()` and `ctx.place(...)`.
+  `group.children()` and `ctx.place(...)`.  `mass_loss` lives here too,
+  because reshaping an orbit is the placement's business.
 - **`systems`** — the generic framework.  `System` owns the tree and the
   `TimeMap`, and prepares every `Placement` in the tree.  `tree_str`
   prints the hierarchy.
 - **`orbit`** — orbital physics only: `kepler` (the geometry), `speed`
   (visual rate policies), `massloss` (the element update after a mass
-  step) and `diagnostics` (layout and motion checks).  No nodes, no
-  placements, so anything can import it.
+  step, and the ellipse the solver can actually draw) and `diagnostics`
+  (layout and motion checks).  No nodes, no placements, so anything can
+  import it.
 - **`events`** — process episodes.  `Event` is the shared shape;
-  `MassTransfer` and `Supernova` are the two implementations.
-  `Switch` (different sub-trees in different eras) composes to any depth.
+  `MassTransfer` and `Supernova` are the two implementations.  An event
+  edits nodes and nothing else; what an orbit does about it is a response
+  registered with `node.respond_to(event, fn)`.  `Switch` (different
+  sub-trees in different eras) composes to any depth.
 - **`table`** — loads tabular simulation output (dict or CSV) into
   `Quantity` objects.
 - **`scale`** — reusable physical->scene unit maps (`log_scale`,

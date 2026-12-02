@@ -15,10 +15,12 @@ rebuilding anything.
 import numpy as np
 
 from ..orbit.kepler import G_AU_MSUN_YR, TWO_PI, kepler_position, solve_kepler, true_anomaly
+from ..orbit.massloss import drawn_orbit
 from ..orbit.speed import RawScale
+from ..quantities import Quantity
 from .base import Placement
 
-__all__ = ["OrbitPlacement"]
+__all__ = ["OrbitPlacement", "mass_loss"]
 
 
 class OrbitPlacement(Placement):
@@ -124,6 +126,89 @@ class OrbitPlacement(Placement):
         self.system = system
         self.group = group
         self.rebuild()
+
+    def apply_responses(self):
+        """Run the event responses registered on the group and its children.
+
+        Responses run in time order, so a later event sees the orbit an
+        earlier one left behind.  They run after the rate is frozen
+        because :meth:`reshape` measures the phase it has to preserve
+        against that constant.
+        """
+        group = self.group
+        for node in (group, group.a, group.b):
+            for ev, fn in sorted(node.responds, key=lambda r: r[0].t):
+                fn(self, node, ev)
+
+    def s_at(self, t):
+        """Progress at which simulation time ``t`` is shown.
+
+        Parameters
+        ----------
+        t : array_like
+            Simulation time(s).
+
+        Returns
+        -------
+        ndarray
+            The corresponding animation progress.
+        """
+        return self.system.time_map.inverse(t)
+
+    def reshape(self, group, t, *, a, e, w, M, shift):
+        """Change the orbit's shape at time ``t`` without moving the bodies.
+
+        The group's quantities step at ``t``, the phase table is rebuilt
+        around the new separation, and the mean anomaly jumps so the
+        accumulated phase carries on from ``M`` rather than from whatever
+        the new grid gives at the event.  The barycentre is translated by
+        ``shift``, which is what a mass step does to it.
+
+        Parameters
+        ----------
+        group : OrbitGroup
+            The group whose orbit changes.
+        t : float
+            Simulation time of the change.
+        a, e, w : float
+            New semi-major axis, eccentricity and argument of periapsis.
+        M : float
+            Mean anomaly at the event, on the new orbit.
+        shift : ndarray
+            Displacement of the group's barycentre, shape ``(3,)``.
+
+        Raises
+        ------
+        ValueError
+            If rebuilding the phase table changed the orbit *before* the
+            event, which would silently move every frame already drawn.
+        """
+        group.sep = group.sep.then(t, a)
+        group.ecc = group.ecc.then(t, e)
+        group.periapsis = group.periapsis.then(t, w)
+
+        # The mean motion after the event depends on the new separation,
+        # so the grid has to be rebuilt before the jump is measured
+        # against it.  ``k`` is deliberately left alone: it was fixed when
+        # the animation was built, and rescaling it here would move every
+        # frame before the event.
+        before = self.phase.copy()
+        self.rebuild()
+        # The jump below only keeps the bodies in place if the table is
+        # unchanged up to the event.  That holds because ``then`` is a
+        # step, but nothing else enforces it.
+        s = float(self.s_at(t))
+        i = int(np.searchsorted(self.system.s_grid, s))
+        if not np.allclose(self.phase[:i], before[:i]):
+            raise ValueError("rebuilding the phase changed the orbit before the event")
+
+        accumulated = group.phase0 + self.k * float(np.interp(s, self.system.s_grid, self.phase))
+        group.phase_jump = Quantity.step(t, 0.0, float(M) - accumulated)
+
+        # A mass step translates the pair by (f' - f) * rel, so the
+        # group's centre has to move by the same amount or the bodies
+        # teleport.
+        group.offset = lambda tt: np.where((np.asarray(tt, dtype=float) < t)[..., None], 0.0, shift)
 
     def rebuild(self):
         """Integrate the mean motion over the whole animation.
@@ -347,3 +432,44 @@ class OrbitPlacement(Placement):
         th = el["w"] + g.direction * nu
         rel = r[:, None] * np.stack([np.cos(th), np.sin(th), np.zeros_like(th)], axis=-1)
         return centre + el["wa"] * rel, centre - el["wb"] * rel
+
+
+def mass_loss(placement, group, ev):
+    """Keep a binary's bodies in place when one of them loses mass.
+
+    The response to a :class:`~astronim.events.supernova.Supernova`,
+    registered in the user's script::
+
+        binary = OrbitGroup(star, companion, sep=3.0).respond_to(boom, mass_loss)
+
+    The orbit changes shape around the bodies rather than teleporting
+    them onto a new ellipse.  The barycentre does **not** stay put: a
+    mass step moves it by ``(f' - f) * rel``, which is what the physics
+    does -- the ejecta carry momentum away.
+
+    Parameters
+    ----------
+    placement : OrbitPlacement
+        The placement that prepares ``group``.
+    group : OrbitGroup
+        The orbit to reshape.
+    ev : Supernova
+        The event that triggered this.
+    """
+    t = ev.t
+    el = placement.elements(group, t)
+    M0 = float(placement.mean_anomaly(float(placement.s_at(t)), t))
+    comp = group.b if group.a is ev.star else group.a
+    m_comp = float(comp.mass_at(t))
+    m_total = ev.mass_before + m_comp
+    new = drawn_orbit(
+        float(el["a"]),
+        float(el["e"]),
+        float(el["w"]),
+        M0,
+        m_total,
+        ev.mass_before - ev.mass,
+    )
+    f0, f1 = m_comp / m_total, m_comp / (ev.mass + m_comp)
+    rel0 = np.asarray(kepler_position(el["a"], el["e"], el["w"], M0, group.direction), dtype=float)
+    placement.reshape(group, t, a=new.a, e=new.e, w=new.w, M=new.M, shift=(f0 - f1) * rel0)

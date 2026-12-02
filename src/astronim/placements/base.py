@@ -44,15 +44,17 @@ class Placement:
     lives.  It may precompute global state in :meth:`prepare`, which
     :class:`~astronim.systems.base.System` calls once at build time.
 
-    Two optional hooks let a placement take part in the animation-wide
-    speed policy without :class:`~astronim.systems.base.System` having to
-    know which placements care:
+    Three optional hooks let a placement take part in the animation-wide
+    speed policy, and in the events that reshape what it positions,
+    without :class:`~astronim.systems.base.System` having to know which
+    placements care:
 
     * :meth:`set_speed` -- adopt the system's speed policy.
     * :meth:`set_rate` -- adopt the system's final rate constant.
+    * :meth:`apply_responses` -- run the events registered on its nodes.
 
-    Both default to doing nothing, so a placement that has no notion of
-    rate (a table, a concentric stack) simply ignores them.
+    All three default to doing nothing, so a placement that has no notion
+    of rate (a table, a concentric stack) simply ignores them.
     """
 
     def prepare(self, system, group):
@@ -111,6 +113,14 @@ class Placement:
             placement entirely when this is ``None``.
         """
         return None
+
+    def apply_responses(self):
+        """Run the event responses registered on the nodes this prepares.
+
+        Called once, after :meth:`set_rate`, because a response measures
+        the phase it has to preserve against the final rate constant.
+        The default does nothing.
+        """
 
     def place(self, group, ctx):
         """Place ``group``'s children.
