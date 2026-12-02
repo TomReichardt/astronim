@@ -460,6 +460,10 @@ class SystemView(VGroup):
         for artist in self.artists:
             if artist.shown(frame):
                 artist.update_from_frame(frame)
+                # An artist that was hidden last frame is still at zero
+                # opacity, and a static one would never set it back.
+                if artist.get_fill_opacity() == 0.0 and artist.get_stroke_opacity() == 0.0:
+                    artist.set_opacity(1.0)
             else:
                 artist.set_opacity(0.0)
         return self

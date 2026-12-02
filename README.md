@@ -953,6 +953,34 @@ to reach what it draws.  An artist added after `view.add_to(scene)` is
 pinned to the camera straight away if it is a billboard or HUD artist,
 and `view.remove_artist` unpins it again.
 
+#### Wrapping a plain manim mobject
+
+If you do not need a class, `on_frame` wraps any mobject in an artist
+for you:
+
+```python
+from manim import Circle, NumberPlane, YELLOW
+from astronim.render import on_frame
+
+view.add_artist(star, "halo", on_frame(
+    Circle, radius=0.3, color=YELLOW, space="billboard",
+    update=lambda m, f, s: m.move_to(f.get_node_state(s).pos)))
+
+view.add_artist(view, "grid", on_frame(NumberPlane, space="hud"))
+```
+
+`update` is `(mobject, frame, subject) -> None` and runs once per frame;
+omit it for a static mobject.  `space` is `"world"`, `"billboard"` or
+`"hud"`, and `visible` may be a `Quantity` like any other style
+attribute.  Keywords given to `on_frame` are constructor arguments for
+the mobject, and keywords given to `add_artist` win over them.
+
+The result is a `Wrapped` artist, not the bare mobject, so everything
+else keeps working: `find(star, "halo")` finds it, `space` pins it to
+the camera, and a `deepcopy` drives its own mobject rather than the
+original.  Reach for a subclass when you would reuse the shape or want
+it to carry its own style attributes.
+
 #### What an artist is given
 
 `update_from_frame(frame)` receives the whole system evaluated at one

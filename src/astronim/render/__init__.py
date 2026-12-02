@@ -62,7 +62,7 @@ from .artists import (
     WavefrontArtist,
 )
 from .assembly import assemble
-from .base import Artist, pin_to_frame, resolve, sample_path, to_manim_color
+from .base import Artist, Wrapped, on_frame, pin_to_frame, resolve, sample_path, to_manim_color
 from .defaults import DEFAULT_KINDS
 from .view import DEFAULT_FRAME, SystemView, play_progress
 
@@ -74,6 +74,8 @@ __all__ = [
     "play_progress",
     # Building blocks
     "Artist",
+    "Wrapped",
+    "on_frame",
     "DEFAULT_FRAME",
     "resolve",
     "sample_path",

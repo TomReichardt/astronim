@@ -18,6 +18,7 @@ from astronim.render import (
     StreamParticlesArtist,
     SystemView,
     assemble,
+    on_frame,
 )
 from astronim.render.artists.stream import _centreline, _ribbon
 from astronim.render.base import vec3
@@ -231,6 +232,118 @@ class TestAssembly:
         assert len(star_spheres) == 1 and star_spheres[0].glow > 0
         assert len(planet_spheres) == 1 and planet_spheres[0].glow == 0
         assert len(moon_spheres) == 1 and moon_spheres[0].glow == 0
+
+
+class TestWrappingAPlainMobject:
+    def test_a_wrapped_mobject_is_an_artist(self):
+        # Wrapping keeps one protocol: everything in the view is an
+        # Artist, so ``shown``, ``space`` and ``__deepcopy__`` still work
+        # and the view needs no special cases.
+        from manim import Circle
+
+        sys = _binary()
+        a = sys.get_node_by_name("a")
+        view = SystemView(sys)
+        halo = view.add_artist(a, "halo", on_frame(Circle, radius=0.3))
+        assert isinstance(halo, Artist)
+        assert isinstance(halo.mobject, Circle)
+        assert view.find(a, "halo")[0] is halo
+
+    def test_the_update_function_runs_each_frame(self):
+        from manim import Circle
+
+        sys = _binary()
+        a = sys.get_node_by_name("a")
+        view = SystemView(sys)
+        halo = view.add_artist(
+            a,
+            "halo",
+            on_frame(Circle, radius=0.3, update=lambda m, f, s: m.move_to(f.get_node_state(s).pos)),
+        )
+        view.progress.set_value(0.5)
+        view.refresh()
+        # The artist receives scene units, so compare against the frame
+        # the view actually handed it.
+        frame = view.system.evaluate(0.5)
+        frame.scale = view.unit
+        assert np.allclose(halo.mobject.get_center(), frame.get_node_state(a).pos)
+
+    def test_a_static_mobject_needs_no_update(self):
+        # A backdrop is drawn as it is; omitting ``update`` must not
+        # leave the artist unable to refresh.
+        from manim import NumberPlane
+
+        sys = _binary()
+        view = SystemView(sys)
+        grid = view.add_artist(view, "grid", on_frame(NumberPlane, space="hud"))
+        view.refresh()
+        assert grid.hud is True
+        assert grid.mobject.width > 0
+
+    def test_a_copy_drives_the_copy_not_the_original(self):
+        # The update closes over the artist, not the mobject, so a
+        # deepcopy moves its own mobject.  Attaching the function to the
+        # mobject instead would make the copy drive the original.
+        from manim import Circle
+
+        sys = _binary()
+        a = sys.get_node_by_name("a")
+        view = SystemView(sys)
+        halo = view.add_artist(
+            a,
+            "halo",
+            on_frame(Circle, radius=0.3, update=lambda m, f, s: m.move_to(f.get_node_state(s).pos)),
+        )
+        view.refresh()
+        before = halo.mobject.get_center().copy()
+        clone = copy.deepcopy(halo)
+        clone.update_from_frame(sys.evaluate(0.9))
+        assert np.allclose(halo.mobject.get_center(), before)
+        assert not np.allclose(clone.mobject.get_center(), before)
+
+    def test_space_pins_a_wrapped_mobject(self):
+        from manim import Circle, Scene, ThreeDCamera
+
+        class Tilted(Scene):
+            def __init__(self, **kwargs):
+                super().__init__(camera_class=ThreeDCamera, **kwargs)
+
+            def construct(self):
+                pass
+
+        sys = _binary()
+        a = sys.get_node_by_name("a")
+        view = SystemView(sys)
+        halo = view.add_artist(a, "halo", on_frame(Circle, radius=0.3, space="billboard"))
+        scene = Tilted()
+        view.add_to(scene)
+        assert halo.mobject in scene.camera.fixed_orientation_mobjects
+        view.remove_artist(a, "halo")
+        assert halo.mobject not in scene.camera.fixed_orientation_mobjects
+
+    def test_a_hidden_artist_comes_back(self):
+        # ``refresh`` hides an invisible artist by setting its opacity to
+        # zero.  A static artist never sets it back, so refresh has to.
+        from manim import Circle
+
+        sys = _binary()
+        b = sys.get_node_by_name("b")
+        view = SystemView(sys)
+        blink = view.add_artist(b, "blink", on_frame(Circle, radius=0.2, visible=False))
+        view.refresh()
+        assert blink.get_fill_opacity() == 0.0
+        blink.visible = True
+        view.refresh()
+        assert blink.get_fill_opacity() > 0.0
+
+    def test_add_time_keywords_win_over_the_factory(self):
+        from manim import Circle
+
+        sys = _binary()
+        b = sys.get_node_by_name("b")
+        view = SystemView(sys)
+        big = view.add_artist(b, "big", on_frame(Circle, radius=0.1), radius=0.5)
+        assert np.isclose(big.mobject.radius, 0.5)
 
 
 class TestRegistry:

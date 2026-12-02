@@ -32,6 +32,8 @@ from manim import ManimColor, VGroup
 
 __all__ = [
     "Artist",
+    "Wrapped",
+    "on_frame",
     "pin_to_frame",
     "unpin_from_frame",
     "to_manim_color",
@@ -428,6 +430,85 @@ class Artist(VGroup):
             The evaluated frame.
         """
         raise NotImplementedError
+
+
+class Wrapped(Artist):
+    """An artist that draws one arbitrary mobject.
+
+    The escape hatch for a shape the library does not have: wrap any
+    manim mobject and give it an update function.  :func:`on_frame`
+    builds one for you, which is usually what you want.
+
+    Wrapping rather than attaching ``update_from_frame`` to the mobject
+    keeps one protocol: everything in the view is an :class:`Artist`, so
+    ``shown``, ``space`` and ``__deepcopy__`` keep working and the view
+    needs no special cases.
+
+    Parameters
+    ----------
+    subject : Node, Event or None
+        What the mobject is drawn for.
+    mobject : Mobject
+        The mobject to draw.
+    update : callable or None, optional
+        ``(mobject, frame, subject) -> None``, called once per frame.
+        ``None`` draws the mobject as it is, which is what a static
+        backdrop wants.
+    name : str, optional
+        Artist name, used by ``view.find(...)``.  Defaults to
+        ``"wrapped"``.
+    """
+
+    def __init__(self, subject, mobject, update=None, *, name="wrapped", **style):
+        super().__init__(subject, name=name, **style)
+        self.mobject = mobject
+        self.update = update
+        self.add(mobject)
+
+    def update_from_frame(self, frame):
+        if self.update is not None:
+            self.update(self.mobject, frame, self.subject)
+
+
+def on_frame(make, update=None, *, space="world", visible=True, **fixed):
+    """Build a factory that draws a plain mobject as an artist.
+
+    The result is a factory in the shape :meth:`SystemView.add_artist`
+    expects, so it works for one subject or for a whole class::
+
+        view.add_artist(star, "halo", on_frame(
+            Circle, radius=0.3, color=YELLOW,
+            update=lambda m, f, s: m.move_to(f.get_node_state(s).pos)))
+
+        view.add_artist(view, "grid", on_frame(NumberPlane, space="hud"))
+
+    Parameters
+    ----------
+    make : type or callable
+        The mobject class, or any callable returning a mobject.
+    update : callable or None, optional
+        ``(mobject, frame, subject) -> None``, called once per frame.
+        Omit for a static mobject.
+    space : str, optional
+        ``"world"`` (default), ``"billboard"`` or ``"hud"`` -- see
+        :attr:`Artist.space`.
+    visible : bool, Quantity or callable, optional
+        Whether to draw it.  May be time-varying.
+    **fixed
+        Constructor keywords for ``make``, applied to every subject.
+        Keywords passed to ``add_artist`` win over these.
+
+    Returns
+    -------
+    callable
+        ``subject -> Wrapped``.
+    """
+
+    def factory(subject, **style):
+        mobject = make(**{**fixed, **style})
+        return Wrapped(subject, mobject, update, space=space, visible=visible)
+
+    return factory
 
 
 def _vertex_turns(p):
