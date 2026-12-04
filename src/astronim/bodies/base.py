@@ -1,10 +1,4 @@
-"""The base gravitating body (no manim dependency).
-
-A :class:`Body` is a :class:`~astronim.nodes.Leaf`: a leaf node of the
-tree with no children, drawn by an artist.  It carries time-dependent
-properties (``mass``, ``radius``, ``color``, ``opacity``, ...) as
-:class:`~astronim.quantities.Quantity` objects.
-"""
+"""The base gravitating body (no manim dependency)."""
 
 import numpy as np
 
@@ -15,8 +9,8 @@ from ..quantities import ColorQuantity, Quantity, as_color_quantity, as_quantity
 class Body(Leaf):
     """Base class for any gravitating body.
 
-    A body has a name and a set of time-dependent properties (``mass``,
-    ``radius``, ``color``, ``opacity``, ...) stored as
+    A leaf node of the tree, drawn by an artist, whose properties (``mass``,
+    ``radius``, ``color``, ``opacity``, ...) are
     :class:`~astronim.quantities.Quantity` objects.
 
     Parameters
@@ -32,18 +26,16 @@ class Body(Leaf):
     opacity : number or Quantity, optional
         Opacity in ``[0, 1]``.
     **props
-        Extra time-dependent properties (``teff``, ``luminosity``, ...)
-        attached as Quantities.  Keys ending in ``"color"`` are treated as
-        colours.
+        Extra time-dependent properties (``teff``, ``luminosity``, ...) attached
+        as Quantities.  Keys ending in ``"color"`` are treated as colours.
 
     Attributes
     ----------
     name : str
         The body's name.
     props : dict
-        Property name -> Quantity or ColorQuantity.  An event's edits
-        land here only when the :class:`~astronim.systems.base.System` is
-        built, so a read before that sees the unedited value.
+        Property name -> Quantity or ColorQuantity.  An event's edits land here
+        only when the :class:`~astronim.systems.base.System` is built.
     """
 
     def __init__(self, name: str = "", mass=1.0, radius=1.0, color="white", opacity=1.0, **props):
@@ -103,11 +95,7 @@ class Body(Leaf):
 
 
 class Star(Body):
-    """A star: a :class:`Body` drawn with a soft halo.
-
-    The halo is the only difference from a plain body, so it is
-    expressed as one extra keyword rather than a separate artist class.
-    """
+    """A star: a :class:`Body` drawn with a soft halo."""
 
 
 class Planet(Body):
@@ -121,18 +109,17 @@ class Moon(Body):
 class Ring(Leaf):
     """A single concentric ring band around a body (visual only).
 
-    A ring is a leaf node with no children, drawn by a
-    :class:`~astronim.render.RingArtist` as a filled annulus.  It has
-    no mass (``mass_at`` returns 0) and is placed at its group's
-    barycentre by a :func:`~astronim.nodes.concentric.ConcentricGroup`.
+    A leaf node with no children, drawn by a :class:`~astronim.render.RingArtist`
+    as a filled annulus.  It has no mass and is placed at its group's barycentre
+    by a :func:`~astronim.nodes.concentric.ConcentricGroup`.
 
     Parameters
     ----------
     name : str
         A unique name for the ring.
     inner, outer : number or Quantity
-        Inner and outer radii of the band (physical units; mapped to
-        scene units by the view).
+        Inner and outer radii of the band (physical units; mapped to scene
+        units by the view).
     color : str, optional
         Fill colour (hex string or colour name).
     opacity : float, optional
