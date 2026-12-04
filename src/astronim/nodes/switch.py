@@ -1,9 +1,9 @@
 """Different sub-trees in different eras (no manim dependency).
 
-A :class:`Switch` is how the tree changes *topology*: a merger, a
-disruption, a stage that appears.  It is deliberately separate from the
-property machinery, because a 1-to-1 replacement is a property change and
-belongs on the quantities, not on the tree.
+A :class:`Switch` is how the tree changes *topology*: a merger, a disruption, a
+stage that appears.  It is deliberately separate from the property machinery,
+because a 1-to-1 replacement is a property change and belongs on the
+quantities, not on the tree.
 """
 
 import numpy as np
@@ -17,22 +17,21 @@ __all__ = ["Switch"]
 class Switch(Node):
     """Different sub-trees in different eras.
 
-    ``stages[i]`` is shown for ``times[i-1] <= t < times[i]`` (simulation
-    time).  All stages are placed at the same centre, so give them
-    continuous total mass.
+    ``stages[i]`` is shown for ``times[i-1] <= t < times[i]`` (simulation time).
+    All stages are placed at the same centre, so give them continuous total
+    mass.
 
-    Use this for events that change the *topology* of the tree -- a
-    merger (two bodies become one) or a disruption (one becomes none).
-    A 1-to-1 replacement is a property change, and belongs in the
-    properties: give one body stepped quantities instead (see
+    Use this for events that change the *topology* of the tree -- a merger (two
+    bodies become one) or a disruption (one becomes none).  A 1-to-1 replacement
+    is a property change: give one body stepped quantities instead (see
     :meth:`Quantity.step` and :meth:`Quantity.then`).
 
     Parameters
     ----------
     stages : list of Node or None
-        The sub-trees to show in each era.  ``None`` means "nothing is
-        here in this era" and is replaced by an empty placeholder group,
-        so a disruption is ``Switch([star, None], [t])``.
+        The sub-trees to show in each era.  ``None`` means "nothing is here in
+        this era" and is replaced by an empty placeholder group, so a disruption
+        is ``Switch([star, None], [t])``.
     times : list of float
         ``len(stages) - 1`` increasing switch times.
     name : str, optional

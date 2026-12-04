@@ -1,12 +1,10 @@
 """Two sub-trees orbiting their common centre of mass (no manim).
 
-:func:`OrbitGroup` builds a :class:`~astronim.nodes.group.Group` whose
-placement is an :class:`~astronim.placements.orbit.OrbitPlacement`.  The
-placement holds the orbit's *shape* -- separation, eccentricity,
-orientation, direction -- and turns it into positions.  Splitting them
-that way is what lets an event change the orbit mid-animation: it edits
-the placement's quantities, and the placement reads them afresh every
-frame.
+:func:`OrbitGroup` builds a :class:`~astronim.nodes.group.Group` whose placement
+is an :class:`~astronim.placements.orbit.OrbitPlacement`.  The placement holds
+the orbit's *shape* -- separation, eccentricity, orientation, direction -- and
+turns it into positions, so an event can change the orbit mid-animation by
+editing the placement's quantities.
 """
 
 from typing import TYPE_CHECKING
@@ -39,8 +37,8 @@ def OrbitGroup(
 ) -> Group:
     """Two sub-trees orbiting their common centre of mass.
 
-    A factory for a plain :class:`~astronim.nodes.group.Group` driven by
-    an :class:`~astronim.placements.orbit.OrbitPlacement`.  There is no
+    A factory for a plain :class:`~astronim.nodes.group.Group` driven by an
+    :class:`~astronim.placements.orbit.OrbitPlacement`.  There is no
     orbit-specific group class: the placement is what makes it an orbit.
 
     Parameters
@@ -48,30 +46,29 @@ def OrbitGroup(
     a, b : Node
         The two sub-trees that orbit each other.
     sep : number, table, callable, or Quantity
-        Semi-major axis of the relative orbit, in physical units.  When
-        the system is built with ``log=True`` this axis is log-compressed
-        before the Kepler solve, so the orbit stays a true ellipse.
+        Semi-major axis of the relative orbit, in physical units.  When the
+        system is built with ``log=True`` this axis is log-compressed before the
+        Kepler solve, so the orbit stays a true ellipse.
     ecc : number or Quantity, optional
-        Eccentricity, ``0 <= e < 1`` (0 = circular; values above 0.99 are
-        capped at 0.99).  The motion obeys Kepler's laws: the mean anomaly
-        advances steadily and the bodies are solved onto the ellipse from it,
-        so they sweep equal areas in equal times, are fastest at periapsis
-        and slowest at apoapsis, and the lighter body moves faster in
-        proportion.
+        Eccentricity, ``0 <= e < 1`` (0 = circular; values above 0.99 are capped
+        at 0.99).  The motion obeys Kepler's laws: the mean anomaly advances
+        steadily and the bodies are solved onto the ellipse from it, so they
+        sweep equal areas in equal times, are fastest at periapsis and slowest
+        at apoapsis, and the lighter body moves faster in proportion.
     phase : float, optional
         Mean anomaly at progress 0 (radians): 0 starts at periapsis, pi at
         apoapsis.
     periapsis : number or Quantity, optional
-        Argument of periapsis (radians), i.e. the orientation of the
-        ellipse.  A Quantity makes the orbit precess.
+        Argument of periapsis (radians), i.e. the orientation of the ellipse.  A
+        Quantity makes the orbit precess.
     direction : int, optional
         ``+1`` counter-clockwise, ``-1`` clockwise.
     G : float, optional
-        Gravitational constant, in whatever units the masses, lengths and
-        times are given in.
+        Gravitational constant, in whatever units the masses, lengths and times
+        are given in.
     clock : {"screen", "simulation"}, optional
-        Whether the orbital rate is integrated over animation progress or
-        over simulation time.
+        Whether the orbital rate is integrated over animation progress or over
+        simulation time.
     speed : speed policy, optional
         How many orbits to fit into the animation.
     name : str, optional
@@ -84,15 +81,12 @@ def OrbitGroup(
 
     Notes
     -----
-    Use :func:`orbit_group_from_peri_apo` if your simulation gives
-    periapsis and apoapsis distances rather than semi-major axis and
-    eccentricity.
+    Use :func:`orbit_group_from_peri_apo` if your simulation gives periapsis and
+    apoapsis distances rather than semi-major axis and eccentricity.
 
-    The separation is divided between the two children in proportion to
-    their **live** masses, so the group's barycentre stays at the
-    placement centre and the bodies move as the masses change.  That
-    keeps nested systems well behaved: a group's centre is always its
-    own barycentre, whatever its children are doing.
+    The separation is divided between the two children in proportion to their
+    **live** masses, so the group's barycentre stays at the placement centre and
+    the bodies move as the masses change.
     """
     from ..placements import OrbitPlacement
 

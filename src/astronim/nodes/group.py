@@ -1,9 +1,7 @@
 """A node with children and a placement strategy (no manim dependency).
 
-:class:`Group` is the generic internal node.  It holds children and a
-:class:`~astronim.placements.Placement`, and does nothing else: the
-placement decides where the children go.  That is the whole reason the
-tree can stay generic while phenomena stay specific.
+:class:`Group` holds children and a :class:`~astronim.placements.Placement`, and
+does nothing else: the placement decides where the children go.
 """
 
 from .base import Node
@@ -43,8 +41,8 @@ class Group(Node):
         """Build a group whose children are placed by tabulated offsets.
 
         A convenience wrapper around
-        :class:`~astronim.placements.TablePlacement` for the common case
-        where every child has an ``(x, y)`` column pair in one table::
+        :class:`~astronim.placements.TablePlacement` for the common case where
+        every child has an ``(x, y)`` column pair in one table::
 
             group = Group.from_table(
                 tab,
@@ -83,9 +81,9 @@ class Group(Node):
     def describe(self, t) -> str:
         """Extra detail for :func:`tree_str`, from the placement if it has any.
 
-        A placement that knows something worth printing (an orbit's
-        semi-major axis and eccentricity) supplies it; anything else
-        falls back to the generic empty string.
+        A placement that knows something worth printing (an orbit's semi-major
+        axis and eccentricity) supplies it; anything else falls back to the
+        generic empty string.
 
         Parameters
         ----------

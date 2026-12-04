@@ -1,10 +1,9 @@
 """The tree itself: nodes, leaves, and the artist protocol (no manim).
 
-Everything in a system is a :class:`Node`.  A node knows its name, its
-mass, and its children; it does not know how its children move.  That is
-delegated to a :class:`~astronim.placements.Placement`, which is what
-keeps the tree generic and lets a phenomenon be a strategy rather than a
-subclass.
+Everything in a system is a :class:`Node`.  A node knows its name, its mass, and
+its children; it does not know how its children move.  That is delegated to a
+:class:`~astronim.placements.Placement`, which keeps the tree generic and lets a
+phenomenon be a strategy rather than a subclass.
 
 Modules
 -------
