@@ -1,16 +1,8 @@
 """Scalar time-dependent quantities (no manim dependency).
 
-A :class:`Quantity` is a scalar function of *simulation time*.  It is
-vectorised: call it with an array of times and get an array back.
-
-Anything that varies over a simulation (mass, radius, separation,
-eccentricity, effective temperature, opacity, ...) is expressed as a
-``Quantity``, so the rest of the framework never needs to know where the
-numbers came from.
-
-Interpolation is delegated to :mod:`scipy.interpolate` (``PchipInterpolator``
-for the monotone cubic, ``interp1d`` for the rest), so we lean on a
-well-tested, common library rather than hand-rolled code.
+A :class:`Quantity` is a vectorised scalar function of *simulation time*: mass,
+radius, separation, eccentricity, opacity.  The rest of the framework never
+needs to know where the numbers came from.
 """
 
 import numpy as np
@@ -25,30 +17,29 @@ def _smoothstep(x):
 
 
 def _interp1d(t, v, kind):
-    """Wrap scipy.interpolate.interp1d with held values outside the table.
+    """Wrap ``interp1d``, holding the end values outside the table.
 
     Parameters
     ----------
     t : array_like
-        Sample times (must be increasing).
+        Sample times, increasing.
     v : array_like
         Sample values.
     kind : str
-        Interpolation kind passed to ``interp1d``.
+        Interpolation kind.
 
     Returns
     -------
     callable
-        Interpolating function with ``fill_value=(v[0], v[-1])``.
+        Interpolating function.
     """
     return interpolate.interp1d(t, v, kind=kind, bounds_error=False, fill_value=(v[0], v[-1]))
 
 
 def _pchip(x, y):
-    """Monotone cubic Hermite interpolant (scipy), held outside [x0, x-1].
+    """Monotone cubic Hermite interpolant, held outside ``[x0, x-1]``.
 
-    C1-continuous and never overshoots the data, so it has no slope jumps at
-    the knots (unlike linear interpolation) and no ringing (unlike a spline).
+    No slope jumps at the knots (unlike linear) and no ringing (unlike a spline).
 
     Parameters
     ----------
@@ -60,18 +51,13 @@ def _pchip(x, y):
     Returns
     -------
     callable
-        Interpolating function; outside the table the end values are held.
+        Interpolating function.
     """
     if len(x) == 1:
         return lambda q: np.full(np.shape(q), y[0])
     p = interpolate.PchipInterpolator(x, y, extrapolate=False)
-    # Close over the underlying ``_PPoly`` rather than the full
-    # ``PchipInterpolator``.  scipy >= 1.18 attaches an ``_xp`` array-API
-    # module to the interpolator; manim's scene-caching hasher walks the
-    # closure of the returned function and, through that module, reaches
-    # ``numpy.random.mtrand._rand`` whose ``beta`` method is a cyfunction
-    # that ``inspect.getclosurevars`` cannot handle.  ``_PPoly`` has no
-    # such attribute, so hashing works while evaluation is unchanged.
+    # Close over ``_PPoly``, not the interpolator: scipy >= 1.18 attaches an
+    # ``_xp`` array-API module that manim's caching hasher cannot walk.
     pp = p.__dict__["_delegate_to"]
 
     def f(q):
@@ -87,9 +73,9 @@ class Quantity:
     Parameters
     ----------
     fn : callable
-        Function mapping an array of times to an array of values.
+        Maps an array of times to an array of values.
     name : str, optional
-        Short name used in diagnostics and ``repr``.
+        Short name for diagnostics and ``repr``.
     """
 
     def __init__(self, fn, name: str = ""):
@@ -99,9 +85,8 @@ class Quantity:
     def __call__(self, t):
         t = np.asarray(t, dtype=float)
         out = np.asarray(self._fn(t), dtype=float)
-        # ``broadcast_to`` is a view, so it has to be copied out; but a
-        # function that already returns the right shape (the common case)
-        # needs no broadcast at all, and skipping it is 8x cheaper.
+        # ``broadcast_to`` is a view, so it must be copied out; skipping it when
+        # the shape already matches is 8x cheaper.
         if out.shape == t.shape:
             return out.copy()
         return np.array(np.broadcast_to(out, t.shape))
@@ -116,28 +101,25 @@ class Quantity:
     def interp(cls, t, values, kind: str = "linear", name: str = ""):
         """Interpolate tabulated values over simulation time.
 
-        This is the primary way to build a time-varying quantity from
-        simulation output.  Outside the table the end values are held.
+        The primary way to build a time-varying quantity from simulation output.
+        Outside the table the end values are held.
 
         Parameters
         ----------
         t : array_like
-            Times (any units; must be increasing).
+            Times, increasing.
         values : array_like
             Values at those times.
         kind : str, optional
             How to interpolate between the samples:
 
-            * ``"linear"`` (default) — straight lines between samples.
-            * ``"log"`` — linear in log-space (values must be > 0); good
-              for radii and luminosities that span orders of magnitude.
-            * ``"pchip"`` — monotone cubic (smooth, no overshoot); good for
-              coarse tables of masses and separations, where linear
-              interpolation would put corners in the orbit paths.
-            * ``"logpchip"`` — pchip in log-space (values must be > 0).
-            * ``"step"`` — hold the previous value.
-            * ``"smooth"`` — smoothstep between samples (zero slope at every
-              knot).
+            * ``"linear"`` (default) -- straight lines.
+            * ``"log"`` -- linear in log-space (values > 0).
+            * ``"pchip"`` -- monotone cubic, no overshoot; for coarse tables,
+              where linear would put corners in the orbit paths.
+            * ``"logpchip"`` -- pchip in log-space (values > 0).
+            * ``"step"`` -- hold the previous value.
+            * ``"smooth"`` -- smoothstep, zero slope at every knot.
         name : str, optional
             Short name for diagnostics.
 
@@ -149,8 +131,8 @@ class Quantity:
         Raises
         ------
         ValueError
-            If ``t`` and ``values`` are not equal-length 1-D arrays, or if a
-            log kind is used with non-positive values.
+            If ``t`` and ``values`` are not equal-length 1-D arrays, or if a log
+            kind is used with non-positive values.
         """
         t = np.asarray(t, dtype=float)
         v = np.asarray(values, dtype=float)
@@ -247,9 +229,7 @@ class Quantity:
     def step(cls, t0, v0, v1, name: str = ""):
         """Jump from ``v0`` to ``v1`` at ``t0`` (held either side).
 
-        The instantaneous-change counterpart of :meth:`ramp`: use it for
-        an event that happens at a definite moment (a supernova, a
-        capture, a change of regime).
+        The instantaneous-change counterpart of :meth:`ramp`.
 
         Parameters
         ----------
@@ -275,9 +255,7 @@ class Quantity:
     def then(self, t0, value, name: str = ""):
         """Follow this quantity, then jump to ``value`` at ``t0``.
 
-        The composable form of :meth:`step`: it lets a quantity describe
-        a whole history and then end in an instantaneous change, without
-        having to write the history twice::
+        The composable form of :meth:`step`::
 
             # A star that evolves, then collapses to a fixed radius.
             radius = Quantity.interp(knots, values, kind="pchip").then(T_BOOM, 0.08)
@@ -308,23 +286,15 @@ class Quantity:
     def window(cls, t0, t1, *, lo=0.0, hi=1.0, fade=0.0, ease="smooth", name: str = ""):
         """A gate: ``lo`` outside ``[t0, t1]`` and ``hi`` inside.
 
-        This answers "is this happening *now*?" — a mass-transfer
-        episode, a flare, a body that is only visible for part of the
-        animation.  Multiply it into any other quantity to switch that
-        quantity on for the episode::
+        Answers "is this happening *now*?" -- a mass-transfer episode, a flare, a
+        body visible for part of the animation::
 
             # A donor that only loses mass during the transfer episode.
             rate = Quantity.window(3.0, 7.0, fade=0.5)
             mass = donor_mass - 0.5 * rate
 
-        Note that a window *returns to* ``lo`` afterwards, so it is the
-        right shape for a **rate** or a **visibility**, not for a
-        cumulative change.  For "how much has happened by now?" use
-        :meth:`ramp`, which holds its end value::
-
-            # Cumulative fraction transferred: 0 -> 1, then stays at 1.
-            done = Quantity.ramp(3.0, 7.0, 0.0, 1.0)
-            donor_mass = 2.0 - 0.5 * done
+        It *returns to* ``lo`` afterwards, so it suits a rate or a visibility, not
+        a cumulative change; for that use :meth:`ramp`.
 
         Parameters
         ----------
@@ -335,11 +305,10 @@ class Quantity:
         hi : float, optional
             Value inside the window (default 1).
         fade : float, optional
-            Duration of the eased transition at each edge.  ``0``
-            (default) gives a hard step at ``t0`` and ``t1``.
+            Duration of the eased transition at each edge; ``0`` (default) gives
+            a hard step.
         ease : str, optional
-            ``"smooth"`` (default; zero slope at the edges) or
-            ``"linear"``.
+            ``"smooth"`` (default; zero slope at the edges) or ``"linear"``.
         name : str, optional
             Short name for diagnostics.
 
@@ -351,8 +320,8 @@ class Quantity:
         Raises
         ------
         ValueError
-            If ``t1 <= t0``, ``fade < 0``, ``fade`` is longer than half
-            the window, or ``ease`` is unknown.
+            If ``t1 <= t0``, ``fade < 0``, ``fade`` is longer than half the
+            window, or ``ease`` is unknown.
         """
         t0, t1 = float(t0), float(t1)
         lo, hi, fade = float(lo), float(hi), float(fade)
@@ -379,17 +348,13 @@ class Quantity:
     def rate(self, h=None, name: str = ""):
         """Time derivative ``d/dt`` of this quantity.
 
-        Computed by central differences, so it works for any quantity
-        (tabulated, analytic, or composed) without knowing its domain.
-        This is how you get a *rate* out of a state — e.g. the mass
-        transfer rate from a donor's mass history::
+        Central differences, so it works for any quantity without knowing its
+        domain -- e.g. the mass transfer rate from a donor's mass history::
 
             transfer_rate = donor.props["mass"].rate()
 
-        The step defaults to a small fraction of ``|t|``; pass ``h`` to
-        override it.  A piecewise-linear table has a piecewise-constant
-        derivative, so prefer ``kind="smooth"`` or ``"pchip"`` when you
-        intend to differentiate.
+        A piecewise-linear table has a piecewise-constant derivative, so prefer
+        ``kind="smooth"`` or ``"pchip"`` when you intend to differentiate.
 
         Parameters
         ----------
@@ -460,8 +425,8 @@ def as_quantity(x) -> Quantity:
     Parameters
     ----------
     x : Quantity, callable, tuple, or number
-        A quantity, a callable ``t -> values``, a ``(t, values)`` pair of
-        1-D arrays, or a constant number.
+        A quantity, a callable ``t -> values``, a ``(t, values)`` pair of 1-D
+        arrays, or a constant number.
 
     Returns
     -------

@@ -1,13 +1,10 @@
 """Colour time-dependent quantities (no manim dependency).
 
-A :class:`ColorQuantity` returns RGB triples in ``[0, 1]`` as a
-function of simulation time.  It is vectorised: call it with an array
-of times and get an array of shape ``(..., 3)`` back.
+A :class:`ColorQuantity` returns RGB triples in ``[0, 1]`` as a vectorised
+function of simulation time.
 
 This module also provides the colour helpers used across the package:
-:func:`parse_color` (hex / name / RGB -> RGB array),
-:func:`blackbody_rgb` (effective temperature -> approximate colour) and
-:func:`blackbody_hex` (the same, as a hex string).
+:func:`parse_color`, :func:`blackbody_rgb` and :func:`blackbody_hex`.
 """
 
 import numpy as np
@@ -24,10 +21,8 @@ __all__ = [
 ]
 
 
-# Custom palette for the handful of named colours we use in examples.  These
-# are deliberately softer than matplotlib's pure primaries (e.g. our "red"
-# is (0.95, 0.2, 0.15), not (1, 0, 0)).  Everything else (hex strings and
-# standard colour names) is delegated to matplotlib.
+# Softer than matplotlib's primaries (our "red" is (0.95, 0.2, 0.15)).
+# Everything else is delegated to matplotlib.
 _NAMED = {
     "white": (1.0, 1.0, 1.0),
     "black": (0.0, 0.0, 0.0),
@@ -50,8 +45,8 @@ def parse_color(c) -> np.ndarray:
     Parameters
     ----------
     c : str, tuple, list, ndarray, or object with ``to_rgb``
-        A hex string, colour name, ``(r, g, b)`` triple in 0-1 (or 0-255),
-        or an object exposing a ``to_rgb()`` method (e.g. a manim colour).
+        A hex string, colour name, ``(r, g, b)`` triple in 0-1 (or 0-255), or an
+        object exposing a ``to_rgb()`` method (e.g. a manim colour).
 
     Returns
     -------
@@ -69,7 +64,6 @@ def parse_color(c) -> np.ndarray:
         s = c.strip().lower()
         if s in _NAMED:
             return np.array(_NAMED[s], dtype=float)
-        # Hex strings and standard colour names are handled by matplotlib.
         return np.asarray(_mpl_to_rgb(s), dtype=float)
     a = np.asarray(c, dtype=float)
     if a.shape != (3,):
@@ -80,8 +74,8 @@ def parse_color(c) -> np.ndarray:
 def blackbody_rgb(teff):
     """Approximate colour of a blackbody from its effective temperature.
 
-    Uses the common Tanner Helland fit (valid ~1000-40000 K; clamped
-    outside).  Vectorised.
+    Uses the common Tanner Helland fit (valid ~1000-40000 K; clamped outside).
+    Vectorised.
 
     Parameters
     ----------
@@ -112,8 +106,7 @@ def blackbody_rgb(teff):
 def blackbody_hex(temperature: float) -> str:
     """Return an approximate hex colour for a given temperature (Kelvin).
 
-    The hex-string form of :func:`blackbody_rgb`, for when a string is
-    more convenient than an RGB triple.
+    The hex-string form of :func:`blackbody_rgb`.
 
     Parameters
     ----------
@@ -135,8 +128,8 @@ class ColorQuantity:
     Parameters
     ----------
     fn : callable
-        Function mapping an array of times to an array of shape ``(..., 3)``
-        RGB values in ``[0, 1]``.
+        Function mapping an array of times to an array of shape ``(..., 3)`` RGB
+        values in ``[0, 1]``.
     """
 
     def __init__(self, fn):
@@ -179,17 +172,14 @@ class ColorQuantity:
     def step(cls, t0, c0, c1):
         """Jump from colour ``c0`` to colour ``c1`` at ``t0`` (held either side).
 
-        The colour counterpart of :meth:`Quantity.step`: use it for an
-        event that changes a body's appearance at a definite moment (a
-        star collapsing to a neutron star, a body being captured).
+        The colour counterpart of :meth:`Quantity.step`.
 
         Parameters
         ----------
         t0 : float
             Time of the jump.
         c0, c1 : colour
-            Colours before and after ``t0``, parsed with
-            :func:`parse_color`.
+            Colours before and after ``t0``, parsed with :func:`parse_color`.
 
         Returns
         -------
@@ -207,9 +197,7 @@ class ColorQuantity:
     def then(self, t0, color):
         """Follow this colour, then jump to ``color`` at ``t0``.
 
-        The colour counterpart of :meth:`Quantity.then`: it lets a
-        colour describe a whole history and then end in an instantaneous
-        change, without having to write the history twice::
+        The colour counterpart of :meth:`Quantity.then`::
 
             # A star that cools as it swells, then becomes a hot remnant.
             color = ColorQuantity.blackbody(teff).then(T_BOOM, "#cfe4ff")
@@ -219,8 +207,7 @@ class ColorQuantity:
         t0 : float
             Time of the jump.
         color : colour
-            Colour held from ``t0`` onwards, parsed with
-            :func:`parse_color`.
+            Colour held from ``t0`` onwards, parsed with :func:`parse_color`.
 
         Returns
         -------
