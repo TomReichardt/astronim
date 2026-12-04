@@ -182,12 +182,17 @@ class FigureEightTable(Scene):
         # A faint backdrop of the whole tabulated path, so the shape is
         # legible from the first frame.  This is the table drawn
         # directly -- no trail, no history, just the columns.
+        #
+        # The conversion is ``view.unit``, not ``frame.to_scene``: the
+        # view owns the physical -> scene map, and only the frames it
+        # hands to artists carry it.  A frame evaluated here is purely
+        # physical, so ``to_scene`` would leave the path at 1:1 and draw
+        # it a fraction of the size of the bodies.
         tab = build_table()
-        frame = system.evaluate(0.0, with_props=False)
         for name, color in zip("abc", STAR_COLORS, strict=True):
             path = np.stack([tab[f"{name}_x"], tab[f"{name}_y"], np.zeros(N_ROWS)], axis=-1)
             ghost = VMobject()
-            ghost.set_points_as_corners(frame.to_scene(path))
+            ghost.set_points_as_corners(path * view.unit)
             ghost.set_stroke(color, width=1.2, opacity=0.18)
             view.add(ghost)
 
