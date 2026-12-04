@@ -1,28 +1,19 @@
 """Base classes and helpers for the manim rendering layer.
 
-:class:`Artist` is the base class for anything that draws one aspect of
-a :class:`~astronim.systems.base.System`.  It is a manim ``VGroup``, so
-an artist *is* a mobject: ``set_opacity``, ``move_to``, ``animate`` and
-every other manim operation work on it directly.  ``to_manim_color`` and
-``vec3`` are small helpers shared by the artists; ``sample_path``
-samples a node's on-screen path so it can be drawn as a smooth curve;
-``resolve`` turns a style attribute into a value for one frame.
+:class:`Artist` is the base class for anything that draws one aspect of a
+:class:`~astronim.systems.base.System`.  It is a manim ``VGroup``, so an artist
+*is* a mobject.
 
-An artist's look lives in its own attributes, declared as class
-attributes with defaults, so two artists of the same class are styled
-independently and a style keyword that the class does not declare is a
-``TypeError`` rather than a silently dead attribute.  Any attribute may
-be a plain value, a :class:`~astronim.quantities.Quantity`, or any
-callable ``t -> value``; :func:`resolve` evaluates those per frame, so
-the look can follow the physics.
+An artist's look lives in its own class attributes, so two artists of the same
+class are styled independently and a style keyword the class does not declare is
+a ``TypeError`` rather than a silently dead attribute.  Any attribute may be a
+plain value, a :class:`~astronim.quantities.Quantity`, or any callable
+``t -> value``; :func:`resolve` evaluates those per frame.
 
-An artist draws in the system's own 3D space: positions come from the
-frame already converted to scene units, and the camera projects them.
-A flat shape like a disc or a label therefore lies in the plane it was
-built in and is foreshortened when the camera tilts.  To keep a mobject
-facing the camera instead, set ``space = "billboard"``; to pin it to
-the screen, set ``space = "hud"``.  :class:`~astronim.render.view.SystemView`
-reads that one attribute and registers the artist accordingly.
+An artist draws in the system's own 3D space: positions come from the frame
+already converted to scene units, and the camera projects them.  To keep a
+mobject facing the camera instead, set ``space = "billboard"``; to pin it to the
+screen, set ``space = "hud"``.
 """
 
 import copy
@@ -47,32 +38,27 @@ def pin_to_frame(camera, mobject, *, billboard=False):
     """Keep ``mobject``'s whole family registered on ``camera``.
 
     manim's ``add_fixed_in_frame_mobjects`` and
-    ``add_fixed_orientation_mobjects`` register every submobject that
-    exists *at the moment you call them*.  A ``Text`` that is later
-    rebuilt with ``become`` gets brand new glyph submobjects, and those
-    are not in the registry -- so they are projected like ordinary
-    geometry and drift, rotate or foreshorten while the rest of the text
-    stays put.  The same happens to a ``DecimalNumber`` whose digit count
-    changes.
+    ``add_fixed_orientation_mobjects`` register every submobject that exists *at
+    the moment you call them*.  A ``Text`` later rebuilt with ``become`` gets
+    brand new glyph submobjects, and those are not in the registry -- so they are
+    projected like ordinary geometry and drift while the rest of the text stays
+    put.
 
-    This installs an updater that re-registers whenever the family
-    changes, so the registry always matches what is actually drawn.
-
-    The updater must run *after* whatever rebuilds the mobject.  A
-    ``SystemView`` refreshes its artists from its own updater, and manim
-    runs a parent's updaters before its children's, so an updater on the
-    artist is already late enough.
+    This installs an updater that re-registers whenever the family changes.  It
+    must run *after* whatever rebuilds the mobject; a ``SystemView`` refreshes
+    its artists from its own updater, and manim runs a parent's updaters before
+    its children's, so an updater on the artist is already late enough.
 
     Parameters
     ----------
     camera : Camera
-        The scene's camera.  A camera without the fixed-mobject API (the
-        plain 2D one) is ignored, so this is safe to call anywhere.
+        The scene's camera.  A camera without the fixed-mobject API (the plain
+        2D one) is ignored.
     mobject : Mobject
         The mobject to keep registered.
     billboard : bool, optional
-        Register for fixed *orientation* (face the viewer) instead of
-        fixed *position* (stay put on screen).
+        Register for fixed *orientation* (face the viewer) instead of fixed
+        *position* (stay put on screen).
 
     Returns
     -------
@@ -111,20 +97,18 @@ def pin_to_frame(camera, mobject, *, billboard=False):
 def unpin_from_frame(camera, mobject, *, billboard=False):
     """Undo :func:`pin_to_frame`.
 
-    Removing an artist from a view has to take its pinning with it, or
-    the camera keeps a reference to a mobject that is no longer drawn
-    and keeps re-registering its family every frame.
+    Removing an artist from a view has to take its pinning with it, or the camera
+    keeps a reference to a mobject that is no longer drawn.
 
     Parameters
     ----------
     camera : Camera
-        The scene's camera.  A camera without the fixed-mobject API is
-        ignored, matching :func:`pin_to_frame`.
+        The scene's camera.  A camera without the fixed-mobject API is ignored.
     mobject : Mobject
         The mobject to unpin.
     billboard : bool, optional
-        Which registry to leave, matching the ``billboard`` argument
-        that pinned it.
+        Which registry to leave, matching the ``billboard`` argument that pinned
+        it.
 
     Returns
     -------
@@ -137,8 +121,8 @@ def unpin_from_frame(camera, mobject, *, billboard=False):
         remove = getattr(camera, "remove_fixed_in_frame_mobjects", None)
     if remove is None:
         return mobject
-    # The updater ``pin_to_frame`` installed is the one that keeps
-    # re-registering the family, so it has to go too.
+    # The updater ``pin_to_frame`` installed is what keeps re-registering the
+    # family, so it has to go too.
     updater = getattr(mobject, "_pin_updater", None)
     if updater is not None:
         mobject.remove_updater(updater)
@@ -150,13 +134,10 @@ def unpin_from_frame(camera, mobject, *, billboard=False):
 def resolve(value, frame):
     """Resolve a style attribute for one frame.
 
-    A style attribute is either a plain value or something time-varying:
-    a :class:`~astronim.quantities.Quantity`, a
+    A style attribute is either a plain value or something time-varying: a
+    :class:`~astronim.quantities.Quantity`, a
     :class:`~astronim.quantities.ColorQuantity`, or any callable
-    ``t -> value``.  Callables are evaluated at the frame's simulation
-    time, so an artist's look can follow the physics::
-
-        star.artist("sphere").glow = Quantity.linear(0.2, 1.0)
+    ``t -> value``.  Callables are evaluated at the frame's simulation time.
 
     Parameters
     ----------
@@ -168,8 +149,8 @@ def resolve(value, frame):
     Returns
     -------
     object
-        ``value`` itself if it is not callable, otherwise its value at
-        the frame's simulation time.
+        ``value`` itself if it is not callable, otherwise its value at the
+        frame's simulation time.
     """
     if callable(value):
         return value(frame.now)
@@ -196,11 +177,10 @@ def to_manim_color(rgb):
 def vec3(x):
     """Coerce a position to a plain ``(3,)`` float array.
 
-    Frames carry positions as ``(..., 3)`` arrays so they can be
-    evaluated in bulk, but an artist drawing one mobject wants a single
-    point.  This flattens the common case and raises if the input is not
-    a single 3-vector, which catches a batch frame reaching an artist
-    that expected a scalar one.
+    Frames carry positions as ``(..., 3)`` arrays so they can be evaluated in
+    bulk, but an artist drawing one mobject wants a single point.  This raises if
+    the input is not a single 3-vector, which catches a batch frame reaching an
+    artist that expected a scalar one.
 
     Parameters
     ----------
@@ -218,16 +198,14 @@ def vec3(x):
 def _style_names(cls):
     """The style attributes ``cls`` declares as class attributes.
 
-    An artist's look lives in its own attributes, and the ones that may
-    be set from outside are exactly the ones the class declares with a
-    default.  Anything else is a typo, so :meth:`Artist.__init__`
-    rejects it rather than silently creating a dead attribute.
+    The ones that may be set from outside are exactly the ones the class declares
+    with a default; anything else is a typo, so :meth:`Artist.__init__` rejects
+    it rather than silently creating a dead attribute.
 
-    Two things are filtered out.  Read-only properties (``billboard``,
-    ``hud``) are derived from ``space``, so they cannot be set.  And
-    manim's ``__init_subclass__`` writes ``animation_overrides`` into
-    every subclass; that is mobject machinery, not style.  Upper-case
-    names are class constants (``ClockArtist.UNITS``), not style.
+    Read-only properties (``billboard``, ``hud``) are derived from ``space``.
+    manim's ``__init_subclass__`` writes ``animation_overrides`` into every
+    subclass; that is mobject machinery, not style.  Upper-case names are class
+    constants, not style.
 
     Parameters
     ----------
@@ -254,9 +232,9 @@ def _style_names(cls):
 class Artist(VGroup):
     """Draws one aspect of the system.
 
-    Subclasses declare their look as class attributes with defaults and
-    build their submobjects in ``__init__``, passing any style keywords
-    straight through to this constructor::
+    Subclasses declare their look as class attributes with defaults and build
+    their submobjects in ``__init__``, passing any style keywords straight
+    through to this constructor::
 
         class Flare(Artist):
             glow = 0.5
@@ -266,43 +244,36 @@ class Artist(VGroup):
             def __init__(self, subject, *, name="flare", **style):
                 super().__init__(subject, name=name, **style)
 
-    The subject is the first positional argument and the base class
-    stores it as ``self.subject``, so a subclass never keeps its own
-    ``self.body`` / ``self.group`` / ``self.node``.  That makes the
-    style surface explicit: ``Flare(star, glow=0.9)`` works,
-    ``Flare(star, glwo=0.9)`` raises ``TypeError``.
+    The subject is the first positional argument and the base class stores it as
+    ``self.subject``, so a subclass never keeps its own ``self.body`` /
+    ``self.group`` / ``self.node``.  That makes the style surface explicit:
+    ``Flare(star, glow=0.9)`` works, ``Flare(star, glwo=0.9)`` raises
+    ``TypeError``.
 
     Attributes
     ----------
     visible : bool, Quantity, or callable
-        Whether to draw this artist.  May be time-varying, so an artist
-        can fade in or out with the physics.
+        Whether to draw this artist.  May be time-varying.
     space : str
         How the camera should treat this artist:
 
-        * ``"world"`` (default) -- ordinary geometry, projected like
-          everything else.  A ring or a disc really does lie in a plane,
-          so it must foreshorten.
-        * ``"billboard"`` -- a flat shape that must always face the
-          viewer.  A body is a sphere, so its disc must stay circular
-          however the camera is tilted.
-        * ``"hud"`` -- screen furniture (a clock, a caption) that must
-          stay put on screen however the camera moves.
+        * ``"world"`` (default) -- ordinary geometry, projected like everything
+          else.  A ring or a disc really does lie in a plane, so it must
+          foreshorten.
+        * ``"billboard"`` -- a flat shape that must always face the viewer.
+        * ``"hud"`` -- screen furniture (a clock, a caption) that must stay put
+          on screen however the camera moves.
     dynamic : tuple of str
-        The style attributes that may be a callable ``frame -> value``
-        and are therefore re-resolved every frame.  Everything else is
-        read once, in ``__init__``, and is static thereafter.
+        The style attributes that may be a callable ``frame -> value`` and are
+        therefore re-resolved every frame.  Everything else is read once, in
+        ``__init__``, and is static thereafter.
 
-        This is what makes ``view.find(...).set(glow=...)`` honest: a
-        name in ``dynamic`` takes effect on the next frame, and a name
-        outside it is a structural attribute (``n_particles``,
-        ``layers``) that sizes the mobject's children and so cannot be
-        changed after construction.
+        This is what makes ``view.find(...).set(glow=...)`` honest: a name in
+        ``dynamic`` takes effect on the next frame, and a name outside it is a
+        structural attribute (``n_particles``, ``layers``) that sizes the
+        mobject's children and so cannot be changed after construction.
     subject : Node, Event or None
-        What this artist draws.  Set by :meth:`Artist.__init__` from the
-        first positional argument, so every artist has one uniform way
-        to reach its subject without each subclass storing its own
-        ``self.body`` / ``self.group`` / ``self.node``.
+        What this artist draws, set from the first positional argument.
     """
 
     visible = True
@@ -342,10 +313,9 @@ class Artist(VGroup):
 
         An artist holds references to the nodes and events it draws
         (``self.subject``, ``self.source``, ...).  A plain deepcopy would
-        duplicate those too, and the copy would then look up a subject
-        that is not in the system.  Subjects are therefore shared, and
-        everything else -- the mobjects, the style attributes -- is
-        copied.
+        duplicate those too, and the copy would then look up a subject that is
+        not in the system.  Subjects are therefore shared, and everything else --
+        the mobjects, the style attributes -- is copied.
 
         Parameters
         ----------
@@ -396,18 +366,14 @@ class Artist(VGroup):
     def now(self, frame):
         """This artist's style attributes, resolved for ``frame``.
 
-        Every name in :attr:`dynamic` is resolved through
-        :func:`resolve`, so a plain value comes back unchanged and a
-        callable or :class:`~astronim.quantities.Quantity` is evaluated
-        at the frame's simulation time.  The result is a dict of plain
-        values, ready to draw with::
+        Every name in :attr:`dynamic` is resolved through :func:`resolve`, so a
+        plain value comes back unchanged and a callable or
+        :class:`~astronim.quantities.Quantity` is evaluated at the frame's
+        simulation time.  The result is a dict of plain values, ready to draw
+        with.
 
-            style = self.now(frame)
-            self.disc.set_fill(style["stroke_color"], opacity=style["opacity"])
-
-        Attributes outside :attr:`dynamic` are not included: they are
-        structural (they size the mobject's children) and are read once,
-        in ``__init__``.
+        Attributes outside :attr:`dynamic` are not included: they are structural
+        (they size the mobject's children) and are read once, in ``__init__``.
 
         Parameters
         ----------
@@ -435,14 +401,14 @@ class Artist(VGroup):
 class Wrapped(Artist):
     """An artist that draws one arbitrary mobject.
 
-    The escape hatch for a shape the library does not have: wrap any
-    manim mobject and give it an update function.  :func:`on_frame`
-    builds one for you, which is usually what you want.
+    The escape hatch for a shape the library does not have: wrap any manim
+    mobject and give it an update function.  :func:`on_frame` builds one for
+    you, which is usually what you want.
 
-    Wrapping rather than attaching ``update_from_frame`` to the mobject
-    keeps one protocol: everything in the view is an :class:`Artist`, so
-    ``shown``, ``space`` and ``__deepcopy__`` keep working and the view
-    needs no special cases.
+    Wrapping rather than attaching ``update_from_frame`` to the mobject keeps one
+    protocol: everything in the view is an :class:`Artist`, so ``shown``,
+    ``space`` and ``__deepcopy__`` keep working and the view needs no special
+    cases.
 
     Parameters
     ----------
@@ -451,12 +417,10 @@ class Wrapped(Artist):
     mobject : Mobject
         The mobject to draw.
     update : callable or None, optional
-        ``(mobject, frame, subject) -> None``, called once per frame.
-        ``None`` draws the mobject as it is, which is what a static
-        backdrop wants.
+        ``(mobject, frame, subject) -> None``, called once per frame.  ``None``
+        draws the mobject as it is, which is what a static backdrop wants.
     name : str, optional
-        Artist name, used by ``view.find(...)``.  Defaults to
-        ``"wrapped"``.
+        Artist name, used by ``view.find(...)``.  Defaults to ``"wrapped"``.
     """
 
     def __init__(self, subject, mobject, update=None, *, name="wrapped", **style):
@@ -473,8 +437,8 @@ class Wrapped(Artist):
 def on_frame(make, update=None, *, space="world", visible=True, **fixed):
     """Build a factory that draws a plain mobject as an artist.
 
-    The result is a factory in the shape :meth:`SystemView.add_artist`
-    expects, so it works for one subject or for a whole class::
+    The result is a factory in the shape :meth:`SystemView.add_artist` expects,
+    so it works for one subject or for a whole class::
 
         view.add_artist(star, "halo", on_frame(
             Circle, radius=0.3, color=YELLOW,
@@ -487,16 +451,16 @@ def on_frame(make, update=None, *, space="world", visible=True, **fixed):
     make : type or callable
         The mobject class, or any callable returning a mobject.
     update : callable or None, optional
-        ``(mobject, frame, subject) -> None``, called once per frame.
-        Omit for a static mobject.
+        ``(mobject, frame, subject) -> None``, called once per frame.  Omit for
+        a static mobject.
     space : str, optional
         ``"world"`` (default), ``"billboard"`` or ``"hud"`` -- see
         :attr:`Artist.space`.
     visible : bool, Quantity or callable, optional
         Whether to draw it.  May be time-varying.
     **fixed
-        Constructor keywords for ``make``, applied to every subject.
-        Keywords passed to ``add_artist`` win over these.
+        Constructor keywords for ``make``, applied to every subject.  Keywords
+        passed to ``add_artist`` win over these.
 
     Returns
     -------
@@ -547,13 +511,13 @@ def sample_path(
 
     Starts from ``n_points`` samples uniform in progress and repeatedly halves
     the segments next to any vertex where the path turns by more than
-    ``turn_tol`` radians.  Circular and gentle orbits cost one evaluation;
-    sharp features, such as the fast periapsis passage of a very eccentric
-    orbit, get dense samples exactly where they are needed.
+    ``turn_tol`` radians.  Circular and gentle orbits cost one evaluation; sharp
+    features, such as the fast periapsis passage of a very eccentric orbit, get
+    dense samples exactly where they are needed.
 
-    The path is sampled in the system's own units (log-compressed when the
-    system was built with ``log=True``).  Callers that need scene units
-    should map the result through the view's scale.
+    The path is sampled in the system's own units (log-compressed when the system
+    was built with ``log=True``).  Callers that need scene units should map the
+    result through the view's scale.
 
     Parameters
     ----------
@@ -578,8 +542,8 @@ def sample_path(
     Returns
     -------
     tuple of ndarray
-        ``(progress, points, active)``, all aligned; ``points`` are relative
-        to ``relative_to``'s barycentre if given.
+        ``(progress, points, active)``, all aligned; ``points`` are relative to
+        ``relative_to``'s barycentre if given.
     """
     node = system.resolve(node)
     rel = system.resolve(relative_to) if relative_to is not None else None

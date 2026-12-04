@@ -11,14 +11,14 @@ __all__ = ["DiskArtist"]
 class DiskArtist(Artist):
     """A disk drawn as concentric annuli around a body.
 
-    This is the generic piece: it knows how to draw a disk between two
-    radii, and nothing about where those radii come from.  A subclass
-    (e.g. :class:`~astronim.render.AccretionDiskArtist`) computes them
-    from the physics and hands them over.
+    This is the generic piece: it knows how to draw a disk between two radii,
+    and nothing about where those radii come from.  A subclass (e.g.
+    :class:`~astronim.render.AccretionDiskArtist`) computes them from the
+    physics and hands them over.
 
-    The disk is brightest at the inner edge and fades outward, so
-    whatever arrives at the rim blends into its faint outer edge instead
-    of meeting a hard boundary.
+    The disk is brightest at the inner edge and fades outward, so whatever
+    arrives at the rim blends into its faint outer edge instead of meeting a
+    hard boundary.
 
     Parameters
     ----------
@@ -26,11 +26,11 @@ class DiskArtist(Artist):
         The body the disk is centred on.
     inner, outer : float, optional
         Inner and outer radii in scene units.  Either may be a
-        :class:`~astronim.quantities.Quantity` or a callable, resolved
-        per frame.
+        :class:`~astronim.quantities.Quantity` or a callable, resolved per
+        frame.
     level : float, optional
-        Overall brightness in ``[0, 1]``.  May be time-varying, so the
-        disk can fade in and out with the physics.
+        Overall brightness in ``[0, 1]``.  May be time-varying, so the disk can
+        fade in and out with the physics.
     stroke_color : str or tuple, optional
         Disk colour.
     layers : int, optional
@@ -40,8 +40,7 @@ class DiskArtist(Artist):
     z_index : int, optional
         Manim z-index for the disk.
     name : str, optional
-        Artist name, used by ``view.find(...)``.  Defaults to
-        ``"disk"``.
+        Artist name, used by ``view.find(...)``.  Defaults to ``"disk"``.
     """
 
     inner = 0.0
@@ -70,9 +69,9 @@ class DiskArtist(Artist):
     def _geometry(self, frame):
         """``(centre, inner, outer, level)`` for this frame.
 
-        Subclasses override this to work the radii out from the physics
-        instead of taking them as attributes.  Returning ``None`` means
-        "do not draw this frame".
+        Subclasses override this to work the radii out from the physics instead
+        of taking them as attributes.  Returning ``None`` means "do not draw
+        this frame".
         """
         st = frame.get_node_state(self.subject)
         if not bool(st.active):
@@ -104,10 +103,7 @@ class DiskArtist(Artist):
             b = inner + (outer - inner) * (i + 1) / self.layers
             ring.set_points(Annulus(inner_radius=a, outer_radius=b, fill_opacity=0.0, stroke_width=0).points)
             ring.move_to(centre)
-            # Brightest at the inner edge, fading outward so the stream
-            # arriving at the rim blends in rather than meeting a wall.
-            # The exponent is gentle on purpose: a steep falloff leaves the
-            # outer rings almost invisible, which reads as a transparent
-            # disk rather than a bright one with a soft edge.
+            # Gentle falloff on purpose: a steep one leaves the outer rings
+            # almost invisible, which reads as a transparent disk.
             x = 1.0 - i / self.layers
             ring.set_fill(col, opacity=opacity * level * x**0.6)

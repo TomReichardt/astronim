@@ -1,10 +1,8 @@
 """The visual signature of an explosion: a flash and expanding rings.
 
-:class:`ShockwaveArtist` is what makes a mass-loss event *read* as an
-explosion rather than as a star quietly changing size.  It is driven by
-the event's own timing, so the blast goes off when the physics says it
-does, and it is centred on the body that exploded rather than on the
-origin.
+:class:`ShockwaveArtist` is what makes a mass-loss event *read* as an explosion
+rather than as a star quietly changing size.  It is driven by the event's own
+timing, so the blast goes off when the physics says it does.
 """
 
 import numpy as np
@@ -26,8 +24,8 @@ class ShockwaveArtist(Artist):
     Parameters
     ----------
     body : Node
-        The node that explodes.  The blast is centred on its position,
-        so it goes off where the star actually is.
+        The node that explodes.  The blast is centred on its position, so it goes
+        off where the star actually is.
     t_boom : float
         Simulation time of the explosion.
     duration : float
@@ -43,11 +41,9 @@ class ShockwaveArtist(Artist):
     max_radius : float, optional
         Radius the outermost ring reaches, in scene units.
     z_index : int or None, optional
-        Draw order.  Defaults to ``-1`` so the blast sits behind the
-        stars.
+        Draw order.  Defaults to ``-1`` so the blast sits behind the stars.
     name : str, optional
-        Artist name, used by ``view.find(...)``.  Defaults to
-        ``"shockwave"``.
+        Artist name, used by ``view.find(...)``.  Defaults to ``"shockwave"``.
     """
 
     stroke_color = "#ffe9bd"
@@ -100,7 +96,6 @@ class ShockwaveArtist(Artist):
         self.flash.move_to(centre)
         self.flash.set_fill(col, opacity=flash_op)
 
-        # The rings leave at staggered times.
         for i, ring in enumerate(self.rings):
             stagger = 0.06 * i
             v = (u - stagger) / (1.0 - stagger) if stagger < 1.0 else -1.0

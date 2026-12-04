@@ -1,8 +1,7 @@
 """A fixed backdrop of faint stars.
 
-Purely decorative: it gives the frame a sense of depth and makes a dark
-background read as space rather than as an empty canvas.  The positions
-are seeded, so the field is identical on every render.
+Purely decorative: it gives the frame a sense of depth.  The positions are
+seeded, so the field is identical on every render.
 """
 
 import numpy as np
@@ -26,18 +25,15 @@ class StarfieldArtist(Artist):
     stroke_color : str or tuple, optional
         Colour of the stars.
     extent : tuple of float, optional
-        ``(half_width, half_height)`` of the region to fill, in scene
-        units.
+        ``(half_width, half_height)`` of the region to fill, in scene units.
     z_index : int or None, optional
-        Draw order.  Defaults to ``-10`` so the field sits behind
-        everything.
+        Draw order.  Defaults to ``-10`` so the field sits behind everything.
     name : str, optional
-        Artist name, used by ``view.find(...)``.  Defaults to
-        ``"starfield"``.
+        Artist name, used by ``view.find(...)``.  Defaults to ``"starfield"``.
     """
 
-    #: A backdrop, not part of the system: it should not tilt with the
-    #: camera, or the stars would slide around as the view rotates.
+    #: A backdrop, not part of the system: it should not tilt with the camera,
+    #: or the stars would slide around as the view rotates.
     space = "hud"
     dynamic = ("stroke_color",)
     n = 220

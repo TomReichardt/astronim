@@ -1,25 +1,17 @@
 """manim rendering layer.
 
-Building a visualisation is three steps, each with its own module:
-
-1. **Build the system** -- :class:`~astronim.systems.base.System`, pure
-   physics, no manim.
-2. **Assemble the artists** -- :func:`~astronim.render.assembly.assemble`
-   looks each subject's type up in
-   :data:`~astronim.render.defaults.DEFAULT_KINDS` and builds the artists
-   that entry names.  Trails, guides, labels and event visuals all
-   arrive the same way.
-3. **Render it** -- :class:`~astronim.render.view.SystemView` owns the
-   progress tracker and the artists, and redraws them each frame.
-
-In practice step 3 does 2 for you::
+Building a visualisation is three steps: build the ``System`` (pure physics),
+assemble the artists (:func:`~astronim.render.assembly.assemble` looks each
+subject's type up in :data:`~astronim.render.defaults.DEFAULT_KINDS`), and
+render it (:class:`~astronim.render.view.SystemView`).  In practice the third
+does the second for you::
 
     view = SystemView(system)
     view.add_to(self)
     play_progress(self, view, run_time=40)
 
-To change how something looks, edit the built view.  There is one
-selector and four verbs::
+To change how something looks, edit the built view.  There is one selector and
+four verbs::
 
     view.find(star, "sphere").set(glow=0.9)   # restyle what is there
     view.find(SphereArtist).set(glow=0.9)     # ... every sphere
@@ -27,20 +19,18 @@ selector and four verbs::
     view.remove_artist(star, "label")         # stop drawing something
     view.replace_artist(star, "sphere", Big)  # swap one for another
 
-To change the look of a whole class before the view is built, pass
-``kinds=``.  To draw something the library does not have, subclass
-:class:`Artist` and add it with ``view.add_artist``.
+To change the look of a whole class before the view is built, pass ``kinds=``.
+To draw something the library does not have, subclass :class:`Artist` and add it
+with ``view.add_artist``.
 
-A ``SystemView`` is a plain manim ``VGroup``: it draws in the system's
-own units and applies one constant unit conversion,
-:attr:`~astronim.render.view.SystemView.unit`, to turn them into scene
-units.  It knows nothing about cameras.  Zooming, panning and tilting
-are ordinary manim, done on the scene's camera -- so a ``ThreeDCamera``
-scene gets a tilted view for free.
+A ``SystemView`` is a plain manim ``VGroup``: it draws in the system's own units
+and applies one constant unit conversion, ``SystemView.unit``.  It knows nothing
+about cameras, so zooming, panning and tilting are ordinary manim on the scene's
+camera.
 
-Add a view with ``view.add_to(scene)`` rather than ``scene.add(view)``.
-The camera is only known once the view joins a scene, and artists whose
-``space`` is ``"billboard"`` or ``"hud"`` need to be registered on it.
+Add a view with ``view.add_to(scene)`` rather than ``scene.add(view)``: the
+camera is only known once the view joins a scene, and artists whose ``space`` is
+``"billboard"`` or ``"hud"`` need to be registered on it.
 """
 
 from .artists import (

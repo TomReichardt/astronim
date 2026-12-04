@@ -15,8 +15,8 @@ class ClockArtist(Artist):
     fmt : callable, optional
         Maps simulation time -> string.  Overrides ``unit``.
     unit : str, optional
-        Time unit to display in: ``"yr"`` (default), ``"kyr"``, ``"Myr"``
-        or ``"Gyr"``.  The time is divided by the matching factor, so
+        Time unit to display in: ``"yr"`` (default), ``"kyr"``, ``"Myr"`` or
+        ``"Gyr"``.  The time is divided by the matching factor, so
         ``ClockArtist(unit="kyr")`` prints ``t = 250 kyr`` for ``t=2.5e5``.
     decimals : int, optional
         Decimal places (default 0 for ``yr``/``kyr``, 2 for ``Myr``/``Gyr``).
@@ -25,13 +25,7 @@ class ClockArtist(Artist):
     corner : manim direction, optional
         Screen corner for the readout.
     name : str, optional
-        Artist name, used by ``view.find(...)``.  Defaults to
-        ``"clock"``.
-
-    Examples
-    --------
-    >>> ClockArtist(unit="kyr")  # doctest: +SKIP
-    >>> ClockArtist(unit="Myr", decimals=1)  # doctest: +SKIP
+        Artist name, used by ``view.find(...)``.  Defaults to ``"clock"``.
     """
 
     #: Screen furniture: pinned to the corner, not to the world.

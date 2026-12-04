@@ -1,9 +1,7 @@
 """A lower-left caption showing a body's name, mass and phase.
 
-:class:`CaptionArtist` reads everything it displays out of the frame, so
-it can never disagree with what the animation is doing: the mass comes
-from the body itself, and the phase label comes from a caller-supplied
-function of simulation time.
+:class:`CaptionArtist` reads everything it displays out of the frame, so it can
+never disagree with what the animation is doing.
 """
 
 import numpy as np
@@ -21,12 +19,10 @@ class CaptionArtist(Artist):
     Parameters
     ----------
     body : Node
-        The node whose mass is shown.  It is read from the node itself,
-        so the caption follows any mass history without knowing its
-        shape.
+        The node whose mass is shown.  It is read from the node itself, so the
+        caption follows any mass history without knowing its shape.
     phase : callable, optional
-        ``t -> str`` naming the current phase.  Omit to show only the
-        mass.
+        ``t -> str`` naming the current phase.  Omit to show only the mass.
     unit : str, optional
         Suffix for the mass (default ``"M☉"``).
     font_size : int, optional
@@ -36,8 +32,7 @@ class CaptionArtist(Artist):
     corner : str, optional
         Which corner to sit in (default ``"lower_left"``).
     name : str, optional
-        Artist name, used by ``view.find(...)``.  Defaults to
-        ``"caption"``.
+        Artist name, used by ``view.find(...)``.  Defaults to ``"caption"``.
     """
 
     #: Screen furniture: pinned to the corner, not to the world.

@@ -1,20 +1,18 @@
 """Material flowing between two nodes, and the glow where it lands.
 
-An *event* in Astronim is just a :class:`~astronim.quantities.Quantity`
-that is non-zero only while something is happening (see
-``Quantity.window``).  These artists turn such a quantity into pictures:
+An *event* in Astronim is just a :class:`~astronim.quantities.Quantity` that is
+non-zero only while something is happening (see ``Quantity.window``).  These
+artists turn such a quantity into pictures:
 
-* :class:`StreamArtist` draws the stream itself as a filled ribbon
-  following a ballistic Roche-lobe trajectory.
-* :class:`StreamParticlesArtist` overlays particles riding the same
-  centreline, for a sense of motion.
-* :class:`AccretionDiskArtist` draws the disk the material settles into,
-  sized by the angular momentum the stream arrives with.
+* :class:`StreamArtist` draws the stream itself as a filled ribbon following a
+  ballistic Roche-lobe trajectory.
+* :class:`StreamParticlesArtist` overlays particles riding the same centreline.
+* :class:`AccretionDiskArtist` draws the disk the material settles into, sized
+  by the angular momentum the stream arrives with.
 
 All of them are stateless: a particle's position along the stream is the
-cumulative integral of the rate over the animation, so any progress
-value gives the same picture.  There is no hidden per-frame state to
-drift, and scrubbing to an arbitrary progress is exact.
+cumulative integral of the rate over the animation, so any progress value gives
+the same picture and scrubbing is exact.
 """
 
 from functools import lru_cache
@@ -47,12 +45,10 @@ def _rate_profile(system, rate, n=401):
     Returns
     -------
     tuple of ndarray
-        ``(s_grid, strength, flow)``.  ``strength`` is ``|rate|`` divided
-        by its peak, in ``[0, 1]``; ``flow`` is the running integral of
-        ``strength`` over progress, normalised to end at 1.  A particle's
-        position along the stream is ``flow``, so it moves only while the
-        rate is non-zero and always completes the same number of
-        traversals however the rate is shaped.
+        ``(s_grid, strength, flow)``.  ``strength`` is ``|rate|`` divided by its
+        peak, in ``[0, 1]``; ``flow`` is the running integral of ``strength``
+        over progress, normalised to end at 1.  A particle's position along the
+        stream is ``flow``, so it moves only while the rate is non-zero.
     """
     sg = np.linspace(0.0, 1.0, n)
     r = np.abs(np.asarray(as_quantity(rate)(system.time_map(sg)), dtype=float))
@@ -88,11 +84,10 @@ def _l1_point(m1, m2, x1, x2):
 class _RochePath(NamedTuple):
     """A ballistic Roche-lobe trajectory and where its material settles.
 
-    ``pts`` is the trajectory in normalised units (donor at the origin,
-    accretor along ``+x``).  ``r_circ`` is the radius at which material
-    arriving with that trajectory's angular momentum would circularise,
-    and ``hit`` says whether the trajectory reached the accretor's
-    surface or swung past it.
+    ``pts`` is the trajectory in normalised units (donor at the origin, accretor
+    along ``+x``).  ``r_circ`` is the radius at which material arriving with
+    that trajectory's angular momentum would circularise, and ``hit`` says
+    whether the trajectory reached the accretor's surface.
     """
 
     pts: np.ndarray
@@ -104,39 +99,31 @@ class _RochePath(NamedTuple):
 def _roche_curve(q, r_donor, r_acc, v0=0.02, n=400, t_max=80.0):
     """Ballistic Roche-lobe overflow trajectory in the corotating frame.
 
-    Integrated in units where the separation, ``G`` and the total mass are
-    all 1, so the orbital angular velocity is also 1.  The donor (mass
-    ``m1``) sits at ``x = -m2`` and the accretor (mass ``m2``) at
-    ``x = +m1``, putting the centre of mass at the origin.
+    Integrated in units where the separation, ``G`` and the total mass are all
+    1, so the orbital angular velocity is also 1.  The donor (mass ``m1``) sits
+    at ``x = -m2`` and the accretor (mass ``m2``) at ``x = +m1``, putting the
+    centre of mass at the origin.
 
-    Material leaves through the inner Lagrange point ``L1`` with a small
-    speed ``v0`` and follows a ballistic trajectory until it reaches the
-    disk's outer edge (or the accretor's surface, if the disk would lie
-    inside the star).  The trajectory is *not* forced to graze: how far it
-    wraps around the accretor is whatever the potential gives, so a
-    compact accretor is swept past by a wide arc while a large one is hit
-    almost head-on.
+    Material leaves through the inner Lagrange point ``L1`` with a small speed
+    ``v0`` and follows a ballistic trajectory until it reaches its first
+    pericentre.  The trajectory is *not* forced to graze: how far it wraps
+    around the accretor is whatever the potential gives.
 
-    The circularisation radius comes from the angular momentum the
-    material carries *as it leaves L1*, which is the standard result
-    (Lubow & Shu 1975; Flannery 1975)::
+    The circularisation radius comes from the angular momentum the material
+    carries *as it leaves L1*, which is the standard result (Lubow & Shu 1975;
+    Flannery 1975)::
 
         r_circ = j**2 / m2 = b1**4 / m2
 
-    where ``b1`` is the distance from ``L1`` to the accretor.  This is a
-    property of the binary — the mass ratio and the separation — and
-    deliberately *not* of the accretor's radius: a bigger star does not
-    make a bigger disk, it just swallows the material that would have
-    circularised inside it.  So a stream whose ``r_circ`` falls inside the
-    star leaves only a thin hot ring at the surface, while one that
-    circularises outside it settles into a disk of radius ``r_circ``.
+    where ``b1`` is the distance from ``L1`` to the accretor.  This is a property
+    of the binary -- the mass ratio and the separation -- and deliberately *not*
+    of the accretor's radius: a bigger star does not make a bigger disk, it just
+    swallows the material that would have circularised inside it.
 
     The angular momentum is taken at ``L1`` rather than further along the
-    trajectory because it is *not* conserved in the corotating frame —
-    only the Jacobi integral is.  The donor's gravity torques the stream,
-    so ``j`` about the accretor oscillates by tens of percent along the
-    path, and sampling it at pericentre would give a value that depends on
-    where the integration happened to stop.
+    trajectory because it is *not* conserved in the corotating frame -- only the
+    Jacobi integral is.  The donor's gravity torques the stream, so ``j`` about
+    the accretor oscillates by tens of percent along the path.
 
     Parameters
     ----------
@@ -154,25 +141,22 @@ def _roche_curve(q, r_donor, r_acc, v0=0.02, n=400, t_max=80.0):
     Returns
     -------
     _RochePath
-        The trajectory, the circularisation radius and whether the
-        accretor's surface was reached.
+        The trajectory, the circularisation radius and whether the accretor's
+        surface was reached.
     """
     m1 = 1.0 / (1.0 + q)
     m2 = q / (1.0 + q)
     x1, x2 = -m2, m1
     xl1 = _l1_point(m1, m2, x1, x2)
 
-    # Angular momentum at L1, where the material actually leaves the donor.
-    # In the inertial frame the stream starts at rest in the corotating
-    # frame, so j = Omega * b1**2 with Omega = 1; dividing by m2 gives the
-    # circularisation radius.
+    # Angular momentum at L1, where the material actually leaves the donor.  In
+    # the inertial frame the stream starts at rest in the corotating frame, so
+    # j = Omega * b1**2 with Omega = 1; dividing by m2 gives r_circ.
     b1 = abs(xl1 - x2)
     r_circ = b1**4 / m2
 
-    # The stream runs on to its closest approach with the accretor.  It is
-    # *not* cut off at the disk edge: the part inside the disk is faded out
-    # by the artist instead, so the stream dissolves into the disk rather
-    # than ending on a flat cap.
+    # The stream runs on to its closest approach.  It is *not* cut off at the
+    # disk edge: the part inside the disk is faded out by the artist instead.
     hit = r_circ <= r_acc
 
     def pericentre(t, s, *args):
@@ -202,8 +186,8 @@ def _roche_curve(q, r_donor, r_acc, v0=0.02, n=400, t_max=80.0):
     s = sol.sol(t)
     pts = np.column_stack([s[0], s[1]])
 
-    # Prepend the donor's centre so the ribbon emerges from inside the star
-    # (the part within the star is hidden by the body drawn on top of it).
+    # Prepend the donor's centre so the ribbon emerges from inside the star (the
+    # part within the star is hidden by the body drawn on top of it).
     head = np.column_stack([np.linspace(x1, xl1, 8)[:-1], np.zeros(7)])
     pts = np.vstack([head, pts])
     return _RochePath(pts - np.array([x1, 0.0]), r_circ, hit)
@@ -212,11 +196,10 @@ def _roche_curve(q, r_donor, r_acc, v0=0.02, n=400, t_max=80.0):
 class _Centreline(NamedTuple):
     """A sampled stream centreline, in scene units.
 
-    ``at(u)`` interpolates by arc length, so the ribbon and the particle
-    overlay share exactly the same path.  ``disk`` is the radius at which
-    the arriving material circularises, in scene units; it is never
-    smaller than the accretor's own radius.  ``centre`` is the accretor's
-    position, used to work out how far inside the disk each point is.
+    ``at(u)`` interpolates by arc length, so the ribbon and the particle overlay
+    share exactly the same path.  ``disk`` is the radius at which the arriving
+    material circularises, in scene units.  ``centre`` is the accretor's
+    position.
     """
 
     pts: np.ndarray
@@ -243,8 +226,7 @@ class _Centreline(NamedTuple):
         """In-plane unit normals at arc-length fractions ``u``.
 
         Taken from a central difference of :meth:`at`, so the normal is
-        perpendicular to the path the ribbon is drawn along.  Used to
-        scatter particles across the stream's width.
+        perpendicular to the path the ribbon is drawn along.
         """
         u = np.asarray(u, dtype=float)
         a = self.at(np.clip(u - eps, 0.0, 1.0))
@@ -258,10 +240,9 @@ class _Centreline(NamedTuple):
         """How far each point is from being swallowed by the disk.
 
         ``1`` everywhere outside the disk, falling linearly to ``0`` at the
-        stream's closest approach to the accretor.  The artist uses this as
-        a taper ramp: each layer's width is scaled by it, so the stream
-        feathers to a point inside the disk instead of being cut off flat
-        where the two meet.
+        stream's closest approach to the accretor.  The artist uses this as a
+        taper ramp, so the stream feathers to a point inside the disk instead of
+        being cut off flat where the two meet.
         """
         d = np.linalg.norm(pts - self.centre, axis=1)
         d_min = float(d.min())
@@ -273,10 +254,9 @@ class _Centreline(NamedTuple):
 def _centreline(frame, source, target, n=400):
     """Build the stream centreline between two nodes, in scene units.
 
-    The shape comes from :func:`_roche_curve`, which integrates a ballistic
-    trajectory in the corotating frame.  It is scaled by the separation and
-    rotated so the donor-to-accretor direction is the trajectory's ``+x``
-    axis.  Returns ``None`` when the two nodes coincide.
+    The shape comes from :func:`_roche_curve`, scaled by the separation and
+    rotated so the donor-to-accretor direction is the trajectory's ``+x`` axis.
+    Returns ``None`` when the two nodes coincide.
     """
     sysm = frame.system
     src, tgt = sysm.resolve(source), sysm.resolve(target)
@@ -306,10 +286,9 @@ def _centreline(frame, source, target, n=400):
 def _half_width(v, r0, r2, width, taper, wide):
     """Half-width along a stream at normalised positions ``v``.
 
-    ``v`` runs 0 at the source to 1 at the target.  The band is ``width``
-    times the wide body's radius at the wide end and tapers to a point at
-    the other.  Shared by the ribbon and the particle overlay so the two
-    agree on how wide the stream is at any point.
+    ``v`` runs 0 at the source to 1 at the target.  The band is ``width`` times
+    the wide body's radius at the wide end and tapers to a point at the other.
+    Shared by the ribbon and the particle overlay so the two agree.
     """
     if wide == "source":
         return width * r0 * (1.0 - v) ** taper
@@ -319,10 +298,10 @@ def _half_width(v, r0, r2, width, taper, wide):
 def _ribbon(pts, half_width, axis):
     """Closed polygon outlining a band of ``half_width`` around ``pts``.
 
-    Walks the centreline offset by ``+half_width`` along the in-plane
-    normal, then back along ``-half_width``, and closes the loop.  The
-    result is a single closed path, so a ``VMobject`` filled from it is
-    exactly the region between the two offset curves.
+    Walks the centreline offset by ``+half_width`` along the in-plane normal,
+    then back along ``-half_width``, and closes the loop.  The result is a
+    single closed path, so a ``VMobject`` filled from it is exactly the region
+    between the two offset curves.
     """
     d = np.gradient(pts, axis=0)
     t = d / np.maximum(np.linalg.norm(d, axis=1, keepdims=True), 1e-12)
@@ -337,23 +316,21 @@ class StreamArtist(Artist):
     """A stream drawn as a filled ribbon between two offset curves.
 
     The centreline is a ballistic Roche-lobe trajectory (see
-    :func:`_roche_curve`): material leaves the donor through ``L1`` and
-    follows the potential until it either hits the accretor or reaches
-    its first pericentre.  The ribbon is the region between that
-    centreline offset by ``+half_width`` and by ``-half_width``, where
-    the half-width is ``width`` at the wide end and tapers to a point at
-    the other — by default a wide mouth at the source narrowing into the
-    target.
+    :func:`_roche_curve`): material leaves the donor through ``L1`` and follows
+    the potential until it reaches its first pericentre.  The ribbon is the
+    region between that centreline offset by ``+half_width`` and by
+    ``-half_width``, where the half-width is ``width`` at the wide end and
+    tapers to a point at the other.
 
-    ``layers`` nested ribbons are drawn, each narrower and brighter than
-    the last.  Manim fills are flat, so this is how the stream gets a
-    soft edge instead of a hard outline.  Each layer also stops at a
-    different point inside the disk — the widest first — so the stream
-    feathers out into the disk rather than ending on a flat cap.
+    ``layers`` nested ribbons are drawn, each narrower and brighter than the
+    last.  Manim fills are flat, so this is how the stream gets a soft edge
+    instead of a hard outline.  Each layer also stops at a different point
+    inside the disk -- the widest first -- so the stream feathers out into the
+    disk rather than ending on a flat cap.
 
     The trajectory also reports where its material circularises
-    (``line.disk``), which is what sizes an
-    :class:`AccretionDiskArtist` fed the same rate.
+    (``line.disk``), which is what sizes an :class:`AccretionDiskArtist` fed the
+    same rate.
 
     Parameters
     ----------
@@ -367,19 +344,18 @@ class StreamArtist(Artist):
     stroke_width : float, optional
         Half-width at the wide end, as a fraction of that body's radius.
     taper : float, optional
-        Growth exponent of the half-width along the stream.  ``0`` gives
-        a parallel-sided band, ``1`` grows linearly, and ``0.5``
-        (default) widens quickly near the wide end then more gently.
+        Growth exponent of the half-width along the stream.  ``0`` gives a
+        parallel-sided band, ``1`` grows linearly, and ``0.5`` (default) widens
+        quickly near the wide end then more gently.
     wide : str, optional
-        Which end is wide.  ``"source"`` (default) gives a wide mouth at
-        the donor narrowing into the accretor; ``"target"`` is the
-        mirror image.
+        Which end is wide.  ``"source"`` (default) gives a wide mouth at the
+        donor narrowing into the accretor; ``"target"`` is the mirror image.
     layers : int, optional
         Number of nested ribbons (``1`` = a flat band).
     trim : float, optional
-        How much shorter each layer is than the one outside it, as a
-        fraction of the stream's length.  The width tapers to a point over
-        that last stretch, so the staggered ends feather the stream out.
+        How much shorter each layer is than the one outside it, as a fraction of
+        the stream's length.  The width tapers to a point over that last
+        stretch, so the staggered ends feather the stream out.
     stroke_color : str or tuple, optional
         Ribbon colour.
     opacity : float, optional
@@ -411,10 +387,8 @@ class StreamArtist(Artist):
         self.layers = max(int(self.layers), 1)
         self.n_points = int(self.n_points)
         self.stroke_color = to_manim_color(parse_color(self.stroke_color))
-        # One closed polygon per layer.  Keeping each layer a single path
-        # means the joins are mitred, so the band has no seams; the fade
-        # into the disk comes from tapering the width instead (see
-        # ``update``).
+        # One closed polygon per layer, so the joins are mitred and the band has
+        # no seams; the fade into the disk comes from tapering the width.
         self.bands = [VMobject() for _ in range(self.layers)]
         for band in self.bands:
             band.set_stroke(width=0)
@@ -426,9 +400,7 @@ class StreamArtist(Artist):
     def _half_width(self, v, r0, r2):
         """Half-width along the stream at normalised positions ``v``.
 
-        ``v`` runs 0 at the source to 1 at the target.  The band is
-        ``width`` times the wide body's radius at the wide end and tapers
-        to a point at the other.
+        ``v`` runs 0 at the source to 1 at the target.
         """
         return _half_width(v, r0, r2, self.stroke_width, self.taper, self.wide)
 
@@ -458,10 +430,8 @@ class StreamArtist(Artist):
         half = self._half_width(v, line.r0, line.r2)
         for i, band in enumerate(self.bands):
             frac = 1.0 - i / self.layers
-            # Each layer stops a little short of the one outside it, along
-            # the same path, and its width tapers to a point over that last
-            # stretch.  The outer (wider, dimmer) layer runs furthest and
-            # the thin bright core stops short, so the stream feathers out
+            # Each layer stops a little short of the one outside it and tapers
+            # to a point over that last stretch, so the stream feathers out
             # instead of every layer ending on the same flat cap.
             end = 1.0 - i * self.trim
             ramp = np.clip((end - v) / max(self.trim, 1e-9), 0.0, 1.0)
@@ -482,9 +452,8 @@ class StreamParticlesArtist(Artist):
 
     An overlay for :class:`StreamArtist`: the particles follow the same
     Roche-lobe centreline, so they line up with the ribbon exactly.  A
-    particle's position along the stream is the cumulative integral of
-    ``rate``, so they move only while the event is happening and the
-    stream disappears entirely when it is not.
+    particle's position along the stream is the cumulative integral of ``rate``,
+    so they move only while the event is happening.
 
     Parameters
     ----------
@@ -493,26 +462,24 @@ class StreamParticlesArtist(Artist):
     target : str or Node
         Where it goes.
     rate : Quantity or coercible
-        The event rate.  Only its magnitude matters; it is normalised by
-        its own peak.
+        The event rate.  Only its magnitude matters; it is normalised by its own
+        peak.
     n_particles : int, optional
         Number of particles in the stream.
     cycles : float, optional
-        How many times a particle traverses the stream over the whole
-        animation (concentrated in the episode, since the flow follows
-        the rate).
+        How many times a particle traverses the stream over the whole animation
+        (concentrated in the episode, since the flow follows the rate).
     stroke_color : str or tuple, optional
-        Particle colour.  Keep it clearly brighter than the ribbon: a
-        particle only a shade lighter than the stream it rides is
-        invisible, which is the usual failure mode here.
+        Particle colour.  Keep it clearly brighter than the ribbon: a particle
+        only a shade lighter than the stream it rides is invisible.
     particle_size : float, optional
         Particle radius as a fraction of the larger body's radius.
     min_size : float, optional
         Smallest particle radius in scene units.
     stroke_width : float, optional
-        Half-width at the wide end, as a fraction of that body's radius.
-        Match the :class:`StreamArtist` you are overlaying so the scatter
-        stays inside the ribbon.
+        Half-width at the wide end, as a fraction of that body's radius.  Match
+        the :class:`StreamArtist` you are overlaying so the scatter stays inside
+        the ribbon.
     taper : float, optional
         Growth exponent of the half-width along the stream.  Match the
         :class:`StreamArtist` you are overlaying.
@@ -520,12 +487,12 @@ class StreamParticlesArtist(Artist):
         Which end is wide, ``"source"`` or ``"target"``.  Match the
         :class:`StreamArtist` you are overlaying.
     spread : float, optional
-        How far across the stream's width the particles scatter, as a
-        fraction of the local half-width.  ``0`` keeps them all on the
-        centreline; ``1`` (default) lets them reach the ribbon's edge.
+        How far across the stream's width the particles scatter, as a fraction
+        of the local half-width.  ``0`` keeps them all on the centreline; ``1``
+        (default) lets them reach the ribbon's edge.
     seed : int, optional
-        Seed for the lateral offsets.  Fixed by default so the scatter is
-        the same on every frame and scrubbing stays exact.
+        Seed for the lateral offsets.  Fixed by default so the scatter is the
+        same on every frame and scrubbing stays exact.
     opacity : float, optional
         Particle opacity at the peak rate.
     threshold : float, optional
@@ -555,12 +522,12 @@ class StreamParticlesArtist(Artist):
         self.target, self.rate = target, rate
         self.stroke_color = to_manim_color(parse_color(self.stroke_color))
         self.offsets = np.arange(self.n_particles, dtype=float) / max(self.n_particles, 1)
-        # Fixed lateral offsets, drawn once so the scatter is identical on
-        # every frame: the artist stays stateless and scrubbing is exact.
+        # Fixed lateral offsets, so the scatter is identical on every frame and
+        # scrubbing stays exact.
         rng = np.random.default_rng(self.seed)
         self.lateral = rng.uniform(-1.0, 1.0, size=self.n_particles)
-        # Start hidden: the first frame is drawn before ``update`` runs, so
-        # a dot created opaque would flash as a big red disc at the origin.
+        # Start hidden: the first frame is drawn before ``update`` runs, so a dot
+        # created opaque would flash as a big disc at the origin.
         self.dots = [Circle(radius=1.0, stroke_width=0, fill_opacity=0.0) for _ in range(self.n_particles)]
         self._unit = self.dots[0].points.copy() if self.dots else np.zeros((0, 3))
         for dot in self.dots:
@@ -594,14 +561,12 @@ class StreamParticlesArtist(Artist):
         phase = float(np.interp(frame.progress, sg, flow))
         u = np.mod(self.offsets + self.cycles * phase, 1.0)
         pts = line.at(u)
-        # Scatter each particle across the ribbon's width.  The half-width
-        # follows the same profile the ribbon uses, so a particle never
-        # strays outside the band it is supposed to be riding.
+        # Scatter each particle across the ribbon's width, using the same
+        # half-width profile the ribbon uses.
         half = _half_width(u, line.r0, line.r2, self.stroke_width, self.taper, self.wide)
         pts = pts + line.normal(u) * (self.lateral * self.spread * half)[:, None]
-        # Size the dots off the *larger* body.  Using the smaller one makes
-        # them sub-pixel whenever the accretor is compact, which is the
-        # usual case for a stream: the donor is the big star.
+        # Size the dots off the *larger* body: the donor is the big star, so
+        # using the smaller one makes them sub-pixel.
         rad = max(self.particle_size * max(line.r0, line.r2), self.min_size)
         for dot, p in zip(self.dots, pts, strict=True):
             dot.set_points(self._unit * rad + p)
@@ -611,18 +576,16 @@ class StreamParticlesArtist(Artist):
 class AccretionDiskArtist(DiskArtist):
     """The disk that stream material settles into around the accretor.
 
-    The stream does not simply stop at the accretor: whatever angular
-    momentum it arrives with decides where it circularises, and that
-    radius is what this draws.  A stream that hits the surface head-on
-    carries little angular momentum and makes a thin ring hugging the
-    star; one that swings past a compact accretor keeps enough to settle
-    into a wide disk.  Both cases come out of the same trajectory, so
-    there is nothing to tune — pass the same ``source``, ``target`` and
+    The stream does not simply stop at the accretor: whatever angular momentum
+    it arrives with decides where it circularises, and that radius is what this
+    draws.  A stream that hits the surface head-on carries little angular
+    momentum and makes a thin ring hugging the star; one that swings past a
+    compact accretor keeps enough to settle into a wide disk.  Both cases come
+    out of the same trajectory, so pass the same ``source``, ``target`` and
     ``rate`` as the :class:`StreamArtist` and the two agree.
 
-    The drawing itself is :class:`~astronim.render.DiskArtist`; this
-    subclass only works out the radii and the brightness from the
-    stream.
+    The drawing itself is :class:`~astronim.render.DiskArtist`; this subclass
+    only works out the radii and the brightness from the stream.
 
     Parameters
     ----------
@@ -631,8 +594,8 @@ class AccretionDiskArtist(DiskArtist):
     target : str or Node
         The accretor the disk forms around.
     rate : Quantity or coercible
-        The event rate.  Only its magnitude matters; it is normalised by
-        its own peak.
+        The event rate.  Only its magnitude matters; it is normalised by its own
+        peak.
     stroke_color : str or tuple, optional
         Disk colour.
     layers : int, optional
@@ -659,8 +622,8 @@ class AccretionDiskArtist(DiskArtist):
     def _geometry(self, frame):
         """Work the disk's radii and brightness out from the stream.
 
-        Returns ``None`` when the disk should not be drawn at all (the
-        event is not happening, or the stream has no centreline yet).
+        Returns ``None`` when the disk should not be drawn at all (the event is
+        not happening, or the stream has no centreline yet).
         """
         sysm = frame.system
         src, tgt = sysm.resolve(self.subject), sysm.resolve(self.target)
@@ -675,11 +638,10 @@ class AccretionDiskArtist(DiskArtist):
         line = _centreline(frame, self.subject, self.target)
         if line is None:
             return None
-        # ``line.disk`` is where the material would circularise, which is a
-        # property of the binary and not of the accretor's size.  If it
-        # falls inside the star the material is swallowed instead, leaving
-        # only a thin hot ring at the surface; keep a minimum width so that
-        # ring is still visible.
+        # ``line.disk`` is where the material would circularise, a property of
+        # the binary and not of the accretor's size.  If it falls inside the
+        # star the material is swallowed instead, leaving only a thin hot ring;
+        # keep a minimum width so that ring is still visible.
         inner = line.r2
         outer = max(line.disk, inner * 1.3)
         return vec3(frame.get_node_state(tgt).pos), inner, outer, level

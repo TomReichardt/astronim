@@ -1,38 +1,19 @@
 """The ``SystemView`` mobject and the ``play_progress`` helper.
 
-Building a visualisation is three steps, each in its own module:
+``SystemView`` is a plain manim ``VGroup``.  It knows nothing about cameras,
+zoom or pan: it draws the system in the system's own units and applies one
+constant unit conversion, :attr:`SystemView.unit`, to turn those units into
+scene units.  Everything about *looking* at the result -- zooming, panning,
+tilting -- is ordinary manim, done on the scene's camera.
 
-1. **Build the system** -- :class:`~astronim.systems.base.System`, pure
-   physics, no manim.
-2. **Assemble the artists** -- :func:`~astronim.render.assembly.assemble`
-   looks each subject's type up in the registry and builds its artists.
-3. **Render it** -- this module: ``SystemView`` owns the progress tracker
-   and the artists, and redraws them each frame.
-
-``SystemView`` is a plain manim ``VGroup``.  It knows nothing about
-cameras, zoom or pan: it draws the system in the system's own units and
-applies one constant unit conversion, :attr:`SystemView.unit`, to turn
-those units into scene units.  Everything about *looking* at the result
--- zooming, panning, tilting -- is ordinary manim, done on the scene's
-camera.
-
-That means a ``SystemView`` composes like any other mobject::
-
-    view = SystemView(system)
-    view.add_to(self)
-    self.play(view.animate.shift(RIGHT))
-
-and a ``ThreeDCamera`` scene gets a tilted view for free, because the
-artists place their mobjects in 3D and the camera projects them.
-
-Add a view with ``view.add_to(scene)`` rather than ``scene.add(view)``.
-The camera is only known once the view joins a scene, and artists whose
-``space`` is ``"billboard"`` or ``"hud"`` need to be registered on it.
+Add a view with ``view.add_to(scene)`` rather than ``scene.add(view)``.  The
+camera is only known once the view joins a scene, and artists whose ``space`` is
+``"billboard"`` or ``"hud"`` need to be registered on it.
 
 Editing the artists
 -------------------
-The view is the one place that knows what is currently drawn, so it is
-also the place to change it.  There is one selector and four verbs::
+The view is the one place that knows what is currently drawn, so it is also the
+place to change it.  There is one selector and four verbs::
 
     view.find(star, "sphere").set(glow=0.9)   # restyle what is there
     view.find(SphereArtist).set(glow=0.9)     # ... every sphere
@@ -41,19 +22,17 @@ also the place to change it.  There is one selector and four verbs::
     view.remove_artist(star, "label")         # stop drawing something
     view.replace_artist(star, "sphere", Big)  # swap one for another
 
-The view itself is a subject, so its own furniture is addressed the same
-way: ``view.add_artist(view, "clock", ClockArtist)`` puts a clock on the
-view, and ``view.find(view, "clock")`` finds it again.  Nothing is added
-to the view by default -- a scene asks for the furniture it wants.
+The view itself is a subject, so its own furniture is addressed the same way:
+``view.add_artist(view, "clock", ClockArtist)``.  Nothing is added to the view
+by default.
 
-These verbs are named ``*_artist`` rather than ``add``/``remove``/
-``replace`` because a ``SystemView`` is a manim ``VGroup``, and those
-three names are already mobject operations -- ``VGroup.__init__`` calls
-``self.add(...)`` itself.  Overriding them would break the mobject.
+These verbs are named ``*_artist`` rather than ``add``/``remove``/``replace``
+because a ``SystemView`` is a manim ``VGroup``, and those three names are
+already mobject operations -- ``VGroup.__init__`` calls ``self.add(...)``
+itself.
 
-Do structure edits first.  ``find`` returns the artists that exist *at
-that moment*, so a type-wide ``set`` cannot reach an artist added after
-it.
+Do structure edits first.  ``find`` returns the artists that exist *at that
+moment*, so a type-wide ``set`` cannot reach an artist added after it.
 """
 
 from manim import ValueTracker, VGroup, linear
@@ -71,25 +50,19 @@ DEFAULT_FRAME = (14.222, 8.0)
 class Selection(list):
     """The artists a :meth:`SystemView.find` matched.
 
-    A plain list of artists, plus :meth:`set` for the common case of
-    restyling all of them at once.  Being a list means it can be
-    iterated, indexed and unpacked like any other sequence::
-
-        for artist in view.find(SphereArtist):
-            ...
-
-        sphere, label = view.find(star)
+    A plain list of artists, plus :meth:`set` for the common case of restyling
+    all of them at once.  Being a list means it can be iterated, indexed and
+    unpacked like any other sequence.
     """
 
     def set(self, **attrs):
         """Set style attributes on every artist in the selection.
 
-        Only attributes the artist declares as style are accepted, and
-        only ones that are *not* callable.  That second check is what
-        stops ``set(scale=2.0)`` from quietly replacing manim's
-        ``Mobject.scale`` method with a number -- the same hazard that
-        made the view's own unit conversion a ``unit`` rather than a
-        ``scale``.
+        Only attributes the artist declares as style are accepted, and only ones
+        that are *not* callable.  That second check is what stops
+        ``set(scale=2.0)`` from quietly replacing manim's ``Mobject.scale``
+        method with a number -- the same hazard that made the view's own unit
+        conversion a ``unit`` rather than a ``scale``.
 
         Parameters
         ----------
@@ -104,8 +77,8 @@ class Selection(list):
         Raises
         ------
         AttributeError
-            If an artist has no such style attribute, or if the
-            attribute is a method.
+            If an artist has no such style attribute, or if the attribute is a
+            method.
         """
         for artist in self:
             for name, value in attrs.items():
@@ -126,15 +99,14 @@ class SystemView(VGroup):
     system : System
         The system to render.
     kinds : dict, optional
-        Replacement registry entries, keyed by type.  A type named here
-        uses this entry instead of the default one, so a project can
-        restyle a whole class without editing the library.
+        Replacement registry entries, keyed by type.  A type named here uses
+        this entry instead of the default one, so a project can restyle a whole
+        class without editing the library.
     progress : float, optional
         Initial progress value.
     unit : float or None, optional
-        Scene units per system unit.  ``None`` (default) fits the
-        system's whole life to the frame, which is the right choice for
-        almost every scene.  Pass a number to override it -- a plain unit
+        Scene units per system unit.  ``None`` (default) fits the system's whole
+        life to the frame.  Pass a number to override it -- a plain unit
         conversion, not a camera move.
     **kwargs
         Passed to ``VGroup``.
@@ -144,14 +116,14 @@ class SystemView(VGroup):
     progress : ValueTracker
         The animation progress.
     unit : float
-        Scene units per system unit.  Assigning to it re-fits the next
-        frame, so a scene can change the zoom part-way through without
-        touching the physics.
+        Scene units per system unit.  Assigning to it re-fits the next frame, so
+        a scene can change the zoom part-way through without touching the
+        physics.
     artists : list of Artist
         The artists, in draw order.
     by_key : dict
-        ``{(subject, name): Artist}``, the same artists keyed by what
-        they draw.  Use :meth:`find` rather than indexing this.
+        ``{(subject, name): Artist}``, the same artists keyed by what they draw.
+        Use :meth:`find` rather than indexing this.
     """
 
     def __init__(
@@ -187,8 +159,8 @@ class SystemView(VGroup):
         Parameters
         ----------
         target : SystemView, type, Node, Event or str
-            The view itself, an artist class, a subject class, or one
-            subject (by object or by name).
+            The view itself, an artist class, a subject class, or one subject
+            (by object or by name).
 
         Returns
         -------
@@ -210,36 +182,28 @@ class SystemView(VGroup):
             What to match:
 
             * ``None`` -- every artist in the view.
-            * the view itself -- the view's own furniture (clock,
-              starfield, ...).
-            * an :class:`~astronim.render.base.Artist` subclass -- every
-              artist of that class, whatever it draws.
-            * a subject class -- every artist drawing a subject of that
-              type.
+            * the view itself -- the view's own furniture (clock, starfield,
+              ...).
+            * an :class:`~astronim.render.base.Artist` subclass -- every artist
+              of that class, whatever it draws.
+            * a subject class -- every artist drawing a subject of that type.
             * a node, event or name -- the artists drawing that subject.
         name : str, optional
-            The artist's name within its subject (``"sphere"``,
-            ``"stream"``, ...).  Omit to match every name.
+            The artist's name within its subject (``"sphere"``, ``"stream"``,
+            ...).  Omit to match every name.
 
         Returns
         -------
         Selection
-            The matching artists, in draw order.  Empty if nothing
-            matches, unless ``target`` is one specific subject.
+            The matching artists, in draw order.  Empty if nothing matches,
+            unless ``target`` is one specific subject.
 
         Raises
         ------
         KeyError
-            If ``target`` is one specific subject and it has no artist
-            with that name.  A type target or ``None`` may legitimately
-            match nothing, but a named subject that matches nothing is
-            almost always a typo or a default artist that was renamed.
-
-        Examples
-        --------
-        >>> view.find(star, "sphere").set(glow=0.9)  # doctest: +SKIP
-        >>> view.find(SphereArtist).set(glow=0.9)  # doctest: +SKIP
-        >>> view.find().set(opacity=0.5)  # doctest: +SKIP
+            If ``target`` is one specific subject and it has no artist with that
+            name.  A type target or ``None`` may legitimately match nothing, but
+            a named subject that matches nothing is almost always a typo.
         """
         by_class = isinstance(target, type) and issubclass(target, Artist)
         subjects = None if target is None or by_class else self._subjects(target)
@@ -268,16 +232,16 @@ class SystemView(VGroup):
         target : SystemView, Node, Event or str
             The subject to draw on.  Must name exactly one subject.
         name : str
-            The artist's name within that subject.  Must not already be
-            taken -- use :meth:`replace_artist` to swap an existing one.
+            The artist's name within that subject.  Must not already be taken --
+            use :meth:`replace_artist` to swap an existing one.
         make : type, callable or Artist
-            The artist class, a factory ``subject -> Artist``, or a
-            ready-made artist instance.  An instance is used as it is,
-            which is the way to add an artist that needs more than one
-            subject (a stream needs a donor, an accretor and a rate).
+            The artist class, a factory ``subject -> Artist``, or a ready-made
+            artist instance.  An instance is used as it is, which is the way to
+            add an artist that needs more than one subject (a stream needs a
+            donor, an accretor and a rate).
         **style
-            Style keywords for the artist.  Not allowed with an
-            instance, which is already built.
+            Style keywords for the artist.  Not allowed with an instance, which
+            is already built.
 
         Returns
         -------
@@ -287,8 +251,8 @@ class SystemView(VGroup):
         Raises
         ------
         KeyError
-            If ``target`` names more than one subject, or if the name is
-            already taken.
+            If ``target`` names more than one subject, or if the name is already
+            taken.
         """
         subject = self._one(target)
         key = (subject, name)
@@ -329,9 +293,9 @@ class SystemView(VGroup):
     def remove_artist(self, target, name):
         """Stop drawing the artist named ``name`` on ``target``.
 
-        The artist is taken out of the view, out of :attr:`by_key`, and
-        off the camera if it was pinned there, so nothing keeps drawing
-        or re-registering it.
+        The artist is taken out of the view, out of :attr:`by_key`, and off the
+        camera if it was pinned there, so nothing keeps drawing or re-registering
+        it.
 
         Parameters
         ----------
@@ -419,21 +383,20 @@ class SystemView(VGroup):
     def add_to(self, scene):
         """Add this view to ``scene``, telling its camera how to draw it.
 
-        A view is a plain mobject, so ``scene.add(view)`` works.  This
-        does the same thing plus one extra step: it tells the camera
-        which artists must not be projected like ordinary geometry.
+        A view is a plain mobject, so ``scene.add(view)`` works.  This does the
+        same thing plus one extra step: it tells the camera which artists must
+        not be projected like ordinary geometry.
 
-        * A body is a sphere, so its disc must stay circular however the
-          camera is tilted -- it is *billboarded*.
-        * A clock or a caption is screen furniture, so it must stay put
-          on screen however the camera moves -- it is *HUD*.
+        * A body is a sphere, so its disc must stay circular however the camera
+          is tilted -- it is *billboarded*.
+        * A clock or a caption is screen furniture, so it must stay put on screen
+          however the camera moves -- it is *HUD*.
 
         A ring or a disc is neither: it really does lie in a plane, so it
         foreshortens, which is exactly right.
 
-        Only a ``ThreeDScene``'s camera can do either, so on a plain
-        ``Scene`` this is just ``scene.add(self)`` -- the 2D camera
-        ignores ``z`` anyway.
+        Only a ``ThreeDScene``'s camera can do either, so on a plain ``Scene``
+        this is just ``scene.add(self)``.
 
         Parameters
         ----------
@@ -446,11 +409,10 @@ class SystemView(VGroup):
             ``self``, for chaining.
         """
         self._scene = scene
-        # Register on the camera rather than the scene, so the view stays
-        # one mobject and can still be transformed as a whole.  Use
-        # pin_to_frame rather than the camera's own methods: those
-        # register only the submobjects that exist right now, and a text
-        # artist rebuilds its glyphs every time the label changes.
+        # Register on the camera rather than the scene, so the view stays one
+        # mobject and can still be transformed as a whole.  pin_to_frame rather
+        # than the camera's own methods: those register only the submobjects that
+        # exist right now, and a text artist rebuilds its glyphs on every change.
         for artist in self.artists:
             self._pin(artist)
         scene.add(self)
@@ -459,9 +421,9 @@ class SystemView(VGroup):
     def refresh(self):
         """Evaluate the system and redraw every artist.
 
-        The frame is evaluated in the system's own units and then given
-        this view's :attr:`unit`, so the artists receive scene units and
-        never need to know about the conversion.
+        The frame is evaluated in the system's own units and then given this
+        view's :attr:`unit`, so the artists receive scene units and never need to
+        know about the conversion.
 
         Returns
         -------
@@ -473,8 +435,8 @@ class SystemView(VGroup):
         for artist in self.artists:
             if artist.shown(frame):
                 artist.update_from_frame(frame)
-                # An artist that was hidden last frame is still at zero
-                # opacity, and a static one would never set it back.
+                # A hidden artist is left at zero opacity, and a static one would
+                # never set it back.
                 if artist.get_fill_opacity() == 0.0 and artist.get_stroke_opacity() == 0.0:
                     artist.set_opacity(1.0)
             else:
@@ -485,8 +447,8 @@ class SystemView(VGroup):
 def play_progress(scene, view, *, to=1.0, run_time=10.0, start=None, rate_func=linear):
     """Run the animation from ``start`` (default: current) to ``to`` over ``run_time`` seconds.
 
-    Call it several times with different run_times to speed up or slow down
-    parts of the evolution on top of the system's TimeMap.
+    Call it several times with different run_times to speed up or slow down parts
+    of the evolution on top of the system's TimeMap.
 
     Parameters
     ----------

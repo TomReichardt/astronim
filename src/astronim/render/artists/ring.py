@@ -11,22 +11,16 @@ __all__ = ["RingArtist"]
 class RingArtist(Artist):
     """A single ring (annulus) around a parent body.
 
-    Draws a :class:`~astronim.bodies.Ring` as a filled annulus centred
-    on the ring's position (which a
-    :func:`~astronim.nodes.concentric.ConcentricGroup` places at the
-    central body's barycentre).  The ring is a visual feature, not a
-    set of discrete bodies, so it rides along with the parent rather
-    than being a set of orbiting dots.
+    Draws a :class:`~astronim.bodies.Ring` as a filled annulus centred on the
+    ring's position (which a :func:`~astronim.nodes.concentric.ConcentricGroup`
+    places at the central body's barycentre).  The ring is a visual feature, not
+    a set of discrete bodies, so it rides along with the parent.
 
-    The annulus is built flat in the system's equatorial plane, so a
-    tilted camera draws it as an ellipse rather than a circle -- the
-    ring really does lie in that plane, and the camera does the
-    foreshortening.
+    The annulus is built flat in the system's equatorial plane, so a tilted
+    camera draws it as an ellipse rather than a circle.
 
-    ``glow`` adds a soft halo: a larger, semi-transparent annulus
-    behind the ring.  Manim has no native glow effect, so this is done
-    the same way as :class:`~astronim.render.SphereArtist` -- by drawing
-    a second, larger annulus at low opacity.
+    ``glow`` adds a soft halo: a larger, semi-transparent annulus behind the
+    ring.
 
     Parameters
     ----------
@@ -35,8 +29,7 @@ class RingArtist(Artist):
     glow : float, optional
         Relative size of a soft halo (0 = none).
     name : str, optional
-        Artist name, used by ``view.find(...)``.  Defaults to
-        ``"ring"``.
+        Artist name, used by ``view.find(...)``.  Defaults to ``"ring"``.
     """
 
     glow = 0.0
@@ -69,9 +62,8 @@ class RingArtist(Artist):
     def _shape(inner, outer):
         """A flat annulus in scene units, centred on the origin.
 
-        The ring lies in the system's equatorial plane, so it is built
-        flat and left for the camera to foreshorten: a tilted camera
-        draws it as an ellipse, a top-down one as a circle.
+        Built flat and left for the camera to foreshorten: a tilted camera draws
+        it as an ellipse, a top-down one as a circle.
 
         Parameters
         ----------

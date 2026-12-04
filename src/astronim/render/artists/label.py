@@ -24,8 +24,7 @@ class LabelArtist(Artist):
     stroke_color : str or tuple, optional
         Text colour.
     name : str, optional
-        Artist name, used by ``view.find(...)``.  Defaults to
-        ``"label"``.
+        Artist name, used by ``view.find(...)``.  Defaults to ``"label"``.
     """
 
     #: Text must stay readable from any angle.

@@ -1,10 +1,9 @@
 """Concentric wavefronts radiating from a source.
 
-:class:`WavefrontArtist` draws a fixed set of rings whose radii advance
-with animation progress and wrap around, so the pattern is continuous
-and needs no per-frame state.  The amplitude is supplied by the caller,
-which is what lets a gravitational-wave chirp brighten as the pair
-closes in and fade once the remnant is left behind.
+:class:`WavefrontArtist` draws a fixed set of rings whose radii advance with
+animation progress and wrap around, so the pattern is continuous and needs no
+per-frame state.  The amplitude is supplied by the caller, which is what lets a
+gravitational-wave chirp brighten as the pair closes in.
 """
 
 import numpy as np
@@ -22,12 +21,12 @@ class WavefrontArtist(Artist):
     Parameters
     ----------
     node : Node or str
-        The node the waves radiate from.  Pass the root rather than a
-        group that disappears part-way through, so the waves keep
-        travelling after a merger.
+        The node the waves radiate from.  Pass the root rather than a group that
+        disappears part-way through, so the waves keep travelling after a
+        merger.
     amplitude : callable, optional
-        ``t -> float`` in ``[0, 1]`` scaling the brightness.  Omit for a
-        constant amplitude.
+        ``t -> float`` in ``[0, 1]`` scaling the brightness.  Omit for a constant
+        amplitude.
     n_rings : int, optional
         Number of rings (default 5).
     stroke_color : str or tuple, optional
@@ -35,15 +34,14 @@ class WavefrontArtist(Artist):
     opacity : float, optional
         Peak opacity.
     speed : float, optional
-        How many times the rings cross the frame over the whole
-        animation (default 3).
+        How many times the rings cross the frame over the whole animation
+        (default 3).
     inner_radius, outer_radius : float, optional
         Radii the rings sweep between, in scene units.
     z_index : int or None, optional
         Draw order (default ``-2``, behind the stars).
     name : str, optional
-        Artist name, used by ``view.find(...)``.  Defaults to
-        ``"wavefront"``.
+        Artist name, used by ``view.find(...)``.  Defaults to ``"wavefront"``.
     """
 
     amplitude = None
@@ -87,7 +85,6 @@ class WavefrontArtist(Artist):
                 ring.set_stroke(opacity=0.0)
             return
 
-        # Each ring is at a different phase of the same outward march.
         phase = frame.progress
         span = style["outer_radius"] - style["inner_radius"]
         for i, ring in enumerate(self.rings):

@@ -19,11 +19,11 @@ class TrailArtist(Artist):
     relative_to : str or Node, optional
         None (default) = static screen frame: the trail is exactly where the
         node has been on screen.  Or a Group/node: draw the path relative to
-        that node's barycentre, riding along with it, which turns the
-        lab-frame spiral into the closed orbit about it.
+        that node's barycentre, riding along with it, which turns the lab-frame
+        spiral into the closed orbit about it.
     orbits : tuple, optional
-        ``(group, n)``: trail covers the last ``n`` visual orbits of that
-        group (so it stays a sensible length however fast things turn).
+        ``(group, n)``: trail covers the last ``n`` visual orbits of that group
+        (so it stays a sensible length however fast things turn).
     window : float, optional
         Otherwise: trail covers this much animation progress.
     stroke_color : str or tuple, optional
@@ -45,8 +45,7 @@ class TrailArtist(Artist):
     max_points : int, optional
         Maximum number of samples.
     name : str, optional
-        Artist name, used by ``view.find(...)``.  Defaults to
-        ``"trail"``.
+        Artist name, used by ``view.find(...)``.  Defaults to ``"trail"``.
     """
 
     relative_to = None
@@ -64,8 +63,8 @@ class TrailArtist(Artist):
 
     def __init__(self, subject, *, name="trail", **style):
         super().__init__(subject, name=name, **style)
-        # ``orbits`` is given as ``(group, n)``; resolve the group to its
-        # orbit placement once, here, so the per-frame path does no lookup.
+        # Resolve the group to its orbit placement once, so the per-frame path
+        # does no lookup.
         self._orbit = None
         if self.orbits is not None:
             from ...placements import orbit_of
@@ -75,8 +74,8 @@ class TrailArtist(Artist):
             if self._orbit is None:
                 raise ValueError(f"{group.name!r} has no orbit to trail")
             self._orbit_n = n
-        # ``segments`` is the count; the instance attribute of the same
-        # name is the list of mobjects, one per fade step.
+        # ``segments`` is the count; the instance attribute of the same name is
+        # the list of mobjects, one per fade step.
         self.segments = [VMobject() for _ in range(self.segments)]
         for sg in self.segments:
             self.add(sg)
@@ -107,8 +106,8 @@ class TrailArtist(Artist):
             turn_tol=self.turn_tol,
             max_points=self.max_points,
         )
-        # sample_path works in the system's own units; to_scene converts
-        # them to scene units.  The camera does the projecting.
+        # sample_path works in the system's own units; to_scene converts them to
+        # scene units.  The camera does the projecting.
         pts = frame.to_scene(pts)
         if self.relative_to is not None:
             pts = pts + vec3(frame.get_node_state(self.relative_to).pos)
@@ -131,10 +130,9 @@ class TrailArtist(Artist):
                 sg.clear_points()
                 continue
             sg.set_points_as_corners(chunk)
-            # A segment is one flat colour, so its rgba array is a single
-            # row.  Writing it directly skips ``set_stroke``'s rebuild of
-            # the array through a Python list comprehension, which is the
-            # bulk of the cost of drawing a trail.
+            # A segment is one flat colour, so its rgba array is a single row.
+            # Writing it directly skips ``set_stroke``'s rebuild through a
+            # Python list comprehension, which is the bulk of the cost.
             rgba = np.empty((1, 4))
             rgba[0, :3] = rgb
             rgba[0, 3] = opacity * (i + 1) / n_seg

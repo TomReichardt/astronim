@@ -1,9 +1,8 @@
 """A live readout of a rate, floating above a body.
 
-:class:`RateArtist` is the pattern for any event-driven overlay: read
-the frame, decide whether the event is happening, and set the mobject's
-opacity accordingly.  It hides itself when the rate is negligible, so
-the annotation only appears while something is actually happening.
+:class:`RateArtist` is the pattern for any event-driven overlay: read the frame,
+decide whether the event is happening, and set the mobject's opacity
+accordingly.
 """
 
 from manim import Text
@@ -24,8 +23,8 @@ class RateArtist(Artist):
     rate : callable
         ``t -> float`` giving the rate.  Its magnitude is displayed.
     scale : float, optional
-        Factor applied to the rate before display (default ``1e6``, so a
-        rate in Msun/yr reads as ``x10^-6``).
+        Factor applied to the rate before display (default ``1e6``, so a rate in
+        Msun/yr reads as ``x10^-6``).
     unit : str, optional
         Unit suffix (default ``"M☉/yr"``).
     symbol : str, optional
@@ -39,8 +38,7 @@ class RateArtist(Artist):
     threshold : float, optional
         Rates below this magnitude hide the label.
     name : str, optional
-        Artist name, used by ``view.find(...)``.  Defaults to
-        ``"rate"``.
+        Artist name, used by ``view.find(...)``.  Defaults to ``"rate"``.
     """
 
     #: Text must stay readable from any angle.

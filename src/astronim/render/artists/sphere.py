@@ -14,8 +14,9 @@ class SphereArtist(Artist):
     ``fill_key`` / ``opacity_key`` name the body properties to bind (defaults
     ``'color'`` and ``'opacity'``), so e.g. ``SphereArtist(star,
     fill_key="surface_color")`` works with any property you attached to the
-    body.  Radius comes from ``frame.radius`` (already mapped to scene units
-    by the view) times ``radius_scale``.  ``glow`` adds a soft halo of that relative size.
+    body.  Radius comes from ``frame.radius`` (already mapped to scene units by
+    the view) times ``radius_scale``.  ``glow`` adds a soft halo of that
+    relative size.
 
     Parameters
     ----------
@@ -32,14 +33,13 @@ class SphereArtist(Artist):
     glow : float, optional
         Relative size of a soft halo (0 = none).
     name : str, optional
-        Artist name, used by ``view.find(...)``.  Defaults to
-        ``"sphere"``.
+        Artist name, used by ``view.find(...)``.  Defaults to ``"sphere"``.
     z_index : int, optional
         Manim z-index for the disc.
     """
 
-    #: A body is a sphere, so its disc must stay circular however the
-    #: camera is tilted.
+    #: A body is a sphere, so its disc must stay circular however the camera is
+    #: tilted.
     space = "billboard"
     dynamic = ("radius_scale", "glow")
     fill_key = "color"
@@ -65,7 +65,7 @@ class SphereArtist(Artist):
         glow = float(style["glow"])
         self.disc.scale_to_fit_width(2.0 * r).move_to(st.pos)
         self.disc.set_fill(col, opacity=op)
-        # ``glow`` may be time-varying, so the halo is always built and
-        # simply hidden when there is no glow.
+        # ``glow`` may be time-varying, so the halo is always built and simply
+        # hidden when there is no glow.
         self.halo.scale_to_fit_width(2.0 * r * (1.0 + glow)).move_to(st.pos)
         self.halo.set_fill(col, opacity=0.22 * op if glow > 0 else 0.0)
