@@ -25,7 +25,8 @@ astronim.placements.orbit
     :class:`~astronim.placements.orbit.OrbitPlacement`, which turns this
     geometry into positions.
 astronim.nodes.orbit
-    :class:`~astronim.nodes.orbit.OrbitGroup`, which holds the shape.
+    :func:`~astronim.nodes.orbit.OrbitGroup`, which builds a group whose
+    placement holds the shape.
 """
 
 from .diagnostics import check_layout, check_motion

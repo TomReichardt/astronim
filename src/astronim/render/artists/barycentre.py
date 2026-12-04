@@ -15,6 +15,9 @@ class BarycentreArtist(Artist):
     ----------
     group : str or Group
         The group to mark.
+    placement : Placement
+        The group's placement.  Unused, but every placement-keyed
+        factory is called with it.
     radius : float, optional
         Marker radius in scene units.
     stroke_color : str or tuple, optional
@@ -33,8 +36,9 @@ class BarycentreArtist(Artist):
     stroke_color = "white"
     opacity = 0.6
 
-    def __init__(self, subject, *, name="barycentre", **style):
+    def __init__(self, subject, placement=None, *, name="barycentre", **style):
         super().__init__(subject, name=name, **style)
+        self.placement = placement
         self.dot = Circle(radius=1.0, stroke_width=0, fill_opacity=1.0)
         self.add(self.dot)
 

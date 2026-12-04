@@ -159,6 +159,7 @@ class SystemView(VGroup):
         system,
         kinds=None,
         *,
+        placement_kinds=None,
         progress: float = 0.0,
         unit: float | None = None,
         **kwargs,
@@ -171,7 +172,7 @@ class SystemView(VGroup):
         # already a method on ``Mobject``.
         self.unit = float(fit_scale(system) if unit is None else unit)
         self._scene = None
-        self.by_key = assemble(system, kinds)
+        self.by_key = assemble(system, kinds, placement_kinds)
         self.artists = []
         for artist in self.by_key.values():  # order is draw order
             self._mount(artist)
@@ -224,7 +225,15 @@ class SystemView(VGroup):
         -------
         Selection
             The matching artists, in draw order.  Empty if nothing
-            matches.
+            matches, unless ``target`` is one specific subject.
+
+        Raises
+        ------
+        KeyError
+            If ``target`` is one specific subject and it has no artist
+            with that name.  A type target or ``None`` may legitimately
+            match nothing, but a named subject that matches nothing is
+            almost always a typo or a default artist that was renamed.
 
         Examples
         --------
@@ -243,6 +252,10 @@ class SystemView(VGroup):
             if subjects is not None and subject not in subjects:
                 continue
             out.append(artist)
+        if not out and name is not None and subjects is not None and not isinstance(target, type):
+            subject = subjects[0]
+            have = sorted(n for (s, n) in self.by_key if s is subject)
+            raise KeyError(f"{getattr(subject, 'name', subject)!r} has no artist {name!r}; it has {have}")
         return out
 
     # -- editing ----------------------------------------------------------

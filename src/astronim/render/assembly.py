@@ -14,7 +14,8 @@ The rule is simple: **a subject says what it is, the registry says how
 it looks**.  :func:`assemble` walks every node and event, looks its type
 up in :data:`~astronim.render.defaults.DEFAULT_KINDS`, and builds the
 artists that entry names.  Nothing here knows what a ``Body`` or an
-``OrbitGroup`` is.
+``OrbitGroup`` is.  A group's extra artists come from the type of its
+placement, in :data:`~astronim.render.defaults.PLACEMENT_KINDS`.
 
 There is exactly one layer.  A caller who wants a different look edits
 the built view -- ``view.find(...).set(...)``, ``view.add(...)``,
@@ -32,7 +33,7 @@ Dicts preserve insertion order, so iterating the values still gives a
 stable draw order.
 """
 
-from .defaults import DEFAULT_KINDS
+from .defaults import DEFAULT_KINDS, PLACEMENT_KINDS
 
 __all__ = ["assemble"]
 
@@ -78,7 +79,7 @@ def _nearest(table, subject):
     return next((table[c] for c in type(subject).__mro__ if c in table), {})
 
 
-def assemble(system, kinds=None):
+def assemble(system, kinds=None, placement_kinds=None):
     """Build the artists that draw ``system``.
 
     Parameters
@@ -90,6 +91,11 @@ def assemble(system, kinds=None):
         uses this entry *instead of* the default one, so a project can
         restyle a whole class without editing the library.  Types not
         named here keep their default look.
+    placement_kinds : dict, optional
+        Replacement entries for the artists a group gets from its
+        placement's type, keyed by placement class.  Separate from
+        ``kinds`` because these factories take ``(group, placement)``
+        rather than ``(subject,)``.
 
     Returns
     -------
@@ -97,9 +103,20 @@ def assemble(system, kinds=None):
         ``{(subject, name): Artist}``, in draw order.
     """
     table = {**DEFAULT_KINDS, **(kinds or {})}
+    by_placement = {**PLACEMENT_KINDS, **(placement_kinds or {})}
     out = {}
     for subject in (*system.nodes, *system.events):
         for name, entry in _nearest(table, subject).items():
             make, kwargs = _split(entry)
             out[(subject, name)] = make(subject, **kwargs)
+    for node in system.nodes:
+        placement = getattr(node, "placement", None)
+        if placement is None:
+            continue
+        entry = next((by_placement[c] for c in type(placement).__mro__ if c in by_placement), {})
+        for name, spec in entry.items():
+            if (node, name) in out:
+                raise ValueError(f"{node.name!r} has a default artist {name!r} from both its type and its placement")
+            make, kwargs = _split(spec)
+            out[(node, name)] = make(node, placement, **kwargs)
     return out

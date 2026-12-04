@@ -31,10 +31,16 @@ def tree_str(system, s: float = 0.0) -> str:
     t = float(system.time_map(s))
     lines = []
 
+    def label(node):
+        # A group is a plain ``Group`` now, so its type says nothing about
+        # what it does; the placement's type does.
+        placement = getattr(node, "placement", None)
+        return f"{type(node).__name__}[{type(placement).__name__}]" if placement is not None else type(node).__name__
+
     def rec(node, depth):
         m = float(node.mass_at(t))
         extra = node.describe(t)
-        lines.append("  " * depth + f"{type(node).__name__} {node.name}  M={m:.4g}{extra}")
+        lines.append("  " * depth + f"{label(node)} {node.name}  M={m:.4g}{extra}")
         for c in node.children():
             rec(c, depth + 1)
 

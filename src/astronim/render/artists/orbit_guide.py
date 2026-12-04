@@ -16,6 +16,8 @@ class OrbitGuideArtist(Artist):
     ----------
     group : str or Group
         The group to draw.
+    placement : OrbitPlacement
+        The orbit placement that positions the group's children.
     n : int, optional
         Base number of vertices per ellipse.
     stroke_color : str or tuple, optional
@@ -35,8 +37,9 @@ class OrbitGuideArtist(Artist):
     stroke_width = 1.0
     opacity = 0.35
 
-    def __init__(self, subject, *, name="guide", **style):
+    def __init__(self, subject, placement, *, name="guide", **style):
         super().__init__(subject, name=name, **style)
+        self.placement = placement
         self.curves = (VMobject(), VMobject())
         for c in self.curves:
             self.add(c)
@@ -45,7 +48,7 @@ class OrbitGuideArtist(Artist):
         g = frame.system.resolve(self.subject)
         style = self.now(frame)
         on = bool(frame.get_node_state(g).active)
-        mech = g.placement
+        mech = self.placement
         # more vertices for eccentric ellipses, whose periapsis end curves tightly
         e = float(mech.orbit_state(g, frame.progress)["e"])
         n = int(style["n"] / np.sqrt(1.0 - e * e))

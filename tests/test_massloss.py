@@ -153,7 +153,7 @@ class TestSupernova:
     def test_orbit_widens(self):
         system, star, comp, boom = self._system()
         binary = system.get_node_by_name("binary")
-        assert float(binary.sep(boom.t + 1.0)) > 3.0
+        assert float(binary.placement.sep(boom.t + 1.0)) > 3.0
 
     def test_mass_drops(self):
         system, star, comp, boom = self._system()
@@ -174,7 +174,7 @@ class TestSupernova:
         # the fallback keeps the periapsis distance exact.
         system, star, comp, boom = self._system(mass=1.4, t=4.0)
         binary = system.get_node_by_name("binary")
-        assert float(np.asarray(binary.ecc(boom.t + 1.0))) == pytest.approx(0.99)
+        assert float(np.asarray(binary.placement.ecc(boom.t + 1.0))) == pytest.approx(0.99)
 
     def test_unbound_positions_still_continuous(self):
         system, star, comp, boom = self._system(mass=1.4, t=4.0)
@@ -215,4 +215,4 @@ class TestSupernovaArtists:
         sys = System(binary, TimeMap.linear(0.0, 20.0), events=[boom])
         view = SystemView(sys)
         view.remove_artist(boom, "shockwave")
-        assert view.find(boom, "shockwave") == []
+        assert view.find(boom) == []

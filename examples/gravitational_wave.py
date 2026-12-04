@@ -131,7 +131,7 @@ class GravitationalWave(Scene):
             "wavefront",
             WavefrontArtist(
                 system.root,
-                amplitude=chirp_amplitude(system.get_node_by_name("binary").sep),
+                amplitude=chirp_amplitude(system.get_node_by_name("binary").placement.sep),
                 n_rings=5,
                 stroke_color="#7fd4ff",
                 opacity=0.55,
@@ -149,7 +149,7 @@ if __name__ == "__main__":
     sysm = build_system()
     print(sysm.tree_str(0.0), "\n")
 
-    sep = sysm.get_node_by_name("binary").sep
+    sep = sysm.get_node_by_name("binary").placement.sep
     print("inspiral:")
     for frac in [0.0, 0.2, 0.4, 0.6, 0.8, 0.85, 0.9, 1.0]:
         t = frac * T_END

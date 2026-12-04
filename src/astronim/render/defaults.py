@@ -2,7 +2,7 @@
 
 A subject -- a node or an event -- says *what it is*; this module says
 *how it looks*.  The mapping is a plain table keyed by type, so the
-render layer never has to know what a ``Body`` or an ``OrbitGroup`` is:
+render layer never has to know what a ``Body`` or an orbit is:
 it looks the subject's class up in :data:`DEFAULT_KINDS` and builds
 whatever that entry names.
 
@@ -38,7 +38,8 @@ edit this table.
 
 from ..bodies import Body, Ring, Star
 from ..events import MassTransfer, Supernova
-from ..nodes import Leaf, OrbitGroup
+from ..nodes import Leaf
+from ..placements import OrbitPlacement
 from .artists import (
     AccretionDiskArtist,
     BarycentreArtist,
@@ -52,36 +53,35 @@ from .artists import (
     TrailArtist,
 )
 
-__all__ = ["DEFAULT_KINDS"]
+__all__ = ["DEFAULT_KINDS", "PLACEMENT_KINDS"]
 
 
-def _trail(child):
+def _trail(index):
     """A trail for one child of an orbit group.
 
     A trail is a property of the *orbit*, not of the child: it covers the
-    last few visual orbits of the group, which only the group knows.  So
-    the factory closes over the child's attribute name and reads the
-    group at build time.
+    last few visual orbits of the group, which only the placement knows.
+    So the factory closes over the child's index and reads the group at
+    build time.
 
     Parameters
     ----------
-    child : str
-        ``"a"`` or ``"b"`` -- the :class:`~astronim.nodes.OrbitGroup`
-        attribute holding the child.
+    index : int
+        ``0`` or ``1`` -- which child of the group to trail.
 
     Returns
     -------
     callable
-        ``group -> TrailArtist``.
+        ``(group, placement) -> TrailArtist``.
     """
 
-    def make(group, **style):
+    def make(group, placement, **style):
         # ``orbits`` is a default, not a fixed argument: an override that
         # names it (to draw the trail in another frame) must win.
         style.setdefault("orbits", (group, 0.85))
         return TrailArtist(
-            getattr(group, child),
-            name=f"trail_{child}",
+            group.children()[index],
+            name=f"trail_{'ab'[index]}",
             **style,
         )
 
@@ -128,12 +128,23 @@ DEFAULT_KINDS = {
     Body: _BODY,
     Star: {**_BODY, "sphere": (SphereArtist, {"glow": 0.4})},
     Ring: {"ring": (RingArtist, {"glow": 0.5})},
-    OrbitGroup: {
-        "guide": OrbitGuideArtist,
-        "barycentre": BarycentreArtist,
-        "trail_a": _trail("a"),
-        "trail_b": _trail("b"),
-    },
     Supernova: {"shockwave": _shockwave},
     MassTransfer: {"stream": _stream, "particles": _particles, "disk": _disk},
+}
+
+#: Extra artists a group gets from the *type of its placement*, keyed by
+#: placement class.  A group is a plain ``Group`` now, so the orbit's
+#: artists cannot be keyed on the group's type; they are keyed on what
+#: makes it an orbit.  Lookup walks the placement's MRO, so a subclass
+#: inherits its parent's artists.
+#:
+#: These factories take ``(group, placement, **style)``, unlike the
+#: ``DEFAULT_KINDS`` ones, which take ``(subject, **style)``.
+PLACEMENT_KINDS = {
+    OrbitPlacement: {
+        "guide": OrbitGuideArtist,
+        "barycentre": BarycentreArtist,
+        "trail_a": _trail(0),
+        "trail_b": _trail(1),
+    },
 }

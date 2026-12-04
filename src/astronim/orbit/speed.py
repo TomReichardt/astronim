@@ -85,7 +85,11 @@ class FixedOrbits:
         ValueError
             If the reference group has no orbital motion.
         """
-        mech = system.resolve(self.ref).placement
+        from ..placements import orbit_of
+
+        mech = orbit_of(system.resolve(self.ref))
+        if mech is None:
+            raise ValueError("reference group has no orbital motion")
         total = mech.phase[-1]
         if total <= 0:
             raise ValueError("reference group has no orbital motion")
@@ -134,7 +138,11 @@ class FixedPeriod:
         ValueError
             If the reference group has no orbital motion at ``at``.
         """
-        mech = system.resolve(self.ref).placement
+        from ..placements import orbit_of
+
+        mech = orbit_of(system.resolve(self.ref))
+        if mech is None:
+            raise ValueError("reference group has no orbital motion at that point")
         phi, s = mech.phase, system.s_grid
         i = int(np.clip(np.searchsorted(s, self.at), 1, len(s) - 1))
         dphi_ds = (phi[i] - phi[i - 1]) / (s[i] - s[i - 1])

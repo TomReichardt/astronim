@@ -3,7 +3,8 @@
 import numpy as np
 import pytest
 
-from astronim import Body, ConcentricGroup, OrbitGroup, Ring, Switch
+from astronim import Body, ConcentricGroup, Group, OrbitGroup, Ring, Switch, orbit_group_from_peri_apo, orbit_of
+from astronim.placements import ConcentricPlacement, OrbitPlacement
 
 
 class TestOrbitGroup:
@@ -24,9 +25,9 @@ class TestOrbitGroup:
     def test_from_peri_apo(self):
         a = Body("a")
         b = Body("b")
-        g = OrbitGroup.from_peri_apo(a, b, peri=5.0, apo=15.0)
-        assert np.isclose(g.sep(0.0), 10.0)
-        assert np.isclose(g.ecc(0.0), 0.5)
+        g = orbit_group_from_peri_apo(a, b, peri=5.0, apo=15.0)
+        assert np.isclose(g.placement.sep(0.0), 10.0)
+        assert np.isclose(g.placement.ecc(0.0), 0.5)
 
     def test_bad_direction(self):
         with pytest.raises(ValueError):
@@ -54,13 +55,53 @@ class TestOrbitGroup:
         a = Body("a")
         b = Body("b")
         with pytest.raises(TypeError):
-            OrbitGroup.from_peri_apo(a, b, peri=5.0, apo=15.0, sep=10.0)
+            orbit_group_from_peri_apo(a, b, peri=5.0, apo=15.0, sep=10.0)
 
     def test_from_peri_apo_bad_values(self):
         a = Body("a")
         b = Body("b")
         with pytest.raises(ValueError):
-            OrbitGroup.from_peri_apo(a, b, peri=15.0, apo=5.0)
+            orbit_group_from_peri_apo(a, b, peri=15.0, apo=5.0)
+
+    def test_the_factory_returns_a_plain_group(self):
+        # There is no orbit-specific group class: the placement is what
+        # makes it an orbit.
+        g = OrbitGroup(Body("a"), Body("b"), sep=10.0)
+        assert type(g) is Group
+        assert isinstance(g.placement, OrbitPlacement)
+
+    def test_the_shape_lives_on_the_placement(self):
+        g = OrbitGroup(Body("a"), Body("b"), sep=10.0, ecc=0.4, periapsis=0.7, direction=-1, phase=0.3)
+        assert np.isclose(g.placement.sep(0.0), 10.0)
+        assert np.isclose(g.placement.ecc(0.0), 0.4)
+        assert np.isclose(g.placement.periapsis(0.0), 0.7)
+        assert g.placement.direction == -1
+        assert g.placement.phase0 == 0.3
+
+    def test_each_call_builds_its_own_placement(self):
+        # A placement holds one group's shape, so it must not be shared.
+        a, b = Body("a"), Body("b")
+        g1 = OrbitGroup(a, b, sep=10.0)
+        g2 = OrbitGroup(a, b, sep=20.0)
+        assert g1.placement is not g2.placement
+
+
+class TestOrbitOf:
+    """Test the generic "does this group have an orbit?" query."""
+
+    def test_an_orbit_group_has_one(self):
+        g = OrbitGroup(Body("a"), Body("b"), sep=10.0)
+        assert orbit_of(g) is g.placement
+
+    def test_a_concentric_group_has_none(self):
+        g = ConcentricGroup([Body("p"), Ring("r", inner=2.0, outer=3.0)])
+        assert orbit_of(g) is None
+
+    def test_a_plain_group_has_none(self):
+        assert orbit_of(Group([Body("x")])) is None
+
+    def test_a_leaf_has_none(self):
+        assert orbit_of(Body("x")) is None
 
 
 class TestRing:
@@ -102,6 +143,11 @@ class TestConcentricGroup:
         ring = Ring("ring", inner=2.0, outer=3.0)
         g = ConcentricGroup([parent, ring])
         assert g.name == "concentric(planet+ring)"
+
+    def test_the_factory_returns_a_plain_group(self):
+        g = ConcentricGroup([Body("planet"), Ring("ring", inner=2.0, outer=3.0)])
+        assert type(g) is Group
+        assert isinstance(g.placement, ConcentricPlacement)
 
 
 class TestSwitch:

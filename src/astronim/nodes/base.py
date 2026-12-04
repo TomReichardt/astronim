@@ -14,9 +14,9 @@ entry rather than a method.
 This module holds the base class and :class:`Leaf`, the node with no
 children.  The internal nodes live next door:
 :class:`~astronim.nodes.group.Group`,
-:class:`~astronim.nodes.switch.Switch`,
-:class:`~astronim.nodes.orbit.OrbitGroup` and
-:class:`~astronim.nodes.concentric.ConcentricGroup`.
+:class:`~astronim.nodes.switch.Switch`, and the factories
+:func:`~astronim.nodes.orbit.OrbitGroup` and
+:func:`~astronim.nodes.concentric.ConcentricGroup`.
 """
 
 __all__ = ["Node", "Leaf"]

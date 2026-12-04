@@ -80,6 +80,26 @@ class Group(Node):
         """
         return self._children
 
+    def describe(self, t) -> str:
+        """Extra detail for :func:`tree_str`, from the placement if it has any.
+
+        A placement that knows something worth printing (an orbit's
+        semi-major axis and eccentricity) supplies it; anything else
+        falls back to the generic empty string.
+
+        Parameters
+        ----------
+        t : float
+            Simulation time to describe.
+
+        Returns
+        -------
+        str
+            The placement's description, or ``""``.
+        """
+        describe = getattr(self.placement, "describe", None)
+        return describe(t) if describe is not None else super().describe(t)
+
     def mass_at(self, t):
         """Total mass of the subtree at simulation time ``t``.
 

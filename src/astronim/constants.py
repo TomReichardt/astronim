@@ -2,7 +2,7 @@
 
 These are the numbers that more than one layer needs.  They live at the
 top level rather than inside a phenomenon package so that, for example,
-:class:`~astronim.nodes.orbit.OrbitGroup` can default its gravitational
+:func:`~astronim.nodes.orbit.OrbitGroup` can default its gravitational
 constant without importing :mod:`astronim.orbit` -- which would make the
 generic tree depend on one of its phenomena.
 """

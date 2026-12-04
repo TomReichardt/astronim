@@ -89,8 +89,9 @@ if __name__ == "__main__":
     for frac in [0.0, 0.25, 0.45, 0.5, 0.55, 0.75, 1.0]:
         t = frac * T_END
         m = float(sysm.get_node_by_name("primary").mass_at(t))
-        a = float(sysm.get_node_by_name("binary").sep(t))
-        e = float(sysm.get_node_by_name("binary").ecc(t))
+        orbit = sysm.get_node_by_name("binary").placement
+        a = float(orbit.sep(t))
+        e = float(orbit.ecc(t))
         print(f"  t={t:5.2f} yr  M={m:5.2f}  a={a:5.2f}  e={e:4.2f}")
 
     print("\nlayout check:")

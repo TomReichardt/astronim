@@ -5,7 +5,7 @@ import copy
 import numpy as np
 import pytest
 
-from astronim import Body, Moon, OrbitGroup, Planet, Quantity, Star, System, TimeMap
+from astronim import Body, Moon, OrbitGroup, Planet, Quantity, Ring, Star, System, TimeMap
 from astronim.nodes import Group
 from astronim.render import (
     AccretionDiskArtist,
@@ -361,6 +361,33 @@ class TestRegistry:
         assert isinstance(view.find(g, "guide")[0], OrbitGuideArtist)
         assert isinstance(view.find(g, "barycentre")[0], BarycentreArtist)
 
+    def test_the_orbit_artists_come_from_the_placement_type(self):
+        # A group is a plain ``Group``, so the orbit's artists cannot be
+        # keyed on the group's type; they are keyed on its placement's.
+        from astronim.placements import OrbitPlacement
+        from astronim.render.defaults import PLACEMENT_KINDS
+
+        assert set(PLACEMENT_KINDS[OrbitPlacement]) == {"guide", "barycentre", "trail_a", "trail_b"}
+
+    def test_a_group_without_an_orbit_placement_gets_no_orbit_artists(self):
+        from astronim import ConcentricGroup, Ring
+
+        g = ConcentricGroup([Body("planet"), Ring("ring", inner=2.0, outer=3.0)], name="conc")
+        view = SystemView(System(g, TimeMap.linear(0.0, 1.0)))
+        assert view.find(g) == []
+
+    def test_a_placement_artist_may_not_collide_with_a_type_artist(self):
+        # Both registries key on ``(subject, name)``, so a clash would
+        # silently overwrite one of them.
+        from astronim.placements import OrbitPlacement
+
+        g = OrbitGroup(Body("a"), Body("b"), sep=10.0, name="bin")
+        sys = System(g, TimeMap.linear(0.0, 1.0))
+        with pytest.raises(ValueError, match="both its type and its placement"):
+            SystemView(
+                sys, kinds={Group: {"guide": SphereArtist}}, placement_kinds={OrbitPlacement: {"guide": SphereArtist}}
+            )
+
     def test_a_star_glows_and_a_planet_does_not(self):
         star = Star("star", mass=1.0)
         planet = Planet("planet", mass=1e-3)
@@ -379,10 +406,14 @@ class TestRegistry:
         g = Group([Bare()], name="g")
         assert assemble(System(g, TimeMap.linear(0.0, 1.0))) == {}
 
-    def test_an_unknown_name_finds_nothing(self):
+    def test_an_unknown_name_raises(self):
+        # A named lookup on one subject is almost always a typo or a
+        # renamed default artist, so it fails loudly rather than
+        # returning nothing and leaving the caller's styling unapplied.
         view = SystemView(_binary())
         a = view.system.get_node_by_name("a")
-        assert view.find(a, "nope") == []
+        with pytest.raises(KeyError, match="nope"):
+            view.find(a, "nope")
 
     def test_artist_accepts_a_name(self):
         view = SystemView(_binary())
@@ -484,8 +515,9 @@ class TestRegistry:
         assert len(view.find()) == len(view.artists)
 
     def test_find_returns_an_empty_selection_for_no_match(self):
+        # A type target may legitimately match nothing.
         view = SystemView(_binary())
-        assert view.find("a", "nope") == []
+        assert view.find(Ring, "ring") == []
 
     def test_set_refuses_a_method(self):
         # ``scale`` is a manim method, not a style attribute.  Setting it

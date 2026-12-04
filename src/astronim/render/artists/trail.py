@@ -64,6 +64,17 @@ class TrailArtist(Artist):
 
     def __init__(self, subject, *, name="trail", **style):
         super().__init__(subject, name=name, **style)
+        # ``orbits`` is given as ``(group, n)``; resolve the group to its
+        # orbit placement once, here, so the per-frame path does no lookup.
+        self._orbit = None
+        if self.orbits is not None:
+            from ...placements import orbit_of
+
+            group, n = self.orbits
+            self._orbit = orbit_of(group)
+            if self._orbit is None:
+                raise ValueError(f"{group.name!r} has no orbit to trail")
+            self._orbit_n = n
         # ``segments`` is the count; the instance attribute of the same
         # name is the list of mobjects, one per fade step.
         self.segments = [VMobject() for _ in range(self.segments)]
@@ -81,11 +92,7 @@ class TrailArtist(Artist):
     def update_from_frame(self, frame):
         sysm, s = frame.system, frame.progress
         style = self.now(frame)
-        if self.orbits is not None:
-            g, n = self.orbits
-            s0 = float(sysm.resolve(g).placement.s_back(s, n))
-        else:
-            s0 = max(0.0, s - self.window)
+        s0 = float(self._orbit.s_back(s, self._orbit_n)) if self._orbit is not None else max(0.0, s - self.window)
         if s - s0 < 1e-9:
             for sg in self.segments:
                 sg.clear_points()

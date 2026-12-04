@@ -15,9 +15,9 @@ group
 switch
     :class:`Switch` -- different sub-trees in different eras.
 orbit
-    :class:`OrbitGroup` -- two sub-trees orbiting their barycentre.
+    :func:`OrbitGroup` -- a group driven by an ``OrbitPlacement``.
 concentric
-    :class:`ConcentricGroup` -- children stacked at one centre.
+    :func:`ConcentricGroup` -- children stacked at one centre.
 
 See Also
 --------
@@ -28,7 +28,7 @@ astronim.placements
 from .base import Leaf, Node
 from .concentric import ConcentricGroup
 from .group import Group
-from .orbit import OrbitGroup
+from .orbit import OrbitGroup, orbit_group_from_peri_apo
 from .switch import Switch
 
 __all__ = [
@@ -37,5 +37,6 @@ __all__ = [
     "Group",
     "Switch",
     "OrbitGroup",
+    "orbit_group_from_peri_apo",
     "ConcentricGroup",
 ]

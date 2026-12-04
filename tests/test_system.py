@@ -111,7 +111,7 @@ class TestOrbitPlacement:
 
     def test_bad_clock(self):
         with pytest.raises(ValueError):
-            OrbitPlacement(clock="bogus")
+            OrbitPlacement(1.0, clock="bogus")
 
     def test_switch_evaluation(self):
         a = Body("a", mass=2.0)
@@ -178,6 +178,6 @@ class TestOrbitPlacement:
         g = sys.get_node_by_name("bin")
         mech = g.placement
         k = mech.k
-        g.sep = g.sep.then(50.0, 6.0)
+        mech.sep = mech.sep.then(50.0, 6.0)
         mech.rebuild()
         assert mech.k == k

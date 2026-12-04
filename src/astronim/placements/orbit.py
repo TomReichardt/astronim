@@ -6,10 +6,9 @@ resulting mean anomaly, and splits the relative position between the two
 children in proportion to their live masses.
 
 The orbit's *shape* -- separation, eccentricity, orientation, direction
--- lives on the :class:`~astronim.nodes.orbit.OrbitGroup` this placement
-positions, and is read from there on every evaluation.  That is what lets
-an event change the orbit part-way through the animation without
-rebuilding anything.
+-- lives on the placement itself, and is read from there on every
+evaluation.  That is what lets an event change the orbit part-way
+through the animation without rebuilding anything.
 """
 
 import numpy as np
@@ -17,32 +16,66 @@ import numpy as np
 from ..orbit.kepler import G_AU_MSUN_YR, TWO_PI, kepler_position, solve_kepler, true_anomaly
 from ..orbit.massloss import drawn_orbit
 from ..orbit.speed import RawScale
-from ..quantities import Quantity
+from ..quantities import Quantity, as_quantity
 from .base import Placement
 
-__all__ = ["OrbitPlacement", "mass_loss"]
+__all__ = ["OrbitPlacement", "mass_loss", "orbit_of"]
+
+
+def orbit_of(group):
+    """The orbit placement of ``group``, or ``None`` if it has none.
+
+    The generic way to ask "is this an orbit group?", now that the group
+    types are factories rather than classes.
+
+    Parameters
+    ----------
+    group : Node
+        The node to inspect.
+
+    Returns
+    -------
+    OrbitPlacement or None
+        The group's placement when it is an orbit, otherwise ``None``.
+    """
+    p = getattr(group, "placement", None)
+    return p if isinstance(p, OrbitPlacement) else None
 
 
 class OrbitPlacement(Placement):
     """Two sub-trees orbiting their common centre of mass (Kepler).
 
-    The placement is pure behaviour: the orbit's *shape* (separation,
-    eccentricity, orientation, direction) lives on the
-    :class:`~astronim.nodes.orbit.OrbitGroup` it positions, and is read
-    from there on every evaluation.  That is what lets an event change
-    the orbit part-way through the animation without rebuilding anything.
+    The placement owns the orbit's *shape* (separation, eccentricity,
+    orientation, direction) as well as the behaviour, and reads it on
+    every evaluation.  That is what lets an event change the orbit
+    part-way through the animation without rebuilding anything.
 
     It works in three steps, in this order:
 
     1. :meth:`rebuild` integrates the mean motion over the whole
        animation into :attr:`phase`.
     2. :meth:`mean_anomaly` scales that phase by :attr:`k` and adds the
-       group's phase offset and any event jump.
+       phase offset and any event jump.
     3. :meth:`place` solves Kepler's equation for that mean anomaly and
        splits the result between the two children by mass.
 
     Parameters
     ----------
+    sep : number, table, callable, or Quantity
+        Semi-major axis of the relative orbit, in physical units.  When
+        the system is built with ``log=True`` this axis is log-compressed
+        before the Kepler solve, so the orbit stays a true ellipse.
+    ecc : number or Quantity, optional
+        Eccentricity, ``0 <= e < 1`` (0 = circular; values above 0.99 are
+        capped at 0.99).
+    phase : float, optional
+        Mean anomaly at progress 0 (radians): 0 starts at periapsis, pi at
+        apoapsis.
+    periapsis : number or Quantity, optional
+        Argument of periapsis (radians), i.e. the orientation of the
+        ellipse.  A Quantity makes the orbit precess.
+    direction : int, optional
+        ``+1`` counter-clockwise, ``-1`` clockwise.
     G : float, optional
         Gravitational constant, in whatever units the masses, lengths
         and times are given in.  The default is ``4*pi**2``, which is
@@ -60,13 +93,29 @@ class OrbitPlacement(Placement):
 
     def __init__(
         self,
+        sep,
         *,
+        ecc=0.0,
+        phase: float = 0.0,
+        periapsis=0.0,
+        direction: int = 1,
         G: float = G_AU_MSUN_YR,
         clock: str = "screen",
         speed=None,
     ):
+        if direction not in (1, -1):
+            raise ValueError("direction must be +1 or -1")
         if clock not in ("screen", "simulation"):
             raise ValueError("clock must be 'screen' or 'simulation'")
+        self.sep = as_quantity(sep)
+        self.ecc = as_quantity(ecc)
+        self.phase0 = float(phase)
+        self.periapsis = as_quantity(periapsis)
+        self.direction = direction
+        #: Extra mean anomaly, added on top of the accumulated phase.  An
+        #: event sets this to keep the bodies in place when the orbit's
+        #: shape changes (see :class:`~astronim.events.supernova.Supernova`).
+        self.phase_jump = as_quantity(0.0)
         self.G = float(G)
         self.clock = clock
         self.speed = speed if speed is not None else RawScale(1.0)
@@ -76,6 +125,10 @@ class OrbitPlacement(Placement):
         #: once every phase table exists.
         self.phase = None
         self.k = None
+
+    def describe(self, t) -> str:
+        """Show the semi-major axis and eccentricity in :func:`tree_str`."""
+        return f"  a={float(self.sep(t)):.4g} e={float(self.ecc(t)):.2f}"
 
     # -- build time -------------------------------------------------------
     def set_speed(self, speed):
@@ -120,7 +173,7 @@ class OrbitPlacement(Placement):
         ----------
         system : System
             The system this placement belongs to.
-        group : OrbitGroup
+        group : Group
             The group this placement positions.
         """
         self.system = system
@@ -136,7 +189,7 @@ class OrbitPlacement(Placement):
         against that constant.
         """
         group = self.group
-        for node in (group, group.a, group.b):
+        for node in (group, *group.children()):
             for ev, fn in sorted(node.responds, key=lambda r: r[0].t):
                 fn(self, node, ev)
 
@@ -166,7 +219,7 @@ class OrbitPlacement(Placement):
 
         Parameters
         ----------
-        group : OrbitGroup
+        group : Group
             The group whose orbit changes.
         t : float
             Simulation time of the change.
@@ -183,9 +236,9 @@ class OrbitPlacement(Placement):
             If rebuilding the phase table changed the orbit *before* the
             event, which would silently move every frame already drawn.
         """
-        group.sep = group.sep.then(t, a)
-        group.ecc = group.ecc.then(t, e)
-        group.periapsis = group.periapsis.then(t, w)
+        self.sep = self.sep.then(t, a)
+        self.ecc = self.ecc.then(t, e)
+        self.periapsis = self.periapsis.then(t, w)
 
         # The mean motion after the event depends on the new separation,
         # so the grid has to be rebuilt before the jump is measured
@@ -202,8 +255,8 @@ class OrbitPlacement(Placement):
         if not np.allclose(self.phase[:i], before[:i]):
             raise ValueError("rebuilding the phase changed the orbit before the event")
 
-        accumulated = group.phase0 + self.k * float(np.interp(s, self.system.s_grid, self.phase))
-        group.phase_jump = Quantity.step(t, 0.0, float(M) - accumulated)
+        accumulated = self.phase0 + self.k * float(np.interp(s, self.system.s_grid, self.phase))
+        self.phase_jump = Quantity.step(t, 0.0, float(M) - accumulated)
 
         # A mass step translates the pair by (f' - f) * rel, so the
         # group's centre has to move by the same amount or the bodies
@@ -232,7 +285,7 @@ class OrbitPlacement(Placement):
         gamma = float(getattr(self.speed, "gamma", 1.0))
         t = self.system.t_grid
         mass = np.maximum(self.group.mass_at(t), 1e-30)
-        a = np.maximum(np.asarray(self.group.sep(t), dtype=float), 1e-30)
+        a = np.maximum(np.asarray(self.sep(t), dtype=float), 1e-30)
         n = np.sqrt(self.G * mass / a**3) ** gamma
         # screen clock integrates the rate over progress, simulation clock over simulation time
         dx = np.diff(self.system.s_grid if self.clock == "screen" else t)
@@ -254,8 +307,8 @@ class OrbitPlacement(Placement):
         ndarray
             The mean anomaly (accumulated, not wrapped).
         """
-        M = self.group.phase0 + self.k * np.interp(s, self.system.s_grid, self.phase)
-        return M + np.asarray(self.group.phase_jump(t), dtype=float)
+        M = self.phase0 + self.k * np.interp(s, self.system.s_grid, self.phase)
+        return M + np.asarray(self.phase_jump(t), dtype=float)
 
     def orbits_completed(self, s: float = 1.0) -> float:
         """Number of visual orbits completed by progress ``s``.
@@ -311,7 +364,7 @@ class OrbitPlacement(Placement):
         list of ndarray
             A single column: the (possibly compressed) separation.
         """
-        sep = np.asarray(self.group.sep(t), dtype=float)
+        sep = np.asarray(self.sep(t), dtype=float)
         log_map = getattr(system, "log_map", None)
         return [np.asarray(log_map(sep), dtype=float) if log_map is not None else sep]
 
@@ -319,7 +372,7 @@ class OrbitPlacement(Placement):
         a, b = group.children()
         el = self.elements(group, ctx.t)
         M = self.mean_anomaly(ctx.s, ctx.t)
-        rel = kepler_position(el["a"], el["e"], el["w"], M, group.direction)
+        rel = kepler_position(el["a"], el["e"], el["w"], M, self.direction)
         ctx.place(a, ctx.c + el["wa"][..., None] * rel)
         ctx.place(b, ctx.c - el["wb"][..., None] * rel)
 
@@ -336,7 +389,7 @@ class OrbitPlacement(Placement):
 
         Parameters
         ----------
-        g : OrbitGroup
+        g : Group
             The group to evaluate.
         t : ndarray
             Simulation-time values.
@@ -348,18 +401,19 @@ class OrbitPlacement(Placement):
             ``wa``/``wb`` (mass fractions) and ``w`` (argument of
             periapsis).
         """
-        ma, mb = g.a.mass_at(t), g.b.mass_at(t)
+        a_node, b_node = g.children()
+        ma, mb = a_node.mass_at(t), b_node.mass_at(t)
         total = np.maximum(ma + mb, 1e-30)
-        a = np.asarray(g.sep(t), dtype=float)
+        a = np.asarray(self.sep(t), dtype=float)
         log_map = getattr(self.system, "log_map", None)
         if log_map is not None:
             a = np.asarray(log_map(a), dtype=float)
         return dict(
             a=a,
-            e=np.clip(np.asarray(g.ecc(t), dtype=float), 0.0, 0.99),
+            e=np.clip(np.asarray(self.ecc(t), dtype=float), 0.0, 0.99),
             wa=np.asarray(mb / total, dtype=float),  # a's displacement = wa * relative vector
             wb=np.asarray(ma / total, dtype=float),  # b's displacement = -wb * relative vector
-            w=np.asarray(g.periapsis(t), dtype=float),  # argument of periapsis
+            w=np.asarray(self.periapsis(t), dtype=float),  # argument of periapsis
         )
 
     def orbit_state(self, g, s):
@@ -367,7 +421,7 @@ class OrbitPlacement(Placement):
 
         Parameters
         ----------
-        g : OrbitGroup
+        g : Group
             The group to query.
         s : float or array_like
             Animation progress value(s).
@@ -393,7 +447,7 @@ class OrbitPlacement(Placement):
             E=E,
             nu=nu,
             r=el["a"] * (1.0 - el["e"] * np.cos(E)),
-            theta=el["w"] + g.direction * nu,
+            theta=el["w"] + self.direction * nu,
         )
 
     def orbit_curve(self, g, s: float, n: int = 200):
@@ -401,7 +455,7 @@ class OrbitPlacement(Placement):
 
         Parameters
         ----------
-        g : OrbitGroup
+        g : Group
             The group to query.
         s : float
             Animation progress (scalar).
@@ -429,7 +483,7 @@ class OrbitPlacement(Placement):
         E = np.linspace(0.0, TWO_PI, n)
         nu = true_anomaly(E, el["e"])
         r = el["a"] * (1.0 - el["e"] * np.cos(E))
-        th = el["w"] + g.direction * nu
+        th = el["w"] + self.direction * nu
         rel = r[:, None] * np.stack([np.cos(th), np.sin(th), np.zeros_like(th)], axis=-1)
         return centre + el["wa"] * rel, centre - el["wb"] * rel
 
@@ -451,7 +505,7 @@ def mass_loss(placement, group, ev):
     ----------
     placement : OrbitPlacement
         The placement that prepares ``group``.
-    group : OrbitGroup
+    group : Group
         The orbit to reshape.
     ev : Supernova
         The event that triggered this.
@@ -459,7 +513,8 @@ def mass_loss(placement, group, ev):
     t = ev.t
     el = placement.elements(group, t)
     M0 = float(placement.mean_anomaly(float(placement.s_at(t)), t))
-    comp = group.b if group.a is ev.star else group.a
+    a_node, b_node = group.children()
+    comp = b_node if a_node is ev.star else a_node
     m_comp = float(comp.mass_at(t))
     m_total = ev.mass_before + m_comp
     new = drawn_orbit(
@@ -471,5 +526,5 @@ def mass_loss(placement, group, ev):
         ev.mass_before - ev.mass,
     )
     f0, f1 = m_comp / m_total, m_comp / (ev.mass + m_comp)
-    rel0 = np.asarray(kepler_position(el["a"], el["e"], el["w"], M0, group.direction), dtype=float)
+    rel0 = np.asarray(kepler_position(el["a"], el["e"], el["w"], M0, placement.direction), dtype=float)
     placement.reshape(group, t, a=new.a, e=new.e, w=new.w, M=new.M, shift=(f0 - f1) * rel0)
