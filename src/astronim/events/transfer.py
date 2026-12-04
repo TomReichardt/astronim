@@ -1,9 +1,7 @@
 """Roche-lobe overflow from a donor onto an accretor (no manim).
 
-The episode is declared once and everything else is derived from it: the
-two mass histories and the transfer rate.  The stream, the particles
-riding it and the disk it settles into are built from those by
-``DEFAULT_KINDS``, so they cannot disagree with the masses.
+The episode is declared once; the two mass histories, the transfer rate and the
+artists that draw them are all derived from it.
 """
 
 from ..quantities import Quantity
@@ -15,14 +13,11 @@ __all__ = ["MassTransfer"]
 class MassTransfer(Event):
     """Roche-lobe overflow from a donor onto an accretor.
 
-    Declares the episode once and derives everything from it: the two
-    mass histories and the transfer rate.  The render layer builds the
-    stream, the particles riding it and the disk it settles into from
-    those, so they cannot disagree with the masses.
+    Declares the episode once and derives the mass histories and transfer rate
+    from it, so the artists cannot disagree with the masses.
 
-    The mass histories are **composed** with whatever the stars already
-    had, not written over them, so several episodes can follow one
-    another (or overlap) and each picks up where the last left off.
+    Mass histories are **composed**, not overwritten, so episodes can follow one
+    another or overlap.
 
     Parameters
     ----------
@@ -33,17 +28,13 @@ class MassTransfer(Event):
     start, stop : float
         Simulation times the episode begins and ends.
     amount : float or Quantity
-        Mass transferred, in the system's mass unit.  A float is spread
-        evenly over the episode.  A :class:`~astronim.quantities.Quantity`
-        is the *cumulative* mass transferred as a function of time, which
-        is how you get a rate that varies -- build it with
-        :meth:`Quantity.ramp`, :meth:`Quantity.interp` or any other
-        shape, and the rate is recovered from it.
+        Mass transferred, in the system's mass unit.  A float is spread evenly
+        over the episode; a :class:`~astronim.quantities.Quantity` is the
+        *cumulative* mass over time, and the rate is recovered from it.
     ease : str, optional
         Interpolation kind for the progress curve (float ``amount`` only).
     name : str, optional
-        Name for the event.  Defaults to
-        ``"MassTransfer(<donor> -> <accretor>)"``.
+        Defaults to ``"MassTransfer(<donor> -> <accretor>)"``.
 
     Attributes
     ----------
@@ -54,9 +45,8 @@ class MassTransfer(Event):
     done : Quantity
         Cumulative fraction transferred, 0 -> 1.
     rate : Quantity
-        Transfer rate (mass per unit simulation time), negative because
-        the donor is losing mass.  It comes from this episode alone, so
-        two episodes do not contaminate each other.
+        Transfer rate (mass per unit simulation time), negative because the
+        donor loses mass.  Derived from this episode alone.
     """
 
     def __init__(self, donor, accretor, *, start, stop, amount, ease: str = "smooth", name=None):
@@ -68,9 +58,7 @@ class MassTransfer(Event):
         )
         self.donor, self.accretor = donor, accretor
 
-        # ``amount`` is either a total (spread over the episode) or a
-        # cumulative history.  Either way it becomes a Quantity, so the
-        # rest of the class only deals with one kind of thing.
+        # A total or a history; either way it becomes a Quantity.
         if isinstance(amount, Quantity):
             self.amount = amount
         else:
@@ -88,7 +76,6 @@ class MassTransfer(Event):
         return f"MassTransfer({self.donor.name} -> {self.accretor.name}, start={self.start:g}, stop={self.stop:g})"
 
     def _apply(self):
-        # Compose with the existing histories rather than replacing them,
-        # so a second episode starts from wherever the first left off.
+        # Compose, so a second episode starts where the first left off.
         self.donor.update("mass", lambda q: q - self.amount, source=self)
         self.accretor.update("mass", lambda q: q + self.amount, source=self)

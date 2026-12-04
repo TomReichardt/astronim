@@ -1,13 +1,10 @@
 """The event protocol: an interval, a progress curve, and one edit (no manim).
 
-An :class:`Event` is the shared shape every process has: it starts, it
-stops, it has a cumulative progress curve, and it edits the tree exactly
-once.  The subclasses in the sibling modules supply the physics.
+An :class:`Event` starts, stops, has a cumulative progress curve, and edits the
+tree exactly once.  Subclasses supply the physics.
 
-An event does not know how it looks.  That lives in the render layer's
-registry (:data:`~astronim.render.defaults.DEFAULT_KINDS`), keyed by
-type, so an event stays free of manim and a new look is a table entry
-rather than a method.
+An event does not know how it looks: that lives in the render layer's registry
+(:data:`~astronim.render.defaults.DEFAULT_KINDS`), keyed by type.
 """
 
 import numpy as np
@@ -20,30 +17,25 @@ __all__ = ["Event"]
 class Event:
     """Base class for a process that happens over an interval.
 
-    Subclasses supply :meth:`_apply`, the edit they make to the tree.
-    The base class provides the shared shape: a cumulative progress
-    curve, a rate recovered from it, and a :meth:`window` that says
-    whether the event is happening at a given time.
+    Subclasses supply :meth:`_apply`, the edit they make to the tree.  The base
+    class provides the progress curve, the rate recovered from it, and
+    :meth:`window`.
 
-    Constructing an event changes nothing.  Its effect on the tree is
-    applied once, by :meth:`apply`, which
-    :class:`~astronim.systems.base.System` calls before anything reads a
-    quantity.  That keeps the constructor pure and makes the edit
-    visible in the node's :attr:`~astronim.nodes.base.Node.history`.
+    Constructing an event changes nothing: :meth:`apply` makes the edit once,
+    before anything reads a quantity.
 
     Parameters
     ----------
     start : float
         Simulation time the event begins.
     stop : float, optional
-        Simulation time the event ends.  ``None`` (default) means an
-        instant, which is modelled as a very short interval so the
-        progress curve still has a shape.
+        Simulation time the event ends.  ``None`` (default) means an instant,
+        modelled as a short interval so the progress curve still has a shape.
     name : str, optional
-        Name for the event.  Defaults to the class name.
+        Defaults to the class name.
     ease : str, optional
-        Interpolation kind for the progress curve (see
-        :meth:`Quantity.ramp`).  Defaults to ``"smooth"``.
+        Interpolation kind for the progress curve (see :meth:`Quantity.ramp`).
+        Defaults to ``"smooth"``.
     """
 
     name: str
@@ -79,8 +71,8 @@ class Event:
         Raises
         ------
         ValueError
-            If the event has already been applied.  An event belongs to
-            one system; applying it twice would double its effect.
+            If the event has already been applied.  Applying it twice would
+            double its effect.
         """
         if self._applied:
             raise ValueError(f"{self!r} was already applied")
@@ -115,9 +107,8 @@ class Event:
         """A gate that is 1 during the event and 0 outside it.
 
         Multiply it into any quantity to switch that quantity on for the
-        episode.  Unlike :attr:`done` it returns to 0 afterwards, so it
-        is the right shape for a *rate* or a *visibility*, not for a
-        cumulative change.
+        episode.  Unlike :attr:`done` it returns to 0 afterwards, so it suits a
+        *rate* or a *visibility*, not a cumulative change.
 
         Parameters
         ----------

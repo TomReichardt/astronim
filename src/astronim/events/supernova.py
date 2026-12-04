@@ -1,11 +1,11 @@
 """An instantaneous mass loss (no manim).
 
-A supernova is a mass step and nothing else.  What the *orbit* does about
-it is a separate decision, made in the user's script with
+A supernova is a mass step and nothing else.  What the *orbit* does about it is
+a separate decision, made in the user's script with
 ``group.respond_to(boom, mass_loss)`` -- see
-:func:`~astronim.placements.orbit.mass_loss`.  Keeping the two apart is
-what lets a lone star explode without an orbit, and lets a binary choose
-a different response without subclassing the event.
+:func:`~astronim.placements.orbit.mass_loss`.  Keeping the two apart lets a
+lone star explode without an orbit, and lets a binary choose a different
+response without subclassing the event.
 """
 
 from ..quantities import as_quantity
@@ -17,9 +17,9 @@ __all__ = ["Supernova"]
 class Supernova(Event):
     """A star loses mass in an instant.
 
-    The event only edits the star's quantities.  It does not know about
-    orbits: to keep a binary's bodies in place when the mass drops, also
-    register the orbit's response::
+    The event only edits the star's quantities.  It does not know about orbits:
+    to keep a binary's bodies in place when the mass drops, also register the
+    orbit's response::
 
         boom = Supernova(star, t=10.0, mass=1.4)
         binary = OrbitGroup(star, companion, sep=3.0).respond_to(boom, mass_loss)
@@ -35,11 +35,10 @@ class Supernova(Event):
     mass : float
         Mass remaining afterwards, in the system's mass unit.
     remnant : dict, optional
-        Other properties to set at the same instant, e.g.
-        ``{"radius": 1e-5}``.  Each is stepped with
-        :meth:`Quantity.then`, like the mass.
+        Other properties to set at the same instant, e.g. ``{"radius": 1e-5}``.
+        Each is stepped with :meth:`Quantity.then`, like the mass.
     name : str, optional
-        Name for the event.  Defaults to ``"Supernova(<star> at t=<t>)"``.
+        Defaults to ``"Supernova(<star> at t=<t>)"``.
 
     Attributes
     ----------
@@ -50,8 +49,8 @@ class Supernova(Event):
     remnant : dict
         The other properties set at the explosion.
     mass_before : float or None
-        The star's mass just before the step.  Filled in by
-        :meth:`_apply`, so an orbit response can read it.
+        The star's mass just before the step, filled in by :meth:`_apply` so an
+        orbit response can read it.
     """
 
     def __init__(self, star, *, t, mass, remnant=None, name=None):
@@ -65,8 +64,7 @@ class Supernova(Event):
         return f"Supernova({self.star.name} at t={self.t:g}, mass={self.mass:g})"
 
     def _apply(self):
-        # Read the mass before this event's own step, so a second event
-        # at the same time sees the value this one started from.
+        # Before this event's own step, so a simultaneous event sees the old value.
         self.mass_before = float(as_quantity(self.star.props["mass"])(self.t))
         if not self.mass < self.mass_before:
             raise ValueError("mass must be less than the star's mass at t")
