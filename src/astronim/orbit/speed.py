@@ -5,13 +5,11 @@ the stars evolve, so the visual speed has to be chosen.  A policy sets
 
 * ``gamma``: compression of the *ratios* between orbital rates.  The visual
   angular rate of a group is  k * n**gamma  where n = sqrt(G M / a^3) is its
-  Keplerian mean motion (per unit animation progress with the default
-  ``System(clock="screen")``).  gamma = 1 keeps true relative speeds;
-  smaller values squeeze the ratios (but keep the ordering: tighter orbits are
-  still faster, and a shrinking or widening orbit still speeds up or slows
-  down).  gamma = 0 makes every group turn at the same rate.
-* ``factor(system)``: the single constant k, chosen so that one reference
-  group meets a target.
+  Keplerian mean motion.  gamma = 1 keeps true relative speeds; smaller values
+  squeeze the ratios but keep the ordering; gamma = 0 makes every group turn at
+  the same rate.
+* ``factor(system)``: the single constant k, chosen so that one reference group
+  meets a target.
 """
 
 import numpy as np

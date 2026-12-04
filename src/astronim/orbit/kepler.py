@@ -1,8 +1,8 @@
 """Kepler orbit helpers (no manim dependency).
 
 These solve Kepler's equation and convert between anomalies, used by
-:class:`~astronim.placements.orbit.OrbitPlacement` to place
-bodies on their orbits.
+:class:`~astronim.placements.orbit.OrbitPlacement` to place bodies on their
+orbits.
 """
 
 import numpy as np
@@ -63,9 +63,9 @@ def true_anomaly(E, e):
 def kepler_position(a, e, w, M, direction: int = 1):
     """Position on an ellipse, relative to the focus, in the orbital plane.
 
-    This is the whole of the Kepler geometry: solve for the eccentric
-    anomaly, convert to the true anomaly, and put the radius at the
-    angle ``w + direction * nu``.  The orbit lies in the ``z = 0`` plane.
+    Solve for the eccentric anomaly, convert to the true anomaly, and put the
+    radius at the angle ``w + direction * nu``.  The orbit lies in the ``z = 0``
+    plane.
 
     Parameters
     ----------

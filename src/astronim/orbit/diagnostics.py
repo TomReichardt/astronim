@@ -1,15 +1,13 @@
 """Diagnostics for a System (no manim dependency).
 
-These helpers inspect a ``System`` and report on layout, motion
-and the hierarchy, so a user can check that their system will render
-sensibly before spending time rendering it.
+These helpers inspect a ``System`` and report on layout, motion and the
+hierarchy, so a user can check that their system will render sensibly before
+spending time rendering it.
 
-They are the one part of :mod:`astronim.orbit` that has to look at the
-*tree* rather than at the geometry, so the imports of
-:mod:`astronim.bodies` and :mod:`astronim.nodes` are deferred into the
-functions.  That keeps the rest of the package -- Kepler geometry, speed
-policy, mass loss -- importable without dragging the tree along, and
-avoids a cycle (``nodes.orbit`` imports the Kepler helpers).
+They are the one part of :mod:`astronim.orbit` that has to look at the *tree*
+rather than at the geometry, so the imports of :mod:`astronim.bodies` and
+:mod:`astronim.nodes` are deferred into the functions.  That avoids a cycle
+(``nodes.orbit`` imports the Kepler helpers).
 """
 
 import numpy as np
@@ -22,8 +20,8 @@ __all__ = ["check_layout", "check_motion"]
 def _extent(system, node, s, t, act):
     """Extent of a subtree about its own barycentre (conservative).
 
-    Uses the system's log map when it has one, so the result is in the
-    same compressed units as the positions.
+    Uses the system's log map when it has one, so the result is in the same
+    compressed units as the positions.
 
     Parameters
     ----------
@@ -64,7 +62,7 @@ def _extent(system, node, s, t, act):
             el["wa"] * apo + _extent(system, a_node, s, t, act),
             el["wb"] * apo + _extent(system, b_node, s, t, act),
         )
-    # Generic group: extent is the max over children of (child extent).
+    # Generic group: max over the children's extents.
     ext = [_extent(system, c, s, t, act) for c in node.children()]
     return np.maximum.reduce(ext) if ext else np.zeros_like(s, dtype=float)
 
@@ -136,8 +134,8 @@ def check_motion(system, run_time: float, fps: int = 30, max_rad_per_frame: floa
     Returns
     -------
     list of dict
-        One row per group with keys ``group``, ``orbits``,
-        ``max_rad_per_frame``, ``ok``.
+        One row per group with keys ``group``, ``orbits``, ``max_rad_per_frame``,
+        ``ok``.
 
     Notes
     -----
