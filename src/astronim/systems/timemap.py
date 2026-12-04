@@ -1,9 +1,8 @@
 """Mapping from animation progress to simulation time (no manim dependency).
 
 Animation progress ``s`` runs 0 -> 1.  A :class:`TimeMap` turns it into
-simulation time ``t``.  Choosing the map is how you decide how much
-screen time each part of the evolution gets, independently of how fast
-things orbit.
+simulation time ``t``, which is how you decide how much screen time each part of
+an evolution gets, independently of how fast things orbit.
 """
 
 import numpy as np

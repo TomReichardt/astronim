@@ -1,31 +1,16 @@
 """The system: a tree of nodes plus the time mapping that drives it.
 
-A :class:`System` is the common foundation for any animated
-astrophysical scene.  It owns:
+A :class:`System` owns the tree of :class:`~astronim.nodes.base.Node` objects,
+the :class:`~astronim.systems.timemap.TimeMap` from animation progress to
+simulation time, and the :class:`~astronim.systems.frame.Frame` contract.
 
-  * the tree of :class:`~astronim.nodes.base.Node` objects
-    (bodies, groups, switches),
-  * the :class:`~astronim.systems.timemap.TimeMap` that maps animation
-    progress to simulation time,
-  * the :class:`~astronim.systems.frame.Frame` evaluation contract.
-
-A ``System`` is purely physical: :meth:`System.evaluate` returns
-positions and radii in the system's own units.  Mapping those to scene
-units is a *rendering* concern, owned by
+It is purely physical: :meth:`System.evaluate` returns positions and radii in
+the system's own units, and mapping those to scene units belongs to
 :class:`~astronim.render.view.SystemView`.
 
-The one exception is ``log``: compressing the semi-major axis
-logarithmically changes *which orbit is drawn*, so it has to be applied
-before the Kepler solve and therefore belongs to the geometry, not the
-renderer.  Set it once with ``System(..., log=True)``; the resulting
-:attr:`System.log_map` is then available to the render layer for
-mapping body radii consistently.
-
-Concrete placements (e.g. :class:`~astronim.placements.orbit.OrbitPlacement`)
-provide the physics; this keeps the tree and time logic in one place so
-that non-Kepler systems (an asteroid belt, a planetary ring, a
-mass-transfer stream, ...) can reuse it without reimplementing the
-common machinery.
+The one exception is ``log``: compressing the semi-major axis changes *which
+orbit is drawn*, so it has to be applied before the Kepler solve and therefore
+belongs to the geometry, not the renderer.
 """
 
 import numpy as np
@@ -44,10 +29,9 @@ __all__ = ["System"]
 class System:
     """A tree of bodies plus the time mapping that drives it.
 
-    A ``System`` is purely physical: :meth:`evaluate` returns positions
-    and radii in the system's own units.  Mapping them to scene units is
-    the render layer's job (see
-    :class:`~astronim.render.view.SystemView`).
+    Purely physical: :meth:`evaluate` returns positions and radii in the
+    system's own units.  Mapping them to scene units is the render layer's job
+    (see :class:`~astronim.render.view.SystemView`).
 
     Parameters
     ----------
@@ -56,28 +40,23 @@ class System:
     time_map : TimeMap
         Mapping from animation progress to simulation time.
     speed : speed policy, optional
-        How fast objects move relative to the animation time.  For
-        example ``FixedOrbits("binary", 10)`` makes the reference
-        group complete 10 orbits over the whole animation.  This is
-        applied to every placement that has a ``speed`` attribute; it
-        is the usual way to set the pace of an animation.
+        How fast objects move relative to animation time.  For example
+        ``FixedOrbits("binary", 10)`` makes the reference group complete 10
+        orbits over the whole animation.  Applied to every placement that has a
+        ``speed`` attribute.
     n_samples : int, optional
         Number of samples on the internal progress grid.
     events : sequence of Event, optional
-        Events that edit the tree.  Each is applied once, in the order
-        given, before anything reads a quantity -- so the placements
-        integrate the post-event masses and the speed policy sees the
-        post-event orbits.  An event can only be applied once, so the
-        same event cannot be shared between two systems.
+        Events that edit the tree.  Each is applied once, in the order given,
+        before anything reads a quantity.  An event can only be applied once, so
+        the same event cannot be shared between two systems.
     log : bool, optional
-        If True, compress the semi-major axis logarithmically before the
-        Kepler solve, so orbits spanning orders of magnitude all get
-        visible room.  This changes *which orbit is drawn* (a log-scaled
-        ellipse is still an ellipse, just a different one), which is why
-        it lives on the geometry rather than the renderer.  Defaults to
-        False (physically faithful).  The resulting map is exposed as
-        :attr:`log_map` so the render layer can map body radii the same
-        way and keep drawn sizes comparable.
+        If True, compress the semi-major axis logarithmically before the Kepler
+        solve, so orbits spanning orders of magnitude all get visible room.  This
+        changes *which orbit is drawn*, which is why it lives on the geometry
+        rather than the renderer.  Defaults to False (physically faithful).  The
+        map is exposed as :attr:`log_map` so the render layer can map body radii
+        the same way.
 
     Attributes
     ----------
@@ -88,8 +67,7 @@ class System:
     log : bool
         Whether the semi-major axis is log-compressed.
     log_map : Scale or None
-        The physical -> compressed length map used for the semi-major
-        axis, or ``None`` when ``log`` is False.
+        The physical -> compressed length map, or ``None`` when ``log`` is False.
     """
 
     def __init__(
@@ -107,9 +85,7 @@ class System:
         self.log = bool(log)
         self.log_map = None
 
-        # Events edit the tree, so they run before anything reads a
-        # quantity: the placements integrate the mass histories, and the
-        # speed policy reads the phase tables built from them.
+        # Events edit the tree, so they run before anything reads a quantity.
         self.events = list(events or [])
         for ev in self.events:
             ev.apply()
@@ -130,10 +106,7 @@ class System:
         self.s_grid = np.linspace(0.0, 1.0, n_samples)
         self.t_grid = self.time_map(self.s_grid)
 
-        # A placement owns its own physics, so it is prepared directly:
-        # no registry, no second object, no lookup by type.  The speed
-        # policy is a property of the whole animation, so it is applied
-        # here rather than passed to every group.
+        # A placement owns its own physics, so it is prepared directly.
         self.placements = [p for p in (getattr(n, "placement", None) for n in self.nodes) if p is not None]
         if self.speed is not None:
             for p in self.placements:
@@ -143,10 +116,9 @@ class System:
             if p is not None:
                 p.prepare(self, n)
 
-        # The speed policy is one number for the whole animation, and it
-        # may read any group's phase table, so it runs once every table
-        # exists.  ``k`` is then frozen: an event that rebuilds a table
-        # must not rescale the phase the animation has already used.
+        # The speed policy may read any group's phase table, so it runs once
+        # every table exists.  ``k`` is then frozen: an event that rebuilds a
+        # table must not rescale the phase already used.
         if self.speed is not None:
             k = self.speed.factor(self)
             for p in self.placements:
@@ -158,28 +130,22 @@ class System:
                 if k is not None:
                     p.set_rate(k)
 
-        # Event responses reshape orbits, and they measure the phase they
-        # must preserve against the frozen rate constant, so they run
-        # last -- after every table exists and every ``k`` is fixed.
+        # Event responses measure the phase they must preserve against the
+        # frozen rate constant, so they run last.
         for p in self.placements:
             p.apply_responses()
 
-        # Events share the node namespace, so a name is enough to find
-        # either.  Their effects are already applied (above); this is
-        # only the lookup table.
+        # Events share the node namespace; their effects are already applied.
         for e in self.events:
             if e.name in self._by_name:
                 hint = " (an unnamed event defaults to its class name)" if e.name == type(e).__name__ else ""
                 raise ValueError(f"name {e.name!r} is used by more than one node or event{hint}")
             self._by_name[e.name] = e
 
-        # Log compression is geometry, not rendering: it changes the
-        # semi-major axis the Kepler solve sees.  Build the map once, from
-        # the system's own extent, so it is fixed for the system's life.
-        #
-        # The span is arbitrary: it is a pure scale factor, and the
-        # view's own unit cancels it exactly.  Using 1.0 keeps this layer
-        # free of any screen geometry.
+        # Log compression is geometry, not rendering: it changes the semi-major
+        # axis the Kepler solve sees.  The span is arbitrary -- a pure scale
+        # factor that the view's own unit cancels -- so 1.0 keeps this layer free
+        # of screen geometry.
         if self.log:
             lo, hi = system_extent(self)
             self.log_map = log_scale(lo, hi, span=1.0, center=False)
@@ -188,10 +154,8 @@ class System:
     def nodes_of(self, cls):
         """All nodes that are instances of ``cls`` (or a subclass).
 
-        This is the generic way to query the tree by node type, so
-        ``System`` does not need a growing set of type-specific
-        attributes (``bodies``, ``orbit_groups``, ...).  For example
-        ``system.nodes_of(Body)`` returns every leaf body.
+        The generic way to query the tree by type, so ``System`` needs no growing
+        set of type-specific attributes (``bodies``, ``orbit_groups``, ...).
 
         Parameters
         ----------
@@ -238,9 +202,8 @@ class System:
     def resolve(self, ref) -> Node | Event:
         """Resolve a reference (name, node or event) to the object itself.
 
-        Nodes and events share one namespace, so a name is enough to
-        reach either.  An object is returned unchanged, which is what
-        lets an artist hold a node or a name interchangeably.
+        Nodes and events share one namespace.  An object is returned unchanged,
+        which lets an artist hold a node or a name interchangeably.
 
         Parameters
         ----------
@@ -291,8 +254,8 @@ class System:
         """Return the placement instance of a given type.
 
         A placement owns its own physics, so this is the way to reach it:
-        ``system.placement_for(OrbitPlacement)`` returns the orbit
-        placement of the first orbit group in the tree.
+        ``system.placement_for(OrbitPlacement)`` returns the orbit placement of
+        the first orbit group in the tree.
 
         Parameters
         ----------
@@ -313,13 +276,9 @@ class System:
     def _place(self, node, ctx):
         """Fill positions for ``node`` and its subtree.
 
-        ``ctx`` carries the node's barycentre and active mask, plus the
-        output dicts being filled.  Internal nodes delegate to their
-        placement strategy; ``Switch`` nodes place each stage with its
-        own active mask.
-
-        Positions are in physical units, except that the semi-major axis
-        is log-compressed when the system was built with ``log=True``.
+        ``ctx`` carries the node's barycentre and active mask, plus the output
+        dicts being filled.  Internal nodes delegate to their placement strategy;
+        ``Switch`` nodes place each stage with its own active mask.
 
         Parameters
         ----------
@@ -345,20 +304,19 @@ class System:
 
     def evaluate(self, s, *, with_props: bool = True) -> Frame:
         """Evaluate the system at progress ``s``.
-        Positions are in physical units, except that the semi-major axis
-        is log-compressed when the system was built with ``log=True``.
-        Radii are always physical; mapping them to scene units is the
-        render layer's job.
+
+        Positions are in physical units, except that the semi-major axis is
+        log-compressed when the system was built with ``log=True``.  Radii are
+        always physical; mapping them to scene units is the render layer's job.
 
         Parameters
         ----------
         s : float or array_like
-            Animation progress value(s) (scalar, or array for many samples at
-            once).
+            Animation progress value(s).
         with_props : bool, optional
             If False, skip radii and body properties (``frame.radius`` and
-            ``frame.props`` come back empty), which is much cheaper when you
-            only need positions, e.g. to sample a path.
+            ``frame.props`` come back empty), which is much cheaper when you only
+            need positions, e.g. to sample a path.
 
         Returns
         -------
@@ -423,9 +381,8 @@ class System:
 
         Notes
         -----
-        This checks the *physical* layout.  Whether the result looks
-        right on screen also depends on the length scale chosen by the
-        view (see :class:`~astronim.render.view.SystemView`).
+        This checks the *physical* layout.  Whether the result looks right on
+        screen also depends on the length scale chosen by the view.
         """
         from ..orbit.diagnostics import check_layout
 
@@ -434,9 +391,9 @@ class System:
     def check_motion(self, run_time: float, fps: int = 30, max_rad_per_frame: float = 1.0, verbose: bool = True):
         """Report orbits per group and the fastest rotation per frame.
 
-        The rotation measured is the true on-screen angular step of the
-        relative orbit, so for an eccentric orbit it includes the speed-up at
-        periapsis.  Rotation above ~1 rad/frame looks like strobing/aliasing.
+        The rotation measured is the true on-screen angular step of the relative
+        orbit, so for an eccentric orbit it includes the speed-up at periapsis.
+        Above ~1 rad/frame looks like strobing.
 
         Parameters
         ----------
@@ -457,8 +414,7 @@ class System:
 
         Notes
         -----
-        Reduce ``gamma`` or the orbit count, or pick a faster-moving
-        reference.
+        Reduce ``gamma`` or the orbit count, or pick a faster-moving reference.
         """
         from ..orbit.diagnostics import check_motion
 
