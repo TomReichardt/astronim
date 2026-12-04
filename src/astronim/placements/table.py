@@ -1,17 +1,15 @@
 """Placements that read their offsets from a table (no manim dependency).
 
 A :class:`~astronim.placements.base.Placement` is just a strategy for
-positioning a group's children, so driving a group from tabulated data
-needs no new node type, no new placement, and no changes to
-:class:`~astronim.systems.base.System`.  That makes this the bridge
-between astronim and an external N-body code: dump positions to a table,
-hand the columns to :class:`TablePlacement`, and the rest of the library
--- artists, trails, the camera, the auto-fit -- works unchanged.
+positioning a group's children, so driving a group from tabulated data needs no
+new node type, no new placement, and no changes to
+:class:`~astronim.systems.base.System`.  That makes this the bridge between
+astronim and an external N-body code: dump positions to a table, hand the
+columns to :class:`TablePlacement`, and the rest of the library -- artists,
+trails, the camera, the auto-fit -- works unchanged.
 
-The offsets are *added* to the group's own position, so a table-driven
-group can still be nested inside an orbiting one, and a table-driven
-group can itself be placed by an
-:class:`~astronim.placements.orbit.OrbitPlacement`.
+The offsets are *added* to the group's own position, so a table-driven group
+can still be nested inside an orbiting one.
 
 See Also
 --------
@@ -35,8 +33,8 @@ class TablePlacement(Placement):
     offsets : dict
         Node -> ``(x, y)`` pair of quantities (or anything
         :func:`~astronim.quantities.as_quantity` accepts, including a
-        :class:`~astronim.table.Table` column).  A child missing from the
-        dict is placed at the group's centre.
+        :class:`~astronim.table.Table` column).  A child missing from the dict
+        is placed at the group's centre.
 
     Examples
     --------

@@ -1,14 +1,11 @@
 """Kepler motion for two sub-trees (no manim dependency).
 
-This is the placement that makes a binary a binary: it integrates the
-mean motion over the whole animation, solves Kepler's equation for the
+Integrates the mean motion over the animation, solves Kepler's equation for the
 resulting mean anomaly, and splits the relative position between the two
-children in proportion to their live masses.
+children by live mass.
 
-The orbit's *shape* -- separation, eccentricity, orientation, direction
--- lives on the placement itself, and is read from there on every
-evaluation.  That is what lets an event change the orbit part-way
-through the animation without rebuilding anything.
+The orbit's shape lives on the placement and is read on every evaluation, so an
+event can change it mid-animation without a rebuild.
 """
 
 import numpy as np
@@ -25,8 +22,8 @@ __all__ = ["OrbitPlacement", "mass_loss", "orbit_of"]
 def orbit_of(group):
     """The orbit placement of ``group``, or ``None`` if it has none.
 
-    The generic way to ask "is this an orbit group?", now that the group
-    types are factories rather than classes.
+    The generic way to ask "is this an orbit group?", now that the group types
+    are factories rather than classes.
 
     Parameters
     ----------
@@ -36,7 +33,7 @@ def orbit_of(group):
     Returns
     -------
     OrbitPlacement or None
-        The group's placement when it is an orbit, otherwise ``None``.
+        The group's placement when it is an orbit.
     """
     p = getattr(group, "placement", None)
     return p if isinstance(p, OrbitPlacement) else None
@@ -45,50 +42,37 @@ def orbit_of(group):
 class OrbitPlacement(Placement):
     """Two sub-trees orbiting their common centre of mass (Kepler).
 
-    The placement owns the orbit's *shape* (separation, eccentricity,
-    orientation, direction) as well as the behaviour, and reads it on
-    every evaluation.  That is what lets an event change the orbit
-    part-way through the animation without rebuilding anything.
+    Owns the orbit's *shape* (separation, eccentricity, orientation, direction)
+    and reads it on every evaluation, so an event can change the orbit
+    mid-animation without a rebuild.
 
-    It works in three steps, in this order:
-
-    1. :meth:`rebuild` integrates the mean motion over the whole
-       animation into :attr:`phase`.
-    2. :meth:`mean_anomaly` scales that phase by :attr:`k` and adds the
-       phase offset and any event jump.
-    3. :meth:`place` solves Kepler's equation for that mean anomaly and
-       splits the result between the two children by mass.
+    :meth:`rebuild` integrates the mean motion into :attr:`phase`;
+    :meth:`mean_anomaly` scales it by :attr:`k` and adds the offset and any event
+    jump; :meth:`place` solves Kepler's equation and splits the result by mass.
 
     Parameters
     ----------
     sep : number, table, callable, or Quantity
-        Semi-major axis of the relative orbit, in physical units.  When
-        the system is built with ``log=True`` this axis is log-compressed
-        before the Kepler solve, so the orbit stays a true ellipse.
+        Semi-major axis of the relative orbit, in physical units.  Log-compressed
+        before the Kepler solve when the system is built with ``log=True``.
     ecc : number or Quantity, optional
-        Eccentricity, ``0 <= e < 1`` (0 = circular; values above 0.99 are
-        capped at 0.99).
+        Eccentricity, ``0 <= e < 1`` (capped at 0.99).
     phase : float, optional
         Mean anomaly at progress 0 (radians): 0 starts at periapsis, pi at
         apoapsis.
     periapsis : number or Quantity, optional
-        Argument of periapsis (radians), i.e. the orientation of the
-        ellipse.  A Quantity makes the orbit precess.
+        Argument of periapsis (radians).  A Quantity makes the orbit precess.
     direction : int, optional
         ``+1`` counter-clockwise, ``-1`` clockwise.
     G : float, optional
-        Gravitational constant, in whatever units the masses, lengths
-        and times are given in.  The default is ``4*pi**2``, which is
-        right for solar masses, AU and years.
+        Gravitational constant, in the units the masses, lengths and times use.
+        Defaults to ``4*pi**2`` (solar masses, AU, years).
     clock : {"screen", "simulation"}, optional
-        Whether the orbital rate is integrated over animation progress
-        (``"screen"``, the default: the orbit looks the same however the
-        time map is stretched) or over simulation time (``"simulation"``:
-        the orbit speeds up and slows down with the time map).
+        Integrate the orbital rate over animation progress (``"screen"``) or over
+        simulation time (``"simulation"``).
     speed : speed policy, optional
         How many orbits to fit into the animation.  Defaults to
         :class:`~astronim.orbit.speed.RawScale`, i.e. the physical rate.
-        ``System(speed=...)`` overrides this for the whole animation.
     """
 
     def __init__(
@@ -112,17 +96,13 @@ class OrbitPlacement(Placement):
         self.phase0 = float(phase)
         self.periapsis = as_quantity(periapsis)
         self.direction = direction
-        #: Extra mean anomaly, added on top of the accumulated phase.  An
-        #: event sets this to keep the bodies in place when the orbit's
-        #: shape changes (see :class:`~astronim.events.supernova.Supernova`).
+        #: Extra mean anomaly on top of the accumulated phase, set by an event
+        #: to keep the bodies in place when the orbit's shape changes.
         self.phase_jump = as_quantity(0.0)
         self.G = float(G)
         self.clock = clock
         self.speed = speed if speed is not None else RawScale(1.0)
-        #: Accumulated phase over the animation, and the constant that
-        #: scales it to the animation.  ``phase`` is filled by
-        #: :meth:`rebuild`; ``k`` by :class:`~astronim.systems.base.System`
-        #: once every phase table exists.
+        #: Accumulated phase, filled by :meth:`rebuild`; ``k`` by ``System``.
         self.phase = None
         self.k = None
 
@@ -183,10 +163,10 @@ class OrbitPlacement(Placement):
     def apply_responses(self):
         """Run the event responses registered on the group and its children.
 
-        Responses run in time order, so a later event sees the orbit an
-        earlier one left behind.  They run after the rate is frozen
-        because :meth:`reshape` measures the phase it has to preserve
-        against that constant.
+        Responses run in time order, so a later event sees the orbit an earlier
+        one left behind.  They run after the rate is frozen because
+        :meth:`reshape` measures the phase it has to preserve against that
+        constant.
         """
         group = self.group
         for node in (group, *group.children()):
@@ -211,11 +191,10 @@ class OrbitPlacement(Placement):
     def reshape(self, group, t, *, a, e, w, M, shift):
         """Change the orbit's shape at time ``t`` without moving the bodies.
 
-        The group's quantities step at ``t``, the phase table is rebuilt
-        around the new separation, and the mean anomaly jumps so the
-        accumulated phase carries on from ``M`` rather than from whatever
-        the new grid gives at the event.  The barycentre is translated by
-        ``shift``, which is what a mass step does to it.
+        The group's quantities step at ``t``, the phase table is rebuilt around
+        the new separation, and the mean anomaly jumps so the accumulated phase
+        carries on from ``M``.  The barycentre is translated by ``shift``, which
+        is what a mass step does to it.
 
         Parameters
         ----------
@@ -233,23 +212,21 @@ class OrbitPlacement(Placement):
         Raises
         ------
         ValueError
-            If rebuilding the phase table changed the orbit *before* the
-            event, which would silently move every frame already drawn.
+            If rebuilding the phase table changed the orbit *before* the event,
+            which would silently move every frame already drawn.
         """
         self.sep = self.sep.then(t, a)
         self.ecc = self.ecc.then(t, e)
         self.periapsis = self.periapsis.then(t, w)
 
-        # The mean motion after the event depends on the new separation,
-        # so the grid has to be rebuilt before the jump is measured
-        # against it.  ``k`` is deliberately left alone: it was fixed when
-        # the animation was built, and rescaling it here would move every
-        # frame before the event.
+        # The mean motion after the event depends on the new separation, so the
+        # grid is rebuilt before the jump is measured.  ``k`` is left alone: it
+        # was fixed at build time, and rescaling it would move every earlier
+        # frame.
         before = self.phase.copy()
         self.rebuild()
-        # The jump below only keeps the bodies in place if the table is
-        # unchanged up to the event.  That holds because ``then`` is a
-        # step, but nothing else enforces it.
+        # The jump only keeps the bodies in place if the table is unchanged up to
+        # the event.  ``then`` is a step, but nothing else enforces it.
         s = float(self.s_at(t))
         i = int(np.searchsorted(self.system.s_grid, s))
         if not np.allclose(self.phase[:i], before[:i]):
@@ -258,28 +235,24 @@ class OrbitPlacement(Placement):
         accumulated = self.phase0 + self.k * float(np.interp(s, self.system.s_grid, self.phase))
         self.phase_jump = Quantity.step(t, 0.0, float(M) - accumulated)
 
-        # A mass step translates the pair by (f' - f) * rel, so the
-        # group's centre has to move by the same amount or the bodies
-        # teleport.
+        # A mass step translates the pair by (f' - f) * rel, so the group's
+        # centre has to move by the same amount or the bodies teleport.
         group.offset = lambda tt: np.where((np.asarray(tt, dtype=float) < t)[..., None], 0.0, shift)
 
     def rebuild(self):
         """Integrate the mean motion over the whole animation.
 
-        The mean anomaly is the integral of the mean motion, so it needs
-        the whole time grid rather than one frame.  That is the only
-        reason a placement has a build-time hook at all.
+        The mean anomaly is the integral of the mean motion, so it needs the
+        whole time grid rather than one frame.  That is the only reason a
+        placement has a build-time hook at all.
 
-        Called by :meth:`prepare`, and again by an event that changes the
-        orbit's shape part-way through (the mean motion after the event
-        depends on the new separation).
+        Called by :meth:`prepare`, and again by an event that changes the orbit's
+        shape part-way through.
 
         This reads the group directly rather than going through
-        :meth:`elements`, because ``elements`` applies the system's log
-        map and that map does not exist yet: it is derived from the
-        system's extent, which needs the placements.  Integrating the
-        physical axis is also the right thing -- the map is a display
-        transform, not part of the orbit.
+        :meth:`elements`, because ``elements`` applies the system's log map and
+        that map does not exist yet: it is derived from the system's extent,
+        which needs the placements.
         """
         assert self.speed is not None, "speed must be assigned before rebuild()"
         gamma = float(getattr(self.speed, "gamma", 1.0))
@@ -287,7 +260,7 @@ class OrbitPlacement(Placement):
         mass = np.maximum(self.group.mass_at(t), 1e-30)
         a = np.maximum(np.asarray(self.sep(t), dtype=float), 1e-30)
         n = np.sqrt(self.G * mass / a**3) ** gamma
-        # screen clock integrates the rate over progress, simulation clock over simulation time
+        # screen clock integrates over progress, simulation clock over time
         dx = np.diff(self.system.s_grid if self.clock == "screen" else t)
         self.phase = np.concatenate([[0.0], np.cumsum(0.5 * (n[1:] + n[:-1]) * dx)])
 
@@ -348,9 +321,9 @@ class OrbitPlacement(Placement):
     def extent(self, system, t):
         """The orbit's separation, for the auto-fit.
 
-        The separation is the length that sets the scale of a binary, and
-        it is log-compressed when the system is, so it is mapped here the
-        same way :meth:`elements` maps it.
+        The separation sets the scale of a binary, and it is log-compressed when
+        the system is, so it is mapped here the same way :meth:`elements` maps
+        it.
 
         Parameters
         ----------
@@ -379,13 +352,12 @@ class OrbitPlacement(Placement):
     def elements(self, g, t):
         """Osculating orbital elements of ``g`` at simulation time ``t``.
 
-        Shape only: this reads the group and the system's log map, never
-        the phase or ``k``, so it is valid at any stage of the build.
+        Shape only: this reads the group and the system's log map, never the
+        phase or ``k``, so it is valid at any stage of the build.
 
-        The semi-major axis is log-compressed when the system was built
-        with ``log=True`` (see :attr:`~astronim.systems.base.System.log_map`).
-        The compression happens here, before the Kepler solve, so the
-        resulting orbit is a genuine ellipse rather than a warped one.
+        The semi-major axis is log-compressed when the system was built with
+        ``log=True``, before the Kepler solve, so the resulting orbit is a
+        genuine ellipse rather than a warped one.
 
         Parameters
         ----------
@@ -397,9 +369,8 @@ class OrbitPlacement(Placement):
         Returns
         -------
         dict
-            With keys ``a`` (semi-major axis), ``e`` (eccentricity),
-            ``wa``/``wb`` (mass fractions) and ``w`` (argument of
-            periapsis).
+            With keys ``a`` (semi-major axis), ``e`` (eccentricity), ``wa``/``wb``
+            (mass fractions) and ``w`` (argument of periapsis).
         """
         a_node, b_node = g.children()
         ma, mb = a_node.mass_at(t), b_node.mass_at(t)
@@ -429,9 +400,8 @@ class OrbitPlacement(Placement):
         Returns
         -------
         dict
-            With keys ``a`` (semi-major axis), ``e`` (eccentricity), ``M``
-            (mean anomaly, accumulated, not wrapped), ``E`` (eccentric
-            anomaly), ``nu`` (true anomaly), ``r`` (separation) and
+            With keys ``a``, ``e``, ``M`` (accumulated mean anomaly), ``E``
+            (eccentric anomaly), ``nu`` (true anomaly), ``r`` (separation) and
             ``theta`` (direction angle of (child a - child b) on screen).
         """
         s = np.asarray(s, dtype=float)
@@ -465,9 +435,8 @@ class OrbitPlacement(Placement):
         Returns
         -------
         tuple of ndarray
-            ``(curve_a, curve_b)``, each ``(n, 3)``, for the osculating
-            ellipse at progress ``s`` (using that moment's masses,
-            separation, eccentricity).
+            ``(curve_a, curve_b)``, each ``(n, 3)``, for the osculating ellipse
+            at progress ``s``.
 
         Raises
         ------
@@ -491,15 +460,14 @@ class OrbitPlacement(Placement):
 def mass_loss(placement, group, ev):
     """Keep a binary's bodies in place when one of them loses mass.
 
-    The response to a :class:`~astronim.events.supernova.Supernova`,
-    registered in the user's script::
+    The response to a :class:`~astronim.events.supernova.Supernova`, registered
+    in the user's script::
 
         binary = OrbitGroup(star, companion, sep=3.0).respond_to(boom, mass_loss)
 
-    The orbit changes shape around the bodies rather than teleporting
-    them onto a new ellipse.  The barycentre does **not** stay put: a
-    mass step moves it by ``(f' - f) * rel``, which is what the physics
-    does -- the ejecta carry momentum away.
+    The orbit changes shape around the bodies rather than teleporting them onto a
+    new ellipse.  The barycentre does **not** stay put: a mass step moves it by
+    ``(f' - f) * rel``, which is what the physics does.
 
     Parameters
     ----------

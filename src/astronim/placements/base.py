@@ -1,18 +1,18 @@
 """The placement protocol: how a group arranges its children (no manim).
 
-A :class:`Placement` is a strategy object.  A group owns one, and the
-group's children are positioned by calling it once per evaluation.  That
-is the whole contract: the tree stays generic, and a phenomenon supplies
-whatever arrangement it needs.
+A :class:`Placement` is a strategy object.  A group owns one, and the group's
+children are positioned by calling it once per evaluation.  That is the whole
+contract: the tree stays generic, and a phenomenon supplies whatever
+arrangement it needs.
 
 Concrete placements live next to this module, one file each:
 
-* :mod:`astronim.placements.table` -- :class:`TablePlacement`, offsets
-  read from tabulated columns.
-* :mod:`astronim.placements.concentric` -- :class:`ConcentricPlacement`,
-  every child at the same centre.
-* :mod:`astronim.placements.orbit` -- :class:`OrbitPlacement`, Kepler
-  motion for two sub-trees.
+* :mod:`astronim.placements.table` -- :class:`TablePlacement`, offsets read
+  from tabulated columns.
+* :mod:`astronim.placements.concentric` -- :class:`ConcentricPlacement`, every
+  child at the same centre.
+* :mod:`astronim.placements.orbit` -- :class:`OrbitPlacement`, Kepler motion for
+  two sub-trees.
 
 Nothing here imports :mod:`astronim.nodes`.  A placement only ever calls
 ``group.children()`` and ``ctx.place(...)``, so the two packages stay
@@ -33,37 +33,29 @@ __all__ = ["Placement", "PlacementContext"]
 class Placement:
     """Strategy that positions a group's children relative to the group.
 
-    A :class:`Placement` encapsulates *how* a group's children are
-    arranged and moved.  Concrete placements (e.g.
-    :class:`~astronim.placements.orbit.OrbitPlacement`,
-    :class:`~astronim.placements.concentric.ConcentricPlacement`)
-    implement :meth:`place`.
-
-    A placement is the *only* thing that knows how a group's children
-    move, so it is also where any physics specific to that arrangement
-    lives.  It may precompute global state in :meth:`prepare`, which
+    A placement is the *only* thing that knows how a group's children move, so
+    it is also where any physics specific to that arrangement lives.  It may
+    precompute global state in :meth:`prepare`, which
     :class:`~astronim.systems.base.System` calls once at build time.
 
-    Three optional hooks let a placement take part in the animation-wide
-    speed policy, and in the events that reshape what it positions,
-    without :class:`~astronim.systems.base.System` having to know which
-    placements care:
+    Three optional hooks let a placement take part in the animation-wide speed
+    policy, and in the events that reshape what it positions, without
+    :class:`~astronim.systems.base.System` having to know which placements care:
 
     * :meth:`set_speed` -- adopt the system's speed policy.
     * :meth:`set_rate` -- adopt the system's final rate constant.
     * :meth:`apply_responses` -- run the events registered on its nodes.
 
-    All three default to doing nothing, so a placement that has no notion
-    of rate (a table, a concentric stack) simply ignores them.
+    All three default to doing nothing, so a placement that has no notion of
+    rate (a table, a concentric stack) simply ignores them.
     """
 
     def prepare(self, system, group):
         """Precompute anything that needs the whole system.
 
-        Called once, after the tree is built and before the first
-        evaluation.  The base implementation just records the system and
-        group, which is what most placements need; override it to add
-        precomputation for motion that depends on an integral over the
+        Called once, after the tree is built and before the first evaluation.
+        The base implementation just records the system and group; override it
+        to add precomputation for motion that depends on an integral over the
         whole animation (an orbit's accumulated phase, say).
 
         Parameters
@@ -79,9 +71,8 @@ class Placement:
     def set_speed(self, speed):
         """Adopt the system's speed policy.
 
-        Called before :meth:`prepare`, so a placement that integrates a
-        rate can use the policy while building its tables.  The default
-        ignores it.
+        Called before :meth:`prepare`, so a placement that integrates a rate can
+        use the policy while building its tables.  The default ignores it.
 
         Parameters
         ----------
@@ -92,9 +83,8 @@ class Placement:
     def set_rate(self, k):
         """Adopt the system's final rate constant.
 
-        Called after every placement has been prepared, because the
-        constant may depend on all of their tables.  The default ignores
-        it.
+        Called after every placement has been prepared, because the constant may
+        depend on all of their tables.  The default ignores it.
 
         Parameters
         ----------
@@ -108,18 +98,18 @@ class Placement:
         Returns
         -------
         float or None
-            The constant to use, or ``None`` if this placement has no
-            notion of rate (the default).  ``System`` skips the
-            placement entirely when this is ``None``.
+            The constant to use, or ``None`` if this placement has no notion of
+            rate (the default).  ``System`` skips the placement entirely when
+            this is ``None``.
         """
         return None
 
     def apply_responses(self):
         """Run the event responses registered on the nodes this prepares.
 
-        Called once, after :meth:`set_rate`, because a response measures
-        the phase it has to preserve against the final rate constant.
-        The default does nothing.
+        Called once, after :meth:`set_rate`, because a response measures the
+        phase it has to preserve against the final rate constant.  The default
+        does nothing.
         """
 
     def place(self, group, ctx):
@@ -138,11 +128,11 @@ class Placement:
     def extent(self, system, t):
         """Lengths this placement spans, for the auto-fit.
 
-        The camera has to know how big a system is before it can fit it
-        to the frame, and a placement is the only thing that knows the
-        scale of the motion it produces.  Returning the lengths here
-        keeps :func:`~astronim.scale.system_extent` generic: it asks every
-        placement in the tree rather than knowing about orbits.
+        The camera has to know how big a system is before it can fit it to the
+        frame, and a placement is the only thing that knows the scale of the
+        motion it produces.  Returning the lengths here keeps
+        :func:`~astronim.scale.system_extent` generic: it asks every placement in
+        the tree rather than knowing about orbits.
 
         Parameters
         ----------
@@ -154,9 +144,9 @@ class Placement:
         Returns
         -------
         list of ndarray
-            One array per length, each broadcastable to ``t``'s shape.
-            Empty by default: a placement that does not move its children
-            contributes no length of its own.
+            One array per length, each broadcastable to ``t``'s shape.  Empty by
+            default: a placement that does not move its children contributes no
+            length of its own.
         """
         return []
 
@@ -165,25 +155,25 @@ class Placement:
 class PlacementContext:
     """Everything a placement needs to position one group's children.
 
-    A placement is called once per group per evaluation, and it needs
-    four things: the system (for its log map and speed), the progress and
-    time arrays being evaluated, and the output dicts it fills in.  It
-    also needs to know *where* the group sits and whether it is active.
+    A placement is called once per group per evaluation, and it needs four
+    things: the system (for its log map and speed), the progress and time arrays
+    being evaluated, and the output dicts it fills in.  It also needs to know
+    *where* the group sits and whether it is active.
 
-    Passing those as eight positional arguments made every call site
-    unreadable, so they travel together in this object instead.  A
-    placement reads ``ctx.s``, ``ctx.t``, ``ctx.c`` and calls
-    :meth:`place` to recurse into a child::
+    Passing those as eight positional arguments made every call site unreadable,
+    so they travel together in this object instead.  A placement reads
+    ``ctx.s``, ``ctx.t``, ``ctx.c`` and calls :meth:`place` to recurse into a
+    child::
 
         def place(self, group, ctx):
             a, b = group.children()
             ctx.place(a, ctx.c + offset_a)
             ctx.place(b, ctx.c - offset_b)
 
-    ``pos`` and ``act`` are the system's output dicts.  A placement does
-    not normally touch them -- :meth:`place` writes into them -- but they
-    are here so a placement that needs to read a sibling's already-placed
-    position can do so.
+    ``pos`` and ``act`` are the system's output dicts.  A placement does not
+    normally touch them -- :meth:`place` writes into them -- but they are here so
+    a placement that needs to read a sibling's already-placed position can do
+    so.
 
     Attributes
     ----------
@@ -227,8 +217,8 @@ class PlacementContext:
     def place(self, node, centre, active=None):
         """Place ``node`` and its subtree at ``centre``.
 
-        This is the recursion callback a placement uses for its children;
-        it is the only way a placement should reach back into the system.
+        This is the recursion callback a placement uses for its children; it is
+        the only way a placement should reach back into the system.
 
         Parameters
         ----------
