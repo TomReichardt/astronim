@@ -341,13 +341,12 @@ class OrbitPlacement(Placement):
         log_map = getattr(system, "log_map", None)
         return [np.asarray(log_map(sep), dtype=float) if log_map is not None else sep]
 
-    def place(self, group, ctx):
+    def layout(self, group, ctx):
         a, b = group.children()
         el = self.elements(group, ctx.t)
         M = self.mean_anomaly(ctx.s, ctx.t)
         rel = kepler_position(el["a"], el["e"], el["w"], M, self.direction)
-        ctx.place(a, ctx.c + el["wa"][..., None] * rel)
-        ctx.place(b, ctx.c - el["wb"][..., None] * rel)
+        return {a: ctx.c + el["wa"][..., None] * rel, b: ctx.c - el["wb"][..., None] * rel}
 
     def elements(self, g, t):
         """Osculating orbital elements of ``g`` at simulation time ``t``.

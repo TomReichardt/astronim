@@ -473,9 +473,8 @@ The three-way split is deliberate, and each edge points one way:
 * `nodes/` says what a node **is** — a name, a mass, children.  It does
   not know how its children move.
 * `placements/` says how children **move**.  It never imports `nodes/`:
-  it only calls `group.children()` and `ctx.place(...)`, both of which are
-  duck-typed.  That one-way edge is what removed the old
-  `nodes` ↔ `placements` import cycle.
+  it only calls `group.children()`, which is duck-typed.  That one-way edge
+  is what removed the old `nodes` ↔ `placements` import cycle.
 * `systems/` is the *generic* framework (trees, time mapping, the
   evaluation loop).  It knows nothing about orbits.
 * `orbit/` is orbital **physics** only — Kepler geometry, speed policy,
@@ -494,21 +493,26 @@ edit to `System`.  You need two small pieces, and only the first is
 required.
 
 1. **A `Placement`** — how a group's children are arranged.  It gets a
-   context holding the group's barycentre and fills in each child's
-   position.  It owns its own physics, so there is no second class to
-   write and no registry to update:
+   context holding the group's barycentre and returns a centre for each
+   child.  It owns its own physics, so there is no second class to write
+   and no registry to update:
 
    ```python
    from astronim.placements import Placement
 
    class StreamPlacement(Placement):
-       def place(self, group, ctx):
-           for child, offset in zip(group.children(), self.offsets(ctx.s)):
-               ctx.place(child, ctx.c + offset)
+       def layout(self, group, ctx):
+           return {
+               child: ctx.c + offset
+               for child, offset in zip(group.children(), self.offsets(ctx.s))
+           }
 
        def offsets(self, s):
            ...
    ```
+
+   Returning the centres rather than writing them means two placements can
+   be combined: one can call another's `layout` and blend the results.
 
    If the motion depends on an integral over the whole animation (an
    orbit's accumulated phase, say), override `prepare(system, group)` to
@@ -814,7 +818,7 @@ camera.
 - **`placements`** — the strategies.  `Placement` is the interface;
   `TablePlacement`, `OrbitPlacement` and `ConcentricPlacement` are the
   implementations.  This package never imports `nodes`: it only calls
-  `group.children()` and `ctx.place(...)`.  `mass_loss` lives here too,
+  `group.children()`.  `mass_loss` lives here too,
   because reshaping an orbit is the placement's business.
 - **`systems`** — the generic framework.  `System` owns the tree and the
   `TimeMap`, and prepares every `Placement` in the tree.  `tree_str`

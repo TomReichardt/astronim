@@ -291,9 +291,17 @@ class System:
         ctx.pos[node], ctx.act[node] = c, ctx.active
         if isinstance(node, Switch):
             for i, st in enumerate(node.stages):
-                ctx.place(st, c, ctx.active & node.stage_active(i, ctx.t))
+                self._place(st, ctx.at(c, ctx.active & node.stage_active(i, ctx.t)))
         else:
-            node.place_children(self, ctx.at(c))
+            here = ctx.at(c)
+            centres = node.layout_children(here)
+            children = node.children()
+            if set(centres) != set(children):
+                placement = getattr(node, "placement", None)
+                who = type(placement).__name__ if placement is not None else type(node).__name__
+                raise ValueError(f"{who} must return a centre for every child of {node.name!r}")
+            for child in children:
+                self._place(child, here.at(centres[child]))
 
     def _offset(self, node, t):
         """Displacement of ``node``'s centre at time ``t`` (zeros if none)."""

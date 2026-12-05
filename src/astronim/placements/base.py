@@ -15,8 +15,8 @@ Concrete placements live next to this module, one file each:
   two sub-trees.
 
 Nothing here imports :mod:`astronim.nodes`.  A placement only ever calls
-``group.children()`` and ``ctx.place(...)``, so the two packages stay
-independent and a group can own a placement without a cycle.
+``group.children()``, so the two packages stay independent and a group can own a
+placement without a cycle.
 """
 
 from dataclasses import dataclass, replace
@@ -112,8 +112,8 @@ class Placement:
         does nothing.
         """
 
-    def place(self, group, ctx):
-        """Place ``group``'s children.
+    def layout(self, group, ctx):
+        """Return where each of ``group``'s children sits.
 
         Parameters
         ----------
@@ -121,7 +121,13 @@ class Placement:
             The group whose children to place.
         ctx : PlacementContext
             The evaluation state, centred on this group's barycentre.
-            Call ``ctx.place(child, centre)`` to recurse.
+
+        Returns
+        -------
+        dict
+            Node -> centre array, one entry per child, in
+            ``group.children()`` order.  A centre excludes the child's own
+            ``offset``, which :meth:`System._place` adds.
         """
         raise NotImplementedError
 
@@ -162,18 +168,14 @@ class PlacementContext:
 
     Passing those as eight positional arguments made every call site unreadable,
     so they travel together in this object instead.  A placement reads
-    ``ctx.s``, ``ctx.t``, ``ctx.c`` and calls :meth:`place` to recurse into a
-    child::
+    ``ctx.s``, ``ctx.t`` and ``ctx.c`` and returns a centre per child::
 
-        def place(self, group, ctx):
+        def layout(self, group, ctx):
             a, b = group.children()
-            ctx.place(a, ctx.c + offset_a)
-            ctx.place(b, ctx.c - offset_b)
+            return {a: ctx.c + offset_a, b: ctx.c - offset_b}
 
-    ``pos`` and ``act`` are the system's output dicts.  A placement does not
-    normally touch them -- :meth:`place` writes into them -- but they are here so
-    a placement that needs to read a sibling's already-placed position can do
-    so.
+    ``pos`` and ``act`` are the system's output dicts, written by
+    :meth:`System._place`.  A placement must not read or mutate them.
 
     Attributes
     ----------
@@ -182,7 +184,7 @@ class PlacementContext:
     s, t : ndarray
         Progress and simulation-time values.
     pos, act : dict
-        Output dicts, filled in place by :meth:`place`.
+        Output dicts, filled in place by :meth:`System._place`.
     c : ndarray
         Position of the group's barycentre.
     active : ndarray
@@ -213,20 +215,3 @@ class PlacementContext:
             The shifted context.
         """
         return replace(self, c=centre, active=self.active if active is None else active)
-
-    def place(self, node, centre, active=None):
-        """Place ``node`` and its subtree at ``centre``.
-
-        This is the recursion callback a placement uses for its children; it is
-        the only way a placement should reach back into the system.
-
-        Parameters
-        ----------
-        node : Node
-            The child to place.
-        centre : ndarray
-            Position of the child's barycentre.
-        active : ndarray, optional
-            Active mask for the child (default: the parent's).
-        """
-        self.system._place(node, self.at(centre, active))

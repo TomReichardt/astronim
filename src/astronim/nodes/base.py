@@ -130,20 +130,23 @@ class Node:
         for c in self.children():
             yield from c.walk()
 
-    def place_children(self, system, ctx):
-        """Place this node's children given the node's barycentre ``c``.
+    def layout_children(self, ctx):
+        """Return where this node's children sit, given its barycentre ``c``.
 
-        The default (a leaf) does nothing.  Internal nodes delegate to their
+        The default (a leaf) has no children.  Internal nodes delegate to their
         placement strategy.
 
         Parameters
         ----------
-        system : System
-            The system being evaluated.
         ctx : PlacementContext
             The evaluation state, centred on this node's barycentre.
+
+        Returns
+        -------
+        dict
+            Node -> centre array, one entry per child.
         """
-        return
+        return {}
 
     def describe(self, t) -> str:
         """Extra detail to show for this node in :func:`tree_str`.

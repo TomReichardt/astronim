@@ -22,16 +22,18 @@ class BreathingPlacement(Placement):
         """Ring radius at progress ``s`` (pulses between 1 and 3)."""
         return 2.0 + np.sin(2.0 * np.pi * np.asarray(s, dtype=float))
 
-    def place(self, group, ctx):
+    def layout(self, group, ctx):
         radius = self.radius_at(ctx.s)
         n = len(group.children())
+        out = {}
         for i, child in enumerate(group.children()):
             angle = 2.0 * np.pi * i / n
             offset = np.stack(
                 [radius * np.cos(angle), radius * np.sin(angle), np.zeros_like(radius)],
                 axis=-1,
             )
-            ctx.place(child, ctx.c + offset)
+            out[child] = ctx.c + offset
+        return out
 
 
 class BreathingGroup(Group):

@@ -18,6 +18,5 @@ class ConcentricPlacement(Placement):
     drawn by a :class:`~astronim.render.RingArtist` and do not move.
     """
 
-    def place(self, group, ctx):
-        for child in group.children():
-            ctx.place(child, ctx.c)
+    def layout(self, group, ctx):
+        return {child: ctx.c for child in group.children()}

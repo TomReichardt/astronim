@@ -47,14 +47,16 @@ class TablePlacement(Placement):
     def __init__(self, offsets):
         self.offsets = {node: (as_quantity(x), as_quantity(y)) for node, (x, y) in dict(offsets).items()}
 
-    def place(self, group, ctx):
+    def layout(self, group, ctx):
+        out = {}
         for child in group.children():
             pair = self.offsets.get(child)
             if pair is None:
-                ctx.place(child, ctx.c)
+                out[child] = ctx.c
                 continue
             x, y = pair
             x = np.asarray(x(ctx.t), dtype=float)
             y = np.asarray(y(ctx.t), dtype=float)
             offset = np.stack([x, y, np.zeros_like(x)], axis=-1)
-            ctx.place(child, ctx.c + offset)
+            out[child] = ctx.c + offset
+        return out

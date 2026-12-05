@@ -113,18 +113,19 @@ class Group(Node):
         """
         return sum(c.mass_at(t) for c in self._children)
 
-    def place_children(self, system, ctx):
-        """Place children via this group's placement strategy.
+    def layout_children(self, ctx):
+        """Return where this group's children sit, via its placement strategy.
 
         Parameters
         ----------
-        system : System
-            The system being evaluated.
         ctx : PlacementContext
             The evaluation state, centred on this group's barycentre.
+
+        Returns
+        -------
+        dict
+            Node -> centre array, one entry per child.
         """
         if self.placement is not None:
-            self.placement.place(self, ctx)
-        else:
-            for child in self._children:
-                ctx.place(child, ctx.c)
+            return self.placement.layout(self, ctx)
+        return {child: ctx.c for child in self._children}
