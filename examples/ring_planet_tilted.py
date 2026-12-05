@@ -1,14 +1,11 @@
 #!/usr/bin/env python
-"""A planet with rings (demonstrates ConcentricGroup and Ring).
+"""A planet with rings, seen from a tilted camera.
 
-A central planet with two concentric rings, showing how multiple rings
-can be attached to display gaps (like Saturn's Cassini division).  Each
-ring is a continuous visual annulus drawn by a ``RingArtist``, not a
-set of discrete bodies.  This demonstrates the generic ``Group``
-tree: a ``ConcentricGroup`` places a central body and its rings at the
-same centre, while an ``OrbitGroup`` makes bodies orbit.
+A central planet with two concentric rings, showing how multiple rings can be
+attached to display gaps (like Saturn's Cassini division).  Each ring is a
+continuous annulus drawn by a ``RingArtist``, not a set of discrete bodies.
 
-Run with:  uv run python examples/ring_planet.py --disable_caching
+Run with:  uv run python examples/ring_planet_tilted.py --disable_caching
 """
 
 from manim import ThreeDScene, config
@@ -36,12 +33,11 @@ def build_system() -> System:
     """A planet with two rings and a distant moon (no Manim dependency)."""
     planet = Planet("planet", 1.0, radius=1.0, color=ColorQuantity.blackbody(3000))
 
-    # Two concentric rings with a gap between them (Cassini division).
+    # Two rings with a gap between them (Cassini division).
     ring1 = Ring("ring1", inner=2.0, outer=3.0, color="#c8a86a", opacity=0.7)
     ring2 = Ring("ring2", inner=4.0, outer=5.0, color="#a8c8a8", opacity=0.7)
     rings = ConcentricGroup([planet, ring1, ring2], name="rings")
 
-    # A distant moon orbiting the whole ringed planet.
     moon = Planet("moon", 1e-3, radius=0.2, color="#888888")
     system = OrbitGroup(rings, moon, sep=12.0, ecc=0.0, name="planet+moon")
 

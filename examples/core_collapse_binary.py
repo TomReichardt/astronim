@@ -2,39 +2,30 @@
 """Core collapse in a binary: a massive star dies beside its companion.
 
 The same 15 Msun star as ``core_collapse.py``, but now it has a 10 Msun
-companion and the two orbit their common centre of mass.  The star runs
-through its life, sheds its envelope, and collapses to a neutron star
-while the companion orbits on, unaffected.
+companion and the two orbit their common centre of mass.
 
 This is the *one-to-one event inside an orbit* case, and it is where the
 placement question starts to matter:
 
-  * the ``Switch`` sits **inside** the ``OrbitGroup``, not at the root.
-    The orbit places the switch node itself, and the switch's stages
-    inherit that slot -- so the remnant appears exactly where the
-    progenitor was, with no extra machinery,
-  * the progenitor's mass drops **fast but continuously**, over a short
-    window at the collapse.  The orbit divides the separation by live
-    mass, so the bodies slide inward as the star lightens -- the
-    companion moves from 1.64 AU to 0.37 AU -- while the group's
-    barycentre stays exactly where it was.
+  * the ``Switch`` sits **inside** the ``OrbitGroup``, not at the root.  The
+    orbit places the switch node itself, and the switch's stages inherit that
+    slot -- so the remnant appears exactly where the progenitor was,
+  * the progenitor's mass drops **fast but continuously**, over a short window
+    at the collapse.  The orbit divides the separation by live mass, so the
+    bodies slide inward as the star lightens, while the group's barycentre stays
+    exactly where it was.
 
-That last point is the design decision this example is built around.
-The barycentre is the group's placement centre, and it does not move
-when the masses change; the bodies absorb the whole change.  That keeps
-nested systems well behaved -- a group's centre is always its own
-barycentre, whatever its children are doing -- and it means the camera
-never has to chase anything.
+That last point is the design decision this example is built around.  The
+barycentre is the group's placement centre, and it does not move when the
+masses change; the bodies absorb the whole change.  That keeps nested systems
+well behaved and means the camera never has to chase anything.
 
-The mass drop is continuous rather than instantaneous because a true
-step would teleport both bodies.  Over a window this short the slide
-reads as a jump anyway, so nothing is lost visually.  The orbit's shape
-is held fixed across the drop (the eccentricity and semi-major axis are
-not recomputed from the new masses), which is not what a real
-supernova does, but it is simple and it keeps the animation legible.
+The mass drop is continuous rather than instantaneous because a true step would
+teleport both bodies.  The orbit's shape is held fixed across the drop, which is
+not what a real supernova does, but it keeps the animation legible.
 
-``core_collapse_table.py`` shows the alternative, where the positions
-come from a table and the mass can drop however it likes.
+``core_collapse_table.py`` shows the alternative, where the positions come from
+a table and the mass can drop however it likes.
 
 Run with:  uv run python examples/core_collapse_binary.py --disable_caching
 """
@@ -68,10 +59,9 @@ T_END = 12.0e6  # yr, the lifetime of a 15 Msun star
 T_MS_END = 0.75 * T_END  # end of core hydrogen burning
 T_RSG = 0.88 * T_END  # envelope fully swollen
 T_BOOM = 0.90 * T_END  # core collapse; the Switch happens here
-# The envelope is ejected over a short window ending at the collapse.
-# Half a percent of the star's life is about 0.15 s of animation: fast
-# enough to read as an explosion, slow enough that the bodies slide
-# rather than teleport.
+# The envelope is ejected over a short window ending at the collapse.  Half a
+# percent of the star's life is about 0.15 s of animation: fast enough to read
+# as an explosion, slow enough that the bodies slide rather than teleport.
 T_SHED = T_BOOM - 0.005 * T_END
 
 M_PROGENITOR = 15.0  # Msun
@@ -84,20 +74,10 @@ SEP = 3.0  # AU
 def build_system() -> System:
     """A massive star collapsing beside its companion (no Manim dependency)."""
 
-    # 1. The progenitor's mass.  It loses a little to winds over its life,
-    #    then sheds almost everything as the envelope is ejected.
-    #
-    #    The drop is fast but continuous, and it ends exactly at T_BOOM
-    #    so the mass is continuous across the Switch.  A true step would
-    #    be more honest about the physics, but the orbit divides the
-    #    separation by live mass, so a step would teleport both bodies.
-    #    Over a window this short the slide reads as a jump anyway.
-    #
-    #    The mass split goes as m/(m+M), so the last part of the drop
-    #    moves the bodies furthest: 12 -> 1.4 Msun shifts the companion
-    #    from 1.64 AU to 0.37 AU.  The group's barycentre does not move
-    #    at all -- it is the placement centre, and the bodies absorb the
-    #    whole change.
+    # The drop is fast but continuous, and it ends exactly at T_BOOM so the mass
+    # is continuous across the Switch.  A true step would be more honest, but
+    # the orbit divides the separation by live mass, so a step would teleport
+    # both bodies.
     mass = Quantity.interp(
         [0.0, T_MS_END, T_SHED, T_BOOM],
         [M_PROGENITOR, 14.5, 12.0, M_REMNANT],
@@ -105,8 +85,7 @@ def build_system() -> System:
         name="mass",
     )
 
-    # 2. Radius and temperature.  The star swells into a red supergiant,
-    #    then shrinks as the envelope is stripped away.
+    # Swells into a red supergiant, then shrinks as the envelope is stripped.
     radius = Quantity.interp(
         [0.0, T_MS_END, T_RSG, T_SHED, T_BOOM],
         [0.28, 0.42, 0.60, 0.30, 0.30],
@@ -127,7 +106,7 @@ def build_system() -> System:
         color=ColorQuantity.blackbody(teff),
     )
 
-    # 3. The remnant: small and extremely hot.
+    # Small and extremely hot.
     remnant = Star(
         "remnant",
         M_REMNANT,
@@ -135,7 +114,7 @@ def build_system() -> System:
         color=ColorQuantity.blackbody(5.0e5),
     )
 
-    # 4. The companion does not evolve: a steady 10 Msun star.
+    # The companion does not evolve: a steady 10 Msun star.
     companion = Star(
         "companion",
         M_COMPANION,
@@ -143,9 +122,8 @@ def build_system() -> System:
         color=ColorQuantity.blackbody(9000),
     )
 
-    # 5. The Switch goes *inside* the orbit.  The orbit places the switch
-    #    node, and both stages inherit that slot, so the remnant appears
-    #    exactly where the progenitor was.
+    # The Switch goes *inside* the orbit, so both stages inherit the orbit's
+    # slot and the remnant appears exactly where the progenitor was.
     star = Switch([progenitor, remnant], [T_BOOM], name="collapse")
 
     binary = OrbitGroup(star, companion, sep=SEP, name="binary")

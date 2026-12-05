@@ -2,15 +2,14 @@
 """A supernova in a binary: the orbit responds, the bodies do not jump.
 
 The primary loses most of its mass in an instant.  The pair's orbit is
-recomputed from the closed-form element update, so the semi-major axis
-widens and the eccentricity grows -- the companion is no longer held as
-tightly.
+recomputed from the closed-form element update, so the semi-major axis widens
+and the eccentricity grows.
 
-The bodies stay exactly where they were at the moment of the explosion.
-The barycentre does not: a mass step moves it, because the ejecta carry
-momentum away.  That is the one of the three properties (continuous
-positions, fixed barycentre, Keplerian orbits) that can be given up
-without corrupting the orbit or teleporting the stars.
+The bodies stay exactly where they were at the moment of the explosion.  The
+barycentre does not: a mass step moves it, because the ejecta carry momentum
+away.  That is the one of the three properties (continuous positions, fixed
+barycentre, Keplerian orbits) that can be given up without corrupting the orbit
+or teleporting the stars.
 
 Run with:  uv run python examples/supernova_binary.py --disable_caching
 """
@@ -46,9 +45,9 @@ def build_system() -> System:
 
     binary = OrbitGroup(primary, companion, sep=SEP, ecc=ECC, name="binary")
 
-    # The event only edits the star.  What the orbit does about it is a
-    # separate choice, made here: ``mass_loss`` reshapes the orbit around
-    # the bodies so they do not jump.
+    # The event only edits the star.  What the orbit does about it is a separate
+    # choice, made here: ``mass_loss`` reshapes the orbit around the bodies so
+    # they do not jump.
     boom = Supernova(primary, t=T_BOOM, mass=M_REMNANT, name="boom")
     binary.respond_to(boom, mass_loss)
 
@@ -70,9 +69,8 @@ class SupernovaBinary(Scene):
         view = SystemView(system)
         view.add_artist(view, "clock", ClockArtist(unit="yr", decimals=1))
 
-        # The event's shockwave comes from the registry, so the explosion
-        # reads as an explosion rather than as a star quietly changing
-        # size.  Restyle it by name.
+        # The shockwave comes from the registry, so the explosion reads as an
+        # explosion rather than as a star quietly changing size.
         view.find("boom", "shockwave").set(max_radius=4.0)
 
         view.add_to(self)

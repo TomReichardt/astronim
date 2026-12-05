@@ -1,36 +1,31 @@
 #!/usr/bin/env python
 """Customising how the artists look.
 
-A star–planet–moon system is used so the reference frames genuinely
-differ: the moon orbits the planet, and the planet–moon pair orbits the
-star.  That makes the choice of trail frame meaningful.
+A star-planet-moon system is used so the reference frames genuinely differ: the
+moon orbits the planet, and the planet-moon pair orbits the star.
 
-The nodes know nothing about how they look.  ``DEFAULT_KINDS`` maps a
-node class to the artists that draw it, and ``SystemView`` builds them.
-Restyling is then a matter of naming the artist you mean::
+The nodes know nothing about how they look.  ``DEFAULT_KINDS`` maps a node class
+to the artists that draw it, and ``SystemView`` builds them.  Restyling is then
+a matter of naming the artist you mean::
 
     view.find(star, "sphere").set(glow=0.9)
     view.find(star, "label").set(font_size=28)
 
-Because the look lives on the artist rather than in a dict, a node can
-have two artists of the same kind and style them differently, and any
-attribute may be a :class:`~astronim.quantities.Quantity` so the look
-can follow the physics.
+Because the look lives on the artist rather than in a dict, a node can have two
+artists of the same kind and style them differently, and any attribute may be a
+:class:`~astronim.quantities.Quantity` so the look can follow the physics.
 
-This example walks through the options, one scene per idea:
+One scene per idea:
 
-1. **Defaults** — ``SystemView(system)`` builds every artist from the
-   registry and draws them as they come.
-2. **Styling a node** — ``find(...).set(...)`` restyles the star's
-   sphere and label, and ``remove_artist`` takes the moon's away.
-3. **Styling the guides** — an ``OrbitGroup``'s guide and barycentre
-   marker are separate artists, so each is styled on its own.
-4. **Trails** — an ``OrbitGroup`` draws its children's trails, one
-   artist per child.  ``relative_to`` draws each trail relative to the
-   group's barycentre, so the moon's trail closes around the planet.
-5. **A custom artist** — subclass :class:`~astronim.render.Artist` and
-   override ``update_from_frame`` to draw something the library does
-   not have.
+1. **Defaults** -- every artist from the registry, drawn as it comes.
+2. **Styling a node** -- ``find(...).set(...)`` restyles the star's sphere and
+   label, and ``remove_artist`` takes the moon's away.
+3. **Styling the guides** -- an ``OrbitGroup``'s guide and barycentre marker are
+   separate artists, so each is styled on its own.
+4. **Trails** -- ``relative_to`` draws each trail relative to the group's
+   barycentre, so the moon's trail closes around the planet.
+5. **A custom artist** -- subclass :class:`~astronim.render.Artist` and override
+   ``update_from_frame``.
 
 Run with:  uv run python examples/custom_artists.py --disable_caching
 """
@@ -59,18 +54,16 @@ T_END = 1e6  # yr
 
 
 def build_system() -> System:
-    """A star–planet–moon system (no Manim dependency).
+    """A star-planet-moon system (no Manim dependency).
 
-    The moon orbits the planet, and the planet–moon pair orbits the
-    star, so each level has its own reference frame.
+    The moon orbits the planet, and the planet-moon pair orbits the star, so
+    each level has its own reference frame.
     """
     star = Star("star", 1.0, radius=0.5, color=ColorQuantity.blackbody(6000))
     planet = Planet("planet", 0.001, radius=0.15, color=ColorQuantity.blackbody(3000))
     moon = Moon("moon", 1e-5, radius=0.05, color=ColorQuantity.blackbody(2000))
 
-    # The moon orbits the planet's barycentre (near the planet).
     planet_moon = OrbitGroup(planet, moon, sep=5.0, ecc=0.0, name="moon orbit")
-    # The planet–moon pair orbits the star.
     star_planet = OrbitGroup(star, planet_moon, sep=100.0, ecc=0.0, name="planet orbit")
 
     return System(
@@ -83,14 +76,9 @@ def build_system() -> System:
 class Halo(Artist):
     """A soft ring drawn around a body.
 
-    The smallest useful custom artist: it reads the body's position and
-    radius from the frame and draws a circle around it.
-    ``update_from_frame`` is called once per frame with the evaluated
-    ``Frame``, so anything the frame knows about is available here.
-
-    The subject is the first positional argument and is stored as
-    ``self.subject`` by the base class, so there is one uniform way to
-    reach what an artist draws.
+    The smallest useful custom artist: it reads the body's position and radius
+    from the frame and draws a circle around it.  ``update_from_frame`` is
+    called once per frame with the evaluated ``Frame``.
     """
 
     def __init__(self, subject, *, color="#ffd27a", width=2.0, scale=2.2, name="halo"):
@@ -124,8 +112,7 @@ class StyleNodes(Scene):
 
     ``SphereArtist`` has ``glow``, ``radius_scale``, ``min_radius`` and
     ``z_index``; ``LabelArtist`` has ``font_size``, ``gap`` and
-    ``stroke_color``.  ``set`` changes the style, and ``remove_artist``
-    takes an artist away altogether.
+    ``stroke_color``.
     """
 
     def construct(self):
@@ -151,9 +138,8 @@ class StyleNodes(Scene):
 class StyleGuides(Scene):
     """An ``OrbitGroup``'s guide and marker are separate artists.
 
-    ``OrbitGuideArtist`` has ``stroke_color``, ``stroke_width``,
-    ``opacity`` and ``n`` (how many points sample the ellipse);
-    ``BarycentreArtist`` has ``radius``, ``stroke_color`` and
+    ``OrbitGuideArtist`` has ``stroke_color``, ``stroke_width``, ``opacity`` and
+    ``n``; ``BarycentreArtist`` has ``radius``, ``stroke_color`` and
     ``opacity``.  Styling one leaves the other alone.
     """
 
@@ -179,10 +165,10 @@ class StyleGuides(Scene):
 class Trails(Scene):
     """Trails are an orbit's artists, styled like everything else.
 
-    An ``OrbitGroup`` draws one trail per child, so there are two trail
-    artists on each group: ``trail_a`` and ``trail_b``.  ``relative_to``
-    draws a trail relative to the group's barycentre, so a nested orbit
-    closes on itself instead of spiralling across the screen.
+    An ``OrbitGroup`` draws one trail per child, so there are two trail artists
+    on each group: ``trail_a`` and ``trail_b``.  ``relative_to`` draws a trail
+    relative to the group's barycentre, so a nested orbit closes on itself
+    instead of spiralling across the screen.
     """
 
     def construct(self):
@@ -207,12 +193,10 @@ class Trails(Scene):
 
 
 class CustomArtist(Scene):
-    """A custom artist: subclass ``Artist`` and override ``update``.
+    """A custom artist: subclass ``Artist`` and override ``update_from_frame``.
 
-    ``Halo`` is added on top of the default artists, so the star keeps
-    its sphere and label and gains a ring.  Anything the frame knows
-    about — position, radius, active mask, body properties — is
-    available in ``update_from_frame``.
+    ``Halo`` is added on top of the default artists, so the star keeps its
+    sphere and label and gains a ring.
     """
 
     def construct(self):

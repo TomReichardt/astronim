@@ -1,39 +1,31 @@
 #!/usr/bin/env python
 """The different ways to scale a system onto the screen.
 
-A ``System`` is purely physical: it knows nothing about the screen.
-Turning its lengths into scene units is a single constant,
-``SystemView.unit``, fitted once from the system's whole extent.
-``SystemView`` applies it and nothing else -- zooming and panning are
-ordinary manim, done on the scene's camera.  This example renders the
-*same* physical system six ways so the differences are visible side by
-side.
+A ``System`` is purely physical: it knows nothing about the screen.  Turning its
+lengths into scene units is a single constant, ``SystemView.unit``, fitted once
+from the system's whole extent.  This example renders the *same* physical system
+six ways so the differences are visible side by side.
 
-The system is deliberately wide: five planets from 0.4 AU out to 30 AU,
-with bodies far smaller than the gaps between them.  That is exactly the
-case where the choice of scale matters.
+The system is deliberately wide: five planets from 0.4 AU out to 30 AU, with
+bodies far smaller than the gaps between them.
 
 Scenes (each rendered to its own file):
 
-1. **Linear, automatic** (``SystemView(system)``) — the default.  A
-   faithful linear scale fitted to the frame.  The outer planet sets the
-   scale, so the inner planets crowd together near the star.
-2. **Log orbits** (``System(..., log=True)``) — the semi-major axis is
-   log-compressed *before* the Kepler solve, so each decade of distance
-   gets equal room.  This changes the orbits themselves (a log-scaled
-   ellipse is still an ellipse, just a different one), which is why it
-   lives on the geometry rather than the view.
-3. **Body exaggeration** (``body_scale=8.0``) — the orbits are unchanged
-   but every body is drawn eight times larger than its true size, so the
-   planets are visible at all.
-4. **Explicit unit** (``unit=0.06``) — an explicit unit is used as-is,
-   with no auto-fit.  Here it is deliberately smaller than the auto-fit,
-   so the whole system sits in the middle.
-5. **Margin** (``margin=0.5``) — auto-fit, but only half the frame
-   half-height is used, leaving a wide border.
-6. **Re-fitting** (``view.unit = ...``) — starts with a wide margin,
-   then re-fits to use the whole frame part-way through, showing that the
-   unit can be changed at any time without touching the physics.
+1. **Linear, automatic** (``SystemView(system)``) -- the default.  A faithful
+   linear scale fitted to the frame.
+2. **Log orbits** (``System(..., log=True)``) -- the semi-major axis is
+   log-compressed *before* the Kepler solve, so each decade of distance gets
+   equal room.  This changes the orbits themselves, which is why it lives on the
+   geometry rather than the view.
+3. **Body exaggeration** (``body_scale=8.0``) -- the orbits are unchanged but
+   every body is drawn eight times larger than its true size.
+4. **Explicit unit** (``unit=0.06``) -- an explicit unit is used as-is, with no
+   auto-fit.
+5. **Margin** (``margin=0.5``) -- auto-fit, but only half the frame half-height
+   is used.
+6. **Re-fitting** (``view.unit = ...``) -- starts with a wide margin, then
+   re-fits part-way through, showing that the unit can be changed at any time
+   without touching the physics.
 
 Run with:  uv run python examples/scaling.py --disable_caching
 """
@@ -116,8 +108,8 @@ class BodyScale(Scene):
     def construct(self):
         self.camera.background_color = "#0b0d12"
         system = build_system()
-        # Bodies drawn larger than life must still fit, so the scale is
-        # measured with the exaggeration applied.
+        # Bodies drawn larger than life must still fit, so the scale is measured
+        # with the exaggeration applied.
         view = SystemView(system, unit=fit_scale(system, body_scale=8.0))
         view.add_artist(view, "clock", _clock())
         view.add_to(self)
@@ -164,8 +156,8 @@ class Refit(Scene):
         view.add_to(self)
         self.wait(1)
         play_progress(self, view, to=0.5, run_time=RUN_TIME / 2)
-        # Re-fit in place: the physics is untouched, only the unit
-        # conversion changes.
+        # Re-fit in place: the physics is untouched, only the unit conversion
+        # changes.
         view.unit = fit_scale(system, margin=0.9)
         self.wait(1)
         play_progress(self, view, to=1.0, run_time=RUN_TIME / 2)
@@ -183,8 +175,8 @@ def report(system):
     print(f"  frame       : {DEFAULT_FRAME} (half-height {DEFAULT_FRAME[1] / 2:.1f})")
     print()
 
-    # Log compression lives on the geometry, so it is reported separately:
-    # it changes the lengths the view then zooms.
+    # Log compression lives on the geometry, so it is reported separately: it
+    # changes the lengths the view then zooms.
     log_sys = build_system(log=True)
     print("log orbits (System(..., log=True))")
     print(f"  {log_sys.log_map}")

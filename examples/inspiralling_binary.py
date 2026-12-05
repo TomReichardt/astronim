@@ -1,14 +1,9 @@
 #!/usr/bin/env python
-"""Inspiralling binary orbit animation (robust model).
+"""An inspiralling binary orbit.
 
-Two stars on a circular orbit that slowly spirals together as the orbit
-decays.  This demonstrates:
-
-  * a ``Group`` whose separation shrinks dramatically (log-interpolated)
-    as the orbit decays,
-  * a plain ``TimeMap.linear`` and a fixed scale, so the inspiral is
-    actually *visible*: the scale is measured once over the system's
-    whole life, so the shrinking orbit really does shrink on screen.
+Two stars on a circular orbit that slowly spirals together as the orbit decays.
+The separation shrinks by two orders of magnitude, and the scale is measured
+once over the system's whole life, so the inspiral is actually visible.
 
 Run with:  uv run python examples/inspiralling_binary.py --disable_caching
 """
@@ -37,7 +32,6 @@ T_END = 1e6  # yr
 
 def build_system() -> System:
     """An inspiralling binary (no Manim dependency)."""
-    # Separation decays as the orbit loses energy (roughly a power law).
     t = np.array([0, 0.5e6, 0.9e6, 0.99e6, 1.0e6])
     a = Quantity.interp(t, [0.5, 0.3, 0.1, 0.02, 0.005], kind="logpchip", name="a")
 

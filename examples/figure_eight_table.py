@@ -1,38 +1,23 @@
 #!/usr/bin/env python
 """Three equal stars chasing each other around a figure-eight.
 
-This is the Chenciner-Montgomery figure-eight: three equal masses on a
-single closed curve, each following the *same* path a third of a period
-behind the one ahead of it.  It is a genuine solution of the three-body
-problem, not a decoration -- the initial conditions below are the
-published ones, and the script integrates them with ``solve_ivp`` and
-checks that the orbit closes.
+This is the Chenciner-Montgomery figure-eight: three equal masses on a single
+closed curve, each following the *same* path a third of a period behind the one
+ahead of it.  It is a genuine solution of the three-body problem, and the script
+integrates the published initial conditions with ``solve_ivp``.
 
 Why this example exists
 -----------------------
-Every other example in this directory is built from ``OrbitGroup``,
-which knows the Kepler solution for two bodies.  A figure-eight has no
-orbital elements at all: there is no semi-major axis, no eccentricity,
-no periapsis, and no pair of bodies that orbits a common centre while
-ignoring the third.  So there is nothing for ``OrbitGroup`` to do.
+Every other example here is built from ``OrbitGroup``, which knows the Kepler
+solution for two bodies.  A figure-eight has no orbital elements at all, so
+there is nothing for ``OrbitGroup`` to do.  Instead the positions are
+**tabulated** -- the shape a real N-body dump has -- and ``Group.from_table``
+places each star at its tabulated offset.  The library needs no new node type
+and no change to ``System``.
 
-Instead the positions are **tabulated** -- the shape a real N-body dump
-has -- and ``Group.from_table`` places each star at its tabulated
-offset.  The library needs no new node type, no new placement and no
-change to ``System``: a table is just another way of saying where a
-child sits.
-
-That makes this the honest test of the trail artist.  With no ellipse
-to fall back on, the trail is the *only* thing that shows the shape of
-the orbit, and it has to be real history rather than a fraction of some
-current orbit.  It is: ``TrailArtist`` samples the system over the past
-range of progress, so what you see is where the stars actually were.
-
-The trails are also the reason the figure-eight reads at all.  At any
-instant the three stars are just three dots; the curve only exists in
-their motion.  A trail window of one full period draws the whole
-figure-eight, and because the three stars are a third of a period apart
-the three trails overlap into one continuous curve.
+That makes this the honest test of the trail artist.  With no ellipse to fall
+back on, the trail is the *only* thing that shows the shape of the orbit, and it
+has to be real history rather than a fraction of some current orbit.
 
 Run with:  uv run python examples/figure_eight_table.py --disable_caching
 """
@@ -47,10 +32,10 @@ from astronim.scale import fit_scale
 
 RUN_TIME = 24.0
 
-# The published figure-eight initial conditions (Chenciner & Montgomery
-# 2000, in units where G = 1 and every mass is 1).  Body 1 and body 2
-# start mirrored about the origin; body 3 starts at the origin with
-# twice their speed, so the total momentum is zero.
+# The published figure-eight initial conditions (Chenciner & Montgomery 2000, in
+# units where G = 1 and every mass is 1).  Bodies 1 and 2 start mirrored about
+# the origin; body 3 starts at the origin with twice their speed, so the total
+# momentum is zero.
 X1 = np.array([0.97000436, -0.24308753])
 V3 = np.array([-0.93240737, -0.86473146])
 X3 = np.zeros(2)
@@ -67,11 +52,9 @@ N_PERIODS = 3
 #: invisible at 10 fps, cheap enough to build in a fraction of a second.
 N_ROWS = 4001
 
-#: Trail length, as a fraction of the animation.  A full period would
-#: cover the whole closed curve, and since the fade runs from zero at
-#: the tail to full at the head that spreads the brightness thinly all
-#: the way round.  A little under half a period gives a bright arc that
-#: sweeps the curve instead, with the faint backdrop showing the shape.
+#: Trail length, as a fraction of the animation.  A full period would spread the
+#: fade thinly all the way round; a little under half a period gives a bright
+#: arc that sweeps the curve instead.
 TRAIL_WINDOW = 0.45 / N_PERIODS
 
 STAR_COLORS = ["#ffd166", "#7bdff2", "#f78fb3"]
@@ -118,9 +101,8 @@ def integrate(n_rows: int = N_ROWS, n_periods: int = N_PERIODS):
 def build_table() -> Table:
     """The three stars' positions, as a table of columns.
 
-    This is the shape a real N-body history file has: one row per
-    output time, one column per coordinate.  Nothing here knows about
-    orbits, Kepler, or the renderer.
+    This is the shape a real N-body history file has: one row per output time,
+    one column per coordinate.
     """
     t, pos = integrate()
     return Table.from_dict(
@@ -146,9 +128,9 @@ def build_system() -> System:
         for name, teff in zip("abc", (5800, 7200, 4200), strict=True)
     ]
 
-    # One group, three children, each placed at its own tabulated
-    # offset.  There is no orbit here to describe, so there is no
-    # OrbitGroup -- the table *is* the physics.
+    # One group, three children, each placed at its own tabulated offset.  There
+    # is no orbit here to describe, so there is no OrbitGroup -- the table *is*
+    # the physics.
     trio = Group.from_table(
         tab,
         {
@@ -170,24 +152,20 @@ class FigureEightTable(Scene):
         self.camera.background_color = "#0b0d12"
         system = build_system()
 
-        # ``fit_scale`` fits the system by its largest *radius*, which is
-        # the right rule for a round orbit but wasteful for a shape this
-        # flat: the figure-eight is about 3:1 wide, so fitting its radius
-        # leaves most of the frame empty above and below.  ``SystemView``
-        # takes the unit as an argument, so overriding it is one number
-        # -- still a plain unit conversion, not a camera move.
+        # ``fit_scale`` fits the system by its largest *radius*, which is the
+        # right rule for a round orbit but wasteful for a shape this flat: the
+        # figure-eight is about 3:1 wide, so fitting its radius leaves most of
+        # the frame empty above and below.
         view = SystemView(system, unit=fit_scale(system) * 1.75)
         view.add_artist(view, "clock", ClockArtist(fmt=lambda t: f"t = {t / PERIOD:.2f} periods"))
 
-        # A faint backdrop of the whole tabulated path, so the shape is
-        # legible from the first frame.  This is the table drawn
-        # directly -- no trail, no history, just the columns.
+        # A faint backdrop of the whole tabulated path, so the shape is legible
+        # from the first frame.
         #
-        # The conversion is ``view.unit``, not ``frame.to_scene``: the
-        # view owns the physical -> scene map, and only the frames it
-        # hands to artists carry it.  A frame evaluated here is purely
-        # physical, so ``to_scene`` would leave the path at 1:1 and draw
-        # it a fraction of the size of the bodies.
+        # The conversion is ``view.unit``, not ``frame.to_scene``: the view owns
+        # the physical -> scene map, and only the frames it hands to artists
+        # carry it.  A frame evaluated here is purely physical, so ``to_scene``
+        # would leave the path at 1:1.
         tab = build_table()
         for name, color in zip("abc", STAR_COLORS, strict=True):
             path = np.stack([tab[f"{name}_x"], tab[f"{name}_y"], np.zeros(N_ROWS)], axis=-1)
@@ -196,8 +174,8 @@ class FigureEightTable(Scene):
             ghost.set_stroke(color, width=1.2, opacity=0.18)
             view.add(ghost)
 
-        # One period of trail, so the whole figure-eight is on screen at
-        # once and the three trails overlap into a single curve.
+        # One period of trail, so the whole figure-eight is on screen at once and
+        # the three trails overlap into a single curve.
         for star, color in zip(system.get_node_by_name("trio").children(), STAR_COLORS, strict=True):
             view.add_artist(
                 view,
@@ -222,10 +200,8 @@ if __name__ == "__main__":
     sysm = build_system()
     print(sysm.tree_str(0.0), "\n")
 
-    # The figure-eight is a closed orbit, so the table's last row should
-    # land back on its first.  This is the check that the integration is
-    # right -- if it drifts, the trails will not close and the shape on
-    # screen is not the figure-eight.
+    # The figure-eight is a closed orbit, so the table's last row should land
+    # back on its first.  If it drifts, the trails will not close.
     tab = build_table()
     first = np.array([tab["a_x"][0], tab["a_y"][0]])
     last = np.array([tab["a_x"][-1], tab["a_y"][-1]])

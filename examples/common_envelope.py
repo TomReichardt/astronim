@@ -1,28 +1,9 @@
 #!/usr/bin/env python
-"""Roche-lobe overflow: mass transfer between two stars.
+"""A common-envelope phase: a giant spirals in as its envelope is shed.
 
-A 2 Msun donor and a 1 Msun accretor on a 1 AU orbit.  The donor fills
-its Roche lobe, so between ``T_START`` and ``T_STOP`` it sheds mass onto
-its companion; the orbit widens in response and the donor shrinks and
-cools as it is stripped.
-
-This example is the reference for the *event* API:
-
-  * ``MassTransfer`` declares the episode once -- donor, accretor,
-    start, stop, amount -- and derives everything from it: the two mass
-    histories, the transfer rate, and the artists that draw the stream,
-    the particles riding it, and the disk it settles into.  There is no
-    second place for the episode to be described, so the stream cannot
-    disagree with the masses,
-  * the donor's radius and colour are driven by its own mass, so the
-    star visibly shrinks and reddens as it is stripped,
-  * ``StreamArtist`` draws the material flowing from the donor to the
-    accretor as a filled ribbon, ``StreamParticlesArtist`` overlays
-    particles riding it, and ``AccretionDiskArtist`` draws the disk the
-    material settles into; all of them are driven by the same rate, so
-    they appear and fade together,
-  * a small custom ``Artist`` annotates the live transfer rate, and
-    hides itself when nothing is being transferred.
+A 0.88 Msun giant with a 0.6 Msun companion.  The giant overfills its Roche
+lobe, so it sheds mass onto the companion and the orbit shrinks from 218 Rsun
+to 120 Rsun.
 
 Run with:  uv run python examples/common_envelope.py --disable_caching
 """
@@ -49,8 +30,7 @@ from astronim.render import (
 RUN_TIME = 30.0
 T_END = 1.0e6  # yr
 
-# The transfer episode: starts 30% of the way in, lasts 40% of the animation.
-# The transfer episode: starts 30% of the way in, lasts 40% of the animation.
+# The transfer episode: starts 1% of the way in, lasts 70% of the animation.
 T_START = 0.01 * T_END
 T_STOP = 0.70 * T_END
 

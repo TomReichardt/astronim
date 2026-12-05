@@ -2,37 +2,22 @@
 """Core collapse: the life of a massive star, from ZAMS to neutron star.
 
 A single 15 Msun star burns through its main sequence, swells into a red
-supergiant, detonates as a core-collapse supernova, and leaves a neutron
-star behind.
+supergiant, detonates as a core-collapse supernova, and leaves a neutron star
+behind.
 
 This is the simplest possible *one-to-one* event: one body changes into
-another, in place.  Because nothing about the *tree* changes -- there is
-still exactly one star before and after -- it does not need a
-``Switch`` at all.  A single ``Star`` whose mass, radius and colour are
-stepped quantities says the same thing in one node:
+another, in place.  Because nothing about the *tree* changes, it does not need
+a ``Switch`` at all -- a single ``Star`` whose mass, radius and colour are
+stepped quantities says the same thing in one node.  ``Switch`` is reserved for
+events that change the *topology*: a merger, or a disruption.
 
-  * the radius and temperature evolve continuously through the main
-    sequence, the red supergiant phase and the supernova flash,
-  * at the moment of collapse the mass drops to the Chandrasekhar mass
-    and the radius and colour jump to the neutron star's.
+Because the star sits at the origin and never orbits, the mass drop from 15
+Msun to 1.4 Msun has no positional consequence at all.  That is what makes this
+the clean reference case; ``core_collapse_binary.py`` is where the mass drop
+starts to matter.
 
-``Switch`` is reserved for events that change the *topology* -- a merger
-(two bodies become one) or a disruption (one becomes none).  A 1-to-1
-replacement is a property change, and property changes belong in the
-properties.
-
-Because the star sits at the origin and never orbits, the mass drop from
-15 Msun to 1.4 Msun has no positional consequence at all -- there is no
-barycentre to shift.  That is what makes this the clean reference case;
-``core_collapse_binary.py`` is where the mass drop starts to matter.
-
-The radii are chosen to read on screen, not to scale: a real red
-supergiant is ~800 Rsun and a neutron star is ~10 km, a ratio of five
-million, which no single frame can show.
-
-Visually, the star is drawn with a soft halo (``Star`` rather than
-``Body``), the supernova gets a flash and a set of expanding rings, and
-a caption in the corner names the current phase and mass.
+The radii are chosen to read on screen, not to scale: a real red supergiant is
+~800 Rsun and a neutron star is ~10 km, a ratio of five million.
 
 Run with:  uv run python examples/core_collapse.py --disable_caching
 """
@@ -71,14 +56,9 @@ M_REMNANT = 1.4  # Msun, the Chandrasekhar mass
 def build_system() -> System:
     """A massive star that collapses to a neutron star (no Manim dependency)."""
 
-    # 1. Radius and temperature over the star's whole life.  Both are
-    #    tabulated against simulation time and interpolated with pchip,
-    #    which is monotone between knots -- so the supernova spike stays
-    #    a spike instead of overshooting into a negative radius.
-    #
-    #    The star barely changes on the main sequence, swells by a factor
-    #    of four as it becomes a red supergiant, flares white-hot for a
-    #    moment, then is gone.
+    # Radius and temperature over the star's whole life, interpolated with pchip
+    # so the supernova spike stays a spike instead of overshooting into a
+    # negative radius.
     knots = [0.0, T_MS_END, T_RSG, T_FLASH, T_BOOM]
     radius = Quantity.interp(
         knots,
@@ -93,15 +73,12 @@ def build_system() -> System:
         name="teff",
     )
 
-    # 2. The mass.  It is essentially constant until the collapse, then
-    #    drops to the Chandrasekhar mass in a single step.  The step is
-    #    honest: the envelope really is ejected in an instant compared
-    #    with the star's life.
+    # Essentially constant until the collapse, then a single step down to the
+    # Chandrasekhar mass: the envelope really is ejected in an instant.
     mass = Quantity.step(T_BOOM, M_PROGENITOR, M_REMNANT, name="mass")
 
-    # 3. One star, one node.  The colour jumps with the radius, so the
-    #    remnant reads as a hot blue point rather than a shrunken
-    #    supergiant.
+    # The colour jumps with the radius, so the remnant reads as a hot blue point
+    # rather than a shrunken supergiant.
     star = Star(
         "star",
         mass,

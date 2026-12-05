@@ -1,10 +1,9 @@
 #!/usr/bin/env python
 """A basic triple star system.
 
-An inner stable binary (two stars on a circular orbit) with a third,
-eccentric star orbiting the pair.  This demonstrates nesting a
-``Group`` inside another: the inner binary orbits its own barycentre,
-and the whole pair orbits the outer star's barycentre.
+An inner stable binary with a third, eccentric star orbiting the pair: the
+inner binary orbits its own barycentre, and the whole pair orbits the outer
+star's barycentre.
 
 Run with:  uv run python examples/triple_star.py --disable_caching
 """
@@ -31,12 +30,10 @@ T_END = 1e6  # yr
 
 def build_system() -> System:
     """A hierarchical triple: inner stable binary + eccentric outer star."""
-    # Inner binary: two stars on a circular orbit.
     star_a = Body("A", 1.0, radius=0.6, color=ColorQuantity.blackbody(6000))
     star_b = Body("B", 0.8, radius=0.5, color=ColorQuantity.blackbody(5000))
     inner = OrbitGroup(star_a, star_b, sep=20.0, ecc=0.0, name="inner binary")
 
-    # Outer star on an eccentric orbit around the inner pair.
     star_c = Body("C", 1.2, radius=0.7, color=ColorQuantity.blackbody(7000))
     outer = OrbitGroup(inner, star_c, sep=200.0, ecc=0.5, name="outer orbit")
 

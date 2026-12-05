@@ -1,12 +1,10 @@
 #!/usr/bin/env python
-"""A basic, stable binary star orbit.
+"""A basic, stable binary star orbit, seen from a tilted camera.
 
-Two stars on a circular orbit around their common centre of mass, with a
-mass ratio ``q = M2 / M1 = 0.5``.  This is the simplest possible
-``Group``: two ``Body`` objects with a fixed separation and zero
-eccentricity, rendered with the artist-based layer.
+Two stars on a circular orbit about their common centre of mass, with mass
+ratio ``q = M2 / M1 = 0.5``.
 
-Run with:  uv run python examples/basic_binary.py --disable_caching
+Run with:  uv run python examples/basic_binary_tilted.py --disable_caching
 """
 
 from manim import ThreeDScene, config
@@ -31,8 +29,6 @@ T_END = 1e6  # yr
 
 def build_system() -> System:
     """A circular binary with mass ratio q = 0.5 (no Manim dependency)."""
-    # Primary of 2 Msun and secondary of 1 Msun (q = 0.5) on a ~100 AU
-    # circular orbit.
     star1 = Body("star1", 2.0, radius=1.0, color=ColorQuantity.blackbody(6000))
     star2 = Body("star2", 1.0, radius=0.8, color=ColorQuantity.blackbody(4500))
 

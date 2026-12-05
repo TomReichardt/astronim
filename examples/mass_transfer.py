@@ -1,28 +1,17 @@
 #!/usr/bin/env python
 """Roche-lobe overflow: mass transfer between two stars.
 
-A 2 Msun donor and a 1 Msun accretor on a 1 AU orbit.  The donor fills
-its Roche lobe, so between ``T_START`` and ``T_STOP`` it sheds mass onto
-its companion; the orbit widens in response and the donor shrinks and
-cools as it is stripped.
+A 1.5 Msun donor and a 1 Msun accretor on a 1 AU orbit.  The donor fills its
+Roche lobe, so between ``T_START`` and ``T_STOP`` it sheds mass onto its
+companion; the orbit widens in response and the donor shrinks and cools as it
+is stripped.
 
-This example is the reference for the *event* API:
-
-  * ``MassTransfer`` declares the episode once -- donor, accretor,
-    start, stop, amount -- and derives everything from it: the two mass
-    histories, the transfer rate, and the artists that draw the stream,
-    the particles riding it, and the disk it settles into.  There is no
-    second place for the episode to be described, so the stream cannot
-    disagree with the masses,
-  * the donor's radius and colour are driven by its own mass, so the
-    star visibly shrinks and reddens as it is stripped,
-  * ``StreamArtist`` draws the material flowing from the donor to the
-    accretor as a filled ribbon, ``StreamParticlesArtist`` overlays
-    particles riding it, and ``AccretionDiskArtist`` draws the disk the
-    material settles into; all of them are driven by the same rate, so
-    they appear and fade together,
-  * a small custom ``Artist`` annotates the live transfer rate, and
-    hides itself when nothing is being transferred.
+This example is the reference for the *event* API.  ``MassTransfer`` declares
+the episode once -- donor, accretor, start, stop, amount -- and derives
+everything from it: the two mass histories, the transfer rate, and the artists
+that draw the stream, the particles riding it, and the disk it settles into.
+There is no second place for the episode to be described, so the stream cannot
+disagree with the masses.
 
 Run with:  uv run python examples/mass_transfer.py --disable_caching
 """
@@ -62,14 +51,11 @@ SEP_1 = 1.6  # AU (the orbit widens as mass moves to the lighter star)
 
 def build_system() -> System:
     """A Roche-lobe-overflow binary (no Manim dependency)."""
-    # 1. The two stars, at their initial masses.  The event supplies the
-    #    mass histories, so there is no need to write them here.
     donor = Body("donor", M_DONOR_0, radius=0.28, color=ColorQuantity.blackbody(5200.0))
     accretor = Body("accretor", M_ACCRETOR_0, radius=0.020, color=ColorQuantity.blackbody(9000))
 
-    # 2. The episode, declared once.  It supplies the mass histories and
-    #    the rate; ``done`` is its own progress, 0 -> 1, which is what the
-    #    look and the orbit are driven from.
+    # The episode supplies the mass histories and the rate; ``done`` is its own
+    # progress, 0 -> 1, which is what the look and the orbit are driven from.
     transfer = MassTransfer(
         donor,
         accretor,
@@ -79,14 +65,13 @@ def build_system() -> System:
         name="mt_event",
     )
 
-    # 3. The donor's radius and temperature follow the transfer: a
-    #    stripped star is smaller and cooler.  (Toy relations, chosen to
-    #    read clearly on screen.)
+    # A stripped star is smaller and cooler.  (Toy relations, chosen to read
+    # clearly on screen.)
     stripped = transfer.done  # 0 -> 1
     donor.set("radius", 0.28 - 0.10 * stripped)
     donor.set("color", ColorQuantity.blackbody(5200.0 - 1400.0 * stripped))
 
-    # 4. The orbit widens as mass is transferred to the lighter star.
+    # The orbit widens as mass is transferred to the lighter star.
     sep = SEP_0 + (SEP_1 - SEP_0) * transfer.done
     binary = OrbitGroup(donor, accretor, sep=sep, name="binary")
 
@@ -109,19 +94,15 @@ class MassTransferScene(Scene):
         view = SystemView(system)
         view.add_artist(view, "clock", ClockArtist(unit="kyr"))
 
-        # The event's artists come from the registry, so they are already
-        # in the view; restyle them by name.  The stream follows a
-        # ballistic Roche-lobe trajectory integrated in the corotating
-        # frame, so its shape is what the potential actually gives: it
-        # leaves through L1 and either hits the accretor or swings past
-        # it.  The disk is sized by the angular momentum the stream
-        # arrives with, so a head-on hit makes a thin ring and a near
-        # miss makes a wide disk -- no tuning needed.
+        # The event's artists come from the registry, so they are already in the
+        # view; restyle them by name.  The stream follows a ballistic Roche-lobe
+        # trajectory, and the disk is sized by the angular momentum the stream
+        # arrives with -- no tuning needed.
         view.find("mt_event", "stream").set(stroke_width=0.85, taper=0.6, layers=4, opacity=0.85)
         view.find("mt_event", "particles").set(n_particles=36, cycles=10.0, particle_size=0.05)
 
-        # A live readout of the transfer rate, which hides itself when
-        # nothing is being transferred.
+        # A live readout of the transfer rate, which hides itself when nothing
+        # is being transferred.
         transfer = system.get_event_by_name("mt_event")
         view.add_artist(
             view,
