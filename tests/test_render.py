@@ -43,7 +43,6 @@ def _binary():
 
 class TestAssembly:
     def test_auto_build_defaults(self):
-        # SystemView with no arguments uses the registry.
         sys = _binary()
         view = SystemView(sys)
         assert any(isinstance(x, SphereArtist) for x in view.artists)
@@ -52,8 +51,6 @@ class TestAssembly:
         assert any(isinstance(x, LabelArtist) for x in view.artists)
 
     def test_two_views_do_not_share_mobjects(self):
-        # Each view builds its own artists, so redrawing one does not move
-        # the other's mobjects.
         sys = _binary()
         v1, v2 = SystemView(sys), SystemView(sys)
         assert v1.artists[0] is not v2.artists[0]
@@ -65,8 +62,6 @@ class TestAssembly:
         assert np.allclose(v1.artists[0].get_center(), before)
 
     def test_a_copied_artist_still_draws_its_node(self):
-        # A copy must keep the node reference, or frame.get_node_state(node)
-        # would look up a node that is not in the system.
         sys = _binary()
         a = sys.get_node_by_name("a")
         artist = copy.deepcopy(SystemView(sys).find(a, "sphere")[0])
@@ -74,20 +69,15 @@ class TestAssembly:
         artist.update_from_frame(sys.evaluate(0.5))
 
     def test_removing_an_artist_takes_it_out_of_the_view(self):
-        # The registry builds every default artist, so removing one is a
-        # matter of naming it.
         sys = _binary()
         a = sys.get_node_by_name("a")
         view = SystemView(sys)
         view.remove_artist(a, "sphere")
         view.remove_artist(a, "label")
         assert view.find(a) == []
-        # Other nodes still get theirs.
         assert any(isinstance(x, SphereArtist) for x in view.artists)
 
     def test_add_artist_appends_to_the_drawn_set(self):
-        # Extra artists (a halo, a second sphere) go on top of the
-        # registry's.
         sys = _binary()
         a = sys.get_node_by_name("a")
         view = SystemView(sys)
@@ -115,8 +105,6 @@ class TestAssembly:
         assert view.find(a, "sphere")[0] is new
 
     def test_the_view_is_a_subject(self):
-        # The view's own furniture is addressed like any other subject,
-        # so a clock is found and removed the same way a sphere is.
         from astronim.render import ClockArtist
 
         view = SystemView(_binary())
@@ -127,15 +115,13 @@ class TestAssembly:
         assert view.find(view) == []
 
     def test_add_artist_refuses_a_target_that_names_many_subjects(self):
-        # ``Body`` names both stars, so there is no single subject to
-        # hang the artist on.
+        # ``Body`` names both stars, so there is no single subject.
         view = SystemView(_binary())
         with pytest.raises(KeyError, match="names 2 subjects"):
             view.add_artist(Body, "extra", SphereArtist)
 
     def test_removing_an_artist_unpins_it(self):
-        # A removed HUD artist must leave the camera's registry, or the
-        # camera keeps re-registering a mobject that is no longer drawn.
+        # A removed HUD artist must leave the camera's registry.
         from manim import Scene, ThreeDCamera
 
         from astronim.render import ClockArtist
@@ -156,8 +142,7 @@ class TestAssembly:
         assert clock.text not in scene.camera.fixed_in_frame_mobjects
 
     def test_a_dynamic_attribute_is_resolved_per_frame(self):
-        # ``glow`` is in ``SphereArtist.dynamic``, so a Quantity set on it
-        # is evaluated at each frame rather than frozen at construction.
+        # ``glow`` is dynamic, so a Quantity set on it is evaluated per frame.
         sys = _binary()
         a = sys.get_node_by_name("a")
         view = SystemView(sys)
@@ -170,8 +155,7 @@ class TestAssembly:
         assert widths[1] > widths[0]
 
     def test_a_structural_attribute_is_not_dynamic(self):
-        # ``layers`` sizes the mobject's children, so it is read once in
-        # ``__init__`` and is deliberately outside ``dynamic``.
+        # ``layers`` sizes the children, so it is read once in ``__init__``.
         from astronim.render import StreamArtist, StreamParticlesArtist
 
         assert "layers" not in StreamArtist.dynamic
@@ -179,9 +163,7 @@ class TestAssembly:
         assert "stroke_width" in StreamArtist.dynamic
 
     def test_a_callable_dynamic_attribute_is_resolved_once(self):
-        # ``now`` resolves the callable, so an artist must not call the
-        # result again.  ``WavefrontArtist.amplitude`` is a callable by
-        # default, which is what caught this.
+        # ``now`` resolves the callable; an artist must not call the result again.
         from astronim.render import WavefrontArtist
 
         sys = _binary()
@@ -192,9 +174,7 @@ class TestAssembly:
         assert wave.rings[0].get_stroke_opacity() > 0.0
 
     def test_a_subclass_can_be_restyled_through_kinds(self):
-        # A project restyles a whole class without editing the library.
-        # A ``kinds`` entry replaces the inherited one outright, so the
-        # entry has to name everything that class should get.
+        # A ``kinds`` entry replaces the inherited one outright.
         class Quiet(Body):
             pass
 
@@ -203,19 +183,15 @@ class TestAssembly:
         g = OrbitGroup(a, b, sep=10.0, name="bin")
         sys = System(g, TimeMap.linear(0.0, 100.0))
         view = SystemView(sys, kinds={Quiet: {"stub": _StubArtist}})
-        # The subclass gets the stub, and nothing else.
         stub = [x for x in view.artists if isinstance(x, _StubArtist)]
         assert len(stub) == 1
         assert stub[0].subject is a
         assert not any(isinstance(x, SphereArtist) and x.subject is a for x in view.artists)
-        # The plain Body still gets its defaults.
         b_artists = [x for x in view.artists if x.subject is b]
         assert any(isinstance(x, SphereArtist) for x in b_artists)
         assert any(isinstance(x, LabelArtist) for x in b_artists)
 
     def test_star_glows_planet_moon_do_not(self):
-        # Stars get a glowing sphere by default; planets and moons get a
-        # plain sphere.
         star = Star("star", mass=1.0)
         planet = Planet("planet", mass=1e-3)
         moon = Moon("moon", mass=1e-5)
@@ -236,9 +212,7 @@ class TestAssembly:
 
 class TestWrappingAPlainMobject:
     def test_a_wrapped_mobject_is_an_artist(self):
-        # Wrapping keeps one protocol: everything in the view is an
-        # Artist, so ``shown``, ``space`` and ``__deepcopy__`` still work
-        # and the view needs no special cases.
+        # Wrapping keeps one protocol: everything in the view is an Artist.
         from manim import Circle
 
         sys = _binary()
@@ -262,15 +236,13 @@ class TestWrappingAPlainMobject:
         )
         view.progress.set_value(0.5)
         view.refresh()
-        # The artist receives scene units, so compare against the frame
-        # the view actually handed it.
+        # The artist receives scene units, so compare against the scaled frame.
         frame = view.system.evaluate(0.5)
         frame.scale = view.unit
         assert np.allclose(halo.mobject.get_center(), frame.get_node_state(a).pos)
 
     def test_a_static_mobject_needs_no_update(self):
-        # A backdrop is drawn as it is; omitting ``update`` must not
-        # leave the artist unable to refresh.
+        # A backdrop is drawn as it is; ``update`` is optional.
         from manim import NumberPlane
 
         sys = _binary()
@@ -281,9 +253,7 @@ class TestWrappingAPlainMobject:
         assert grid.mobject.width > 0
 
     def test_a_copy_drives_the_copy_not_the_original(self):
-        # The update closes over the artist, not the mobject, so a
-        # deepcopy moves its own mobject.  Attaching the function to the
-        # mobject instead would make the copy drive the original.
+        # The update closes over the artist, not the mobject.
         from manim import Circle
 
         sys = _binary()
@@ -322,8 +292,7 @@ class TestWrappingAPlainMobject:
         assert halo.mobject not in scene.camera.fixed_orientation_mobjects
 
     def test_a_hidden_artist_comes_back(self):
-        # ``refresh`` hides an invisible artist by setting its opacity to
-        # zero.  A static artist never sets it back, so refresh has to.
+        # ``refresh`` hides an invisible artist; a static artist never sets it back.
         from manim import Circle
 
         sys = _binary()
@@ -362,8 +331,7 @@ class TestRegistry:
         assert isinstance(view.find(g, "barycentre")[0], BarycentreArtist)
 
     def test_the_orbit_artists_come_from_the_placement_type(self):
-        # A group is a plain ``Group``, so the orbit's artists cannot be
-        # keyed on the group's type; they are keyed on its placement's.
+        # A group is a plain ``Group``, so the artists are keyed on its placement.
         from astronim.placements import OrbitPlacement
         from astronim.render.defaults import PLACEMENT_KINDS
 
@@ -377,8 +345,7 @@ class TestRegistry:
         assert view.find(g) == []
 
     def test_a_placement_artist_may_not_collide_with_a_type_artist(self):
-        # Both registries key on ``(subject, name)``, so a clash would
-        # silently overwrite one of them.
+        # Both registries key on ``(subject, name)``, so a clash would overwrite one.
         from astronim.placements import OrbitPlacement
 
         g = OrbitGroup(Body("a"), Body("b"), sep=10.0, name="bin")
@@ -407,9 +374,7 @@ class TestRegistry:
         assert assemble(System(g, TimeMap.linear(0.0, 1.0))) == {}
 
     def test_an_unknown_name_raises(self):
-        # A named lookup on one subject is almost always a typo or a
-        # renamed default artist, so it fails loudly rather than
-        # returning nothing and leaving the caller's styling unapplied.
+        # A named lookup on one subject is almost always a typo.
         view = SystemView(_binary())
         a = view.system.get_node_by_name("a")
         with pytest.raises(KeyError, match="nope"):
@@ -420,7 +385,6 @@ class TestRegistry:
         assert view.find("a", "sphere")[0] is view.find(view.system.get_node_by_name("a"), "sphere")[0]
 
     def test_restyling_one_artist_leaves_the_other_alone(self):
-        # Each artist owns its attributes, so nothing is guessed.
         view = SystemView(_binary())
         star = view.system.get_node_by_name("a")
         view.find(star, "sphere")[0].glow = 0.9
@@ -429,21 +393,18 @@ class TestRegistry:
         assert view.find(star, "label")[0].font_size == 28
 
     def test_two_artists_of_the_same_class_are_independent(self):
-        # The reason style is not a dict: a subject may have two of a kind.
         star = Star("s", mass=1.0)
         a = SphereArtist(star, glow=0.9)
         b = SphereArtist(star, glow=0.2)
         assert (a.glow, b.glow) == (0.9, 0.2)
 
     def test_an_unknown_style_keyword_is_rejected(self):
-        # The style surface is explicit, so a typo fails loudly.
         star = Star("s", mass=1.0)
         with pytest.raises(TypeError, match="glwo"):
             SphereArtist(star, glwo=0.9)
 
     def test_manim_machinery_is_not_a_style_keyword(self):
-        # ``animation_overrides`` is written into every Mobject subclass
-        # by manim's ``__init_subclass__``; it is not part of the look.
+        # ``animation_overrides`` is written into every Mobject subclass by manim.
         star = Star("s", mass=1.0)
         with pytest.raises(TypeError, match="animation_overrides"):
             SphereArtist(star, animation_overrides={})
@@ -455,14 +416,12 @@ class TestRegistry:
             SphereArtist(star, billboard=True)
 
     def test_a_class_constant_is_not_a_style_keyword(self):
-        # ``ClockArtist.UNITS`` is a lookup table, not a look.
         from astronim.render import ClockArtist
 
         with pytest.raises(TypeError, match="UNITS"):
             ClockArtist(UNITS={})
 
     def test_style_attributes_may_be_quantities(self):
-        # A time-varying look: the attribute is resolved per frame.
         from astronim.render.base import resolve
 
         star = Star("s", mass=1.0)
@@ -473,7 +432,6 @@ class TestRegistry:
         assert np.isclose(resolve(view.find(star, "sphere")[0].glow, sys.evaluate(1.0)), 1.0)
 
     def test_visible_may_be_a_quantity(self):
-        # An artist can fade in with the physics.
         star = Star("s", mass=1.0)
         sys = System(OrbitGroup(star, Body("b"), sep=10.0, name="bin"), TimeMap.linear(0.0, 100.0))
         view = SystemView(sys)
@@ -515,14 +473,11 @@ class TestRegistry:
         assert len(view.find()) == len(view.artists)
 
     def test_find_returns_an_empty_selection_for_no_match(self):
-        # A type target may legitimately match nothing.
         view = SystemView(_binary())
         assert view.find(Ring, "ring") == []
 
     def test_set_refuses_a_method(self):
-        # ``scale`` is a manim method, not a style attribute.  Setting it
-        # would replace the method with a number, which is exactly the
-        # bug that made the view's unit conversion a ``unit``.
+        # ``scale`` is a manim method, not a style attribute.
         view = SystemView(_binary())
         with pytest.raises(AttributeError, match="scale"):
             view.find(SphereArtist).set(scale=2.0)
@@ -552,9 +507,7 @@ class TestRegistry:
         assert isinstance(view.find(planet, "label")[0], LabelArtist)
 
     def test_physics_modules_do_not_import_the_renderer_at_module_level(self):
-        # The tree must stay free of manim: the look lives in the render
-        # layer's registry, not on the nodes.  A module-level import would
-        # make every physics module depend on the renderer.
+        # The tree must stay free of manim: the look lives in the render registry.
         import ast
         import pathlib
 
@@ -572,10 +525,8 @@ class TestRegistry:
                         assert "render" not in m, f"{f.name} imports {m} at module level"
                         assert m.split(".")[0] != "manim", f"{f.name} imports manim at module level"
 
-        # The top-level physics modules are not inside a package, so the
-        # loop above never saw them -- which is how ``scale.py``'s import
-        # of the orbit group went unnoticed.  ``__init__.py`` is the
-        # package facade and is allowed to re-export the render layer.
+        # The top-level physics modules are not inside a package, so the loop above
+        # never saw them.
         for f in root.glob("*.py"):
             if f.name == "__init__.py":
                 continue
@@ -610,9 +561,8 @@ def _projected(view):
 def _solo(view, *artists):
     """Draw only ``artists``, the way ``artists=[...]`` used to.
 
-    The registry builds every default artist, so a test that wants to
-    watch one artist in isolation removes the rest first and re-mounts
-    the given instances as they are.
+    The registry builds every default artist, so a test that wants one artist in
+    isolation removes the rest first and re-mounts the given instances.
     """
     for subject, name in list(view.by_key):
         view.remove_artist(subject, name)
@@ -624,10 +574,8 @@ def _solo(view, *artists):
 def _disk_line(r_acc, q=0.5, with_sep=False):
     """The stream centreline for a binary with the given accretor radius.
 
-    ``q`` is the accretor-to-donor mass ratio at the midpoint of the
-    episode; the donor starts at 2 solar masses and loses 0.5.  With
-    ``with_sep`` the projected separation is returned too, so callers can
-    work in units of the separation.
+    ``q`` is the accretor-to-donor mass ratio at the midpoint of the episode.
+    With ``with_sep`` the projected separation is returned too.
     """
     done = Quantity.ramp(30.0, 70.0, 0.0, 1.0)
     donor = Body("donor", 2.0 - 0.5 * done, radius=0.3)
@@ -664,9 +612,7 @@ class TestStreamArtists:
             assert max(float(b.get_fill_opacity()) for b in stream.bands) == 0.0
 
     def test_event_artists_start_hidden(self):
-        # The first frame is drawn before ``update`` runs, so every artist
-        # must be invisible as constructed.  A dot created opaque would
-        # flash as a big red disc at the origin.
+        # The first frame is drawn before ``update`` runs, so artists start invisible.
         sys = _transfer_system()
         mdot = sys.get_node_by_name("donor").props["mass"].rate()
         stream = StreamArtist("donor", "accretor", mdot)
@@ -686,8 +632,7 @@ class TestStreamArtists:
         assert max(float(b.get_fill_opacity()) for b in stream.bands) > 0.3
 
     def test_stream_ribbon_is_a_closed_band(self):
-        # The ribbon is one closed path: out along one offset curve and
-        # back along the other, so its first and last points coincide.
+        # The ribbon is one closed path, so its first and last points coincide.
         sys = _transfer_system()
         mdot = sys.get_node_by_name("donor").props["mass"].rate()
         stream = StreamArtist("donor", "accretor", mdot, n_points=40)
@@ -702,8 +647,6 @@ class TestStreamArtists:
         assert np.allclose(band[0], band[-1], atol=1e-9)
 
     def test_stream_ribbon_widens_at_the_source_by_default(self):
-        # The band is a wide mouth at the donor narrowing into the
-        # accretor, so it is widest at the source end.
         sys = _transfer_system()
         mdot = sys.get_node_by_name("donor").props["mass"].rate()
         stream = StreamArtist("donor", "accretor", mdot, n_points=40, taper=1.0)
@@ -721,8 +664,6 @@ class TestStreamArtists:
         assert np.all(np.diff(widths) < 1e-9)
 
     def test_stream_ribbon_can_widen_at_the_target(self):
-        # ``wide="target"`` is the mirror image: narrow at the source,
-        # wide at the target.
         sys = _transfer_system()
         mdot = sys.get_node_by_name("donor").props["mass"].rate()
         stream = StreamArtist("donor", "accretor", mdot, n_points=40, taper=1.0, wide="target")
@@ -746,9 +687,7 @@ class TestStreamArtists:
             StreamArtist("donor", "accretor", mdot, wide="middle")
 
     def test_stream_ribbon_spans_the_two_bodies(self):
-        # The centreline starts at the donor's centre (so the ribbon's flat
-        # cap is hidden inside the star) and ends either on the accretor's
-        # surface or at the first pericentre, but never inside the star.
+        # The centreline starts at the donor's centre, hiding the ribbon's flat cap.
         sys = _transfer_system()
         mdot = sys.get_node_by_name("donor").props["mass"].rate()
         stream = StreamArtist("donor", "accretor", mdot)
@@ -764,9 +703,7 @@ class TestStreamArtists:
         assert np.linalg.norm(centre[-1] - p2) >= 0.98 * line.r2
 
     def test_stream_fades_out_inside_the_disk(self):
-        # The stream is not cut off where it meets the disk: it runs on to
-        # its closest approach and feathers to a point there, so it
-        # dissolves into the disk instead of ending on a flat cap.
+        # The stream runs on to its closest approach and feathers to a point.
         sys = _transfer_system()
         mdot = sys.get_node_by_name("donor").props["mass"].rate()
         stream = StreamArtist("donor", "accretor", mdot)
@@ -780,13 +717,10 @@ class TestStreamArtists:
         # Full brightness well outside the disk, nothing at closest approach.
         assert fade[d > line.disk].min() > 0.99
         assert fade[-1] < 0.05
-        # And it decreases monotonically as the stream approaches.
         assert np.all(np.diff(fade) <= 1e-9)
 
     def test_stream_layers_stop_at_different_depths(self):
-        # Each layer is a single closed path (so the joins are mitred and
-        # the band has no seams) and stops at its own point inside the
-        # disk, which is what feathers the end.
+        # Each layer is a closed path stopping at its own depth inside the disk.
         sys = _transfer_system()
         mdot = sys.get_node_by_name("donor").props["mass"].rate()
         stream = StreamArtist("donor", "accretor", mdot, layers=4)
@@ -798,39 +732,29 @@ class TestStreamArtists:
         closest = []
         for band in stream.bands:
             assert len(band.points) > 0
-            # A closed ribbon: the path returns to where it started.
             assert np.linalg.norm(band.points[0] - band.points[-1]) < 1e-6
             closest.append(float(np.linalg.norm(band.points - centre, axis=1).min()))
-        # The outer (widest) layer runs furthest and the thin bright core
-        # stops short, so the end is feathered rather than cut off square.
+        # The outer layer runs furthest and the thin bright core stops short.
         assert closest == sorted(closest)
         assert closest[-1] - closest[0] > 0.05
 
     def test_disk_radius_does_not_depend_on_the_accretor_size(self):
-        # The circularisation radius is set by the stream's angular
-        # momentum, which is a property of the binary.  A bigger accretor
-        # does not make a bigger disk -- it just swallows material that
-        # would have circularised inside it.
+        # The circularisation radius is set by the stream's angular momentum.
         small = _disk_line(r_acc=0.3)
         large = _disk_line(r_acc=2.0)
         assert np.isclose(small.disk, large.disk, rtol=1e-6)
 
     def test_disk_radius_grows_with_the_mass_ratio(self):
-        # More angular momentum arrives when the accretor is heavier, so
-        # the material settles further out.
         assert _disk_line(r_acc=0.3, q=1.0).disk > _disk_line(r_acc=0.3, q=0.2).disk
 
     def test_disk_radius_matches_the_standard_formula(self):
-        # r_circ = b1**4 / m2, with b1 the L1-to-accretor distance, in
-        # units of the separation (Lubow & Shu 1975; Flannery 1975).
-        # For q = 1, b1 = 0.5a, so r_circ = 0.5**4 / 0.5 = 0.125a.
+        # r_circ = b1**4 / m2, with b1 the L1-to-accretor distance, in units of the
+        # separation (Lubow & Shu 1975; Flannery 1975).  For q = 1, r_circ = 0.125a.
         line, sep = _disk_line(r_acc=0.3, q=1.0, with_sep=True)
         assert np.isclose(line.disk / sep, 0.125, rtol=1e-6)
 
     def test_a_stream_absorbed_by_the_star_leaves_only_a_thin_ring(self):
-        # When the material would circularise inside the accretor it is
-        # swallowed instead, so the disk collapses to a ring at the
-        # surface rather than reaching out to ``disk``.
+        # Material that would circularise inside the accretor is swallowed.
         line = _disk_line(r_acc=2.0)
         assert line.disk < line.r2
 
@@ -845,8 +769,7 @@ class TestStreamArtists:
             assert max(float(d.get_fill_opacity()) for d in parts.dots) == 0.0
 
     def test_particles_stay_inside_the_ribbon(self):
-        # The particles scatter across the stream's width, so they are not
-        # all on the centreline -- but none may stray outside the band.
+        # The particles scatter across the width but stay inside the band.
         sys = _transfer_system()
         mdot = sys.get_node_by_name("donor").props["mass"].rate()
         parts = StreamParticlesArtist("donor", "accretor", mdot)
@@ -860,8 +783,7 @@ class TestStreamArtists:
             assert np.min(np.linalg.norm(centre - c, axis=1)) < 0.25
 
     def test_particles_scatter_across_the_width(self):
-        # A fixed random lateral offset per particle, so the stream reads as
-        # a band of material rather than a single file of dots.
+        # A fixed random lateral offset per particle, so the stream reads as a band.
         sys = _transfer_system()
         mdot = sys.get_node_by_name("donor").props["mass"].rate()
         parts = StreamParticlesArtist("donor", "accretor", mdot, n_particles=40)
@@ -870,15 +792,12 @@ class TestStreamArtists:
         view.refresh()
         line = _centreline(_projected(view), "donor", "accretor")
         centre = line.sample(400)
-        # Distance of each dot from the nearest centreline point.
         off = np.array([np.min(np.linalg.norm(centre - d.get_center(), axis=1)) for d in parts.dots])
         assert off.max() > 0.02
-        # And the scatter is not all on one side.
         assert len(np.unique(np.round(parts.lateral, 6))) > 1
 
     def test_particles_are_sized_off_the_larger_body(self):
-        # Sizing off the smaller body makes the dots sub-pixel whenever the
-        # accretor is compact, which is the usual case for a stream.
+        # Sizing off the smaller body makes the dots sub-pixel.
         sys = _transfer_system()
         mdot = sys.get_node_by_name("donor").props["mass"].rate()
         parts = StreamParticlesArtist("donor", "accretor", mdot, particle_size=0.09)
@@ -906,7 +825,7 @@ class TestStreamArtists:
         assert np.abs(after - before).max() > 1e-4
 
     def test_zero_rate_hides_everything(self):
-        # A rate that is identically zero must not divide by zero or draw.
+        # A zero rate must not divide by zero.
         sys = _transfer_system()
         stream = StreamArtist("donor", "accretor", Quantity.constant(0.0))
         parts = StreamParticlesArtist("donor", "accretor", Quantity.constant(0.0))
@@ -940,8 +859,6 @@ class TestStreamArtists:
         assert np.allclose(disk.rings[0].get_center(), expected, atol=1e-6)
 
     def test_disk_starts_at_the_accretor_surface(self):
-        # The disk never reaches inside the star: its inner edge is the
-        # accretor's own radius.
         sys = _transfer_system()
         mdot = sys.get_node_by_name("donor").props["mass"].rate()
         disk = AccretionDiskArtist("donor", "accretor", mdot)
@@ -954,8 +871,7 @@ class TestStreamArtists:
         assert np.isclose(radii.min(), line.r2, rtol=1e-3)
 
     def test_disk_fades_outward(self):
-        # Brightest at the inner edge, so the arriving stream blends into
-        # the faint outer rim instead of meeting a hard edge.
+        # Brightest at the inner edge, so the stream blends into the outer rim.
         sys = _transfer_system()
         mdot = sys.get_node_by_name("donor").props["mass"].rate()
         disk = AccretionDiskArtist("donor", "accretor", mdot, layers=4)
@@ -985,8 +901,7 @@ def _extents(points):
 
 class TestRingArtist:
     def test_ring_is_a_circle_from_above(self):
-        # The ring is built flat in the system's equatorial plane, so a
-        # top-down camera draws it as a circle.
+        # The ring is built flat, so a top-down camera draws it as a circle.
         from astronim.render.artists.ring import RingArtist
 
         view = _ringed()
@@ -995,9 +910,7 @@ class TestRingArtist:
         assert np.isclose(x, y)
 
     def test_ring_lies_flat_in_the_equatorial_plane(self):
-        # The ring is not pre-foreshortened: it is flat, and the camera
-        # does the foreshortening.  A tilted camera therefore draws an
-        # ellipse without astronim doing anything.
+        # The ring is not pre-foreshortened; the camera does the foreshortening.
         from astronim.render.artists.ring import RingArtist
 
         view = _ringed()
@@ -1005,7 +918,6 @@ class TestRingArtist:
         assert np.allclose(art.ann.points[:, 2], 0.0)
 
     def test_ring_keeps_its_radii(self):
-        # The annulus is built at the ring's own radii, in scene units.
         from astronim.render.artists.ring import RingArtist
 
         view = _ringed()
@@ -1017,9 +929,9 @@ class TestRingArtist:
 class TestBillboarding:
     """Which artists face the viewer, and which foreshorten.
 
-    A body is a sphere, so its disc must stay circular however the camera
-    is tilted.  A ring really does lie in a plane, so it must foreshorten.
-    A clock is screen furniture, so it must not move at all.
+    A sphere's disc must stay circular however the camera is tilted; a ring lies
+    in a plane, so it must foreshorten; a clock is screen furniture, so it must
+    not move at all.
     """
 
     @staticmethod
@@ -1041,7 +953,6 @@ class TestBillboarding:
         assert art.billboard is True
 
     def test_a_ring_is_not_billboarded(self):
-        # A ring lies in a plane, so it must foreshorten.
         from astronim.render.artists.ring import RingArtist
 
         view = _ringed()
@@ -1065,8 +976,6 @@ class TestBillboarding:
         assert StarfieldArtist().hud is True
 
     def test_billboarding_keeps_a_sphere_circular(self):
-        # The camera, not astronim, does the work: a billboarded disc
-        # survives a tilt unchanged.
         from astronim.render.artists.sphere import SphereArtist
 
         cam = self._tilted_camera()
@@ -1077,8 +986,6 @@ class TestBillboarding:
         assert np.isclose(x, y)
 
     def test_a_ring_foreshortens_under_the_same_camera(self):
-        # The same tilt that leaves the sphere circular must squash the
-        # ring, or the ring is not really lying in a plane.
         from astronim.render.artists.ring import RingArtist
 
         cam = self._tilted_camera()
@@ -1137,8 +1044,7 @@ class TestBillboarding:
         assert view in scene.mobjects
 
     def test_an_artist_added_after_add_to_is_still_pinned(self):
-        # A clock added once the view is already in the scene must still
-        # be pinned, or it drifts with the camera.
+        # A clock added after ``add_to`` must still be pinned, or it drifts.
         from manim import Scene, ThreeDCamera
 
         from astronim.render import ClockArtist
@@ -1178,11 +1084,10 @@ class TestBillboarding:
 class TestPinToFrame:
     """A HUD or billboard mobject must stay registered as it changes.
 
-    manim registers the submobjects that exist when you call it.  A
-    ``Text`` rebuilt with ``become`` gets new glyphs, and those are not
-    in the registry -- so they get projected like ordinary geometry and
-    drift while the rest of the text stays put.  ``pin_to_frame`` keeps
-    the registry in step with the family.
+    manim registers the submobjects that exist when you call it.  A ``Text``
+    rebuilt with ``become`` gets new glyphs that are not in the registry, so they
+    get projected like ordinary geometry and drift.  ``pin_to_frame`` keeps the
+    registry in step with the family.
     """
 
     @staticmethod
@@ -1192,7 +1097,7 @@ class TestPinToFrame:
         return ThreeDCamera()
 
     def test_registering_once_misses_new_glyphs(self):
-        # The bug, stated as a test: this is what manim does on its own.
+        # The bug, stated as a test.
         from manim import Text
 
         cam = self._camera()
@@ -1247,7 +1152,6 @@ class TestPinToFrame:
         assert pin_to_frame(cam, text) is text
 
     def test_a_clock_stays_registered_as_it_ticks(self):
-        # The end-to-end case: a clock's label changes every frame.
         from manim import Scene, ThreeDCamera
 
         from astronim.render import ClockArtist
@@ -1274,20 +1178,17 @@ class TestPipeline:
     """The four steps of building a visualisation, each usable alone."""
 
     def test_assemble_is_a_plain_function(self):
-        # Step 2 does not need a SystemView.
         artists = assemble(_binary())
         assert any(isinstance(x, SphereArtist) for x in artists.values())
 
     def test_assemble_matches_what_the_view_builds(self):
-        # ``assemble`` builds the system's artists; the view adds its own
-        # furniture (a clock, a backdrop) on top.
+        # The view adds its own furniture (a clock, a backdrop) on top.
         sys = _binary()
         view = SystemView(sys)
         system_artists = [a for (subject, _), a in view.by_key.items() if subject is not view]
         assert [type(a) for a in assemble(sys).values()] == [type(a) for a in system_artists]
 
     def test_trails_come_from_the_orbit_group(self):
-        # Trails are an orbit's artists, not a separate assembly step.
         from astronim.render import TrailArtist
 
         sys = _binary()
@@ -1311,7 +1212,6 @@ class TestPipeline:
         assert trail.orbits == (bin_, 0.85)
 
     def test_fit_scale_is_a_plain_function(self):
-        # The fit does not need a SystemView either.
         from astronim.scale import fit_scale
 
         assert fit_scale(_binary(), (14.0, 8.0)) > 0
@@ -1323,15 +1223,13 @@ class TestPipeline:
         assert np.isclose(SystemView(sys).unit, fit_scale(sys, (14.0, 8.0)))
 
     def test_to_scene_is_the_identity_at_scale_one(self):
-        # A frame with no scale leaves points alone, so a caller that has
-        # already converted them is not converted twice.
+        # A frame with no scale leaves points alone, so nothing is converted twice.
         frame = _binary().evaluate(0.0)
         frame.scale = 1.0
         pts = np.array([[1.0, 2.0, 0.0]])
         assert np.allclose(frame.to_scene(pts), pts)
 
     def test_to_scene_matches_the_node_state(self):
-        # An artist drawing a curve must land where the view put the bodies.
         sys = _binary()
         frame = sys.evaluate(0.5)
         a = sys.get_node_by_name("a")

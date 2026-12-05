@@ -38,8 +38,7 @@ class TestTablePlacement:
         assert np.allclose(frame.pos[b][:2], [-2.0, 1.0])
 
     def test_offsets_are_relative_to_the_group(self):
-        # A table-driven group nested inside another group inherits the
-        # parent's position, so the offsets are added to it.
+        # A nested group inherits the parent's position, so offsets are added to it.
         tab = _table()
         a = Body("a")
         inner = Group((a,), placement=TablePlacement({a: (tab.quantity("ax"), tab.quantity("ay"))}), name="inner")

@@ -16,7 +16,6 @@ class TestQuantity:
     def test_interp_linear(self):
         q = Quantity.interp([0.0, 1.0, 2.0], [0.0, 10.0, 20.0])
         assert np.isclose(q(0.5), 5.0)
-        # Held outside the table
         assert np.isclose(q(-1.0), 0.0)
         assert np.isclose(q(3.0), 20.0)
 
@@ -108,11 +107,9 @@ class TestEvents:
 
     def test_window_ramp_is_continuous(self):
         w = Quantity.window(1.0, 3.0, fade=0.5)
-        # Mid-window is fully on; the edges ease in and out.
         assert np.isclose(w(2.0), 1.0)
         assert np.isclose(w(1.0), 0.0)
         assert np.isclose(w(3.0), 0.0)
-        # Monotone rise across the leading edge.
         edge = w(np.linspace(1.0, 1.5, 11))
         assert np.all(np.diff(edge) >= -1e-12)
         assert 0.0 < float(w(1.25)) < 1.0
@@ -146,8 +143,7 @@ class TestEvents:
         assert float(r(2.0)) > float(r(3.5))
 
     def test_rate_recovers_a_transfer_rate(self):
-        # A donor that loses 0.5 over a smooth episode: the rate should be
-        # negative in the middle and zero outside.
+        # A donor losing 0.5 over a smooth episode: negative in the middle, zero outside.
         donor = Quantity.interp([0.0, 2.0, 6.0, 10.0], [2.0, 2.0, 1.5, 1.5], kind="smooth")
         r = donor.rate()
         assert float(r(4.0)) < -0.1
@@ -159,8 +155,7 @@ class TestEvents:
         assert np.isclose(float(q.rate(h=1e-4)(2.0)), 2.0, atol=1e-3)
 
     def test_window_gates_a_mass_history(self):
-        # The documented idiom: multiply a window into a quantity to make
-        # an episode.
+        # The documented idiom: multiply a window into a quantity.
         base = Quantity.constant(1.0)
         gated = base * Quantity.window(2.0, 4.0)
         assert np.isclose(gated(1.0), 0.0)
@@ -168,17 +163,14 @@ class TestEvents:
         assert np.isclose(gated(5.0), 0.0)
 
     def test_window_returns_to_lo_but_ramp_holds(self):
-        # The distinction that matters for cumulative changes: a window
-        # is a gate (back to lo afterwards), a ramp is cumulative (holds
-        # its end value).  Using a window for a mass history would give
-        # the mass back at the end of the episode.
+        # A window is a gate; a ramp is cumulative.  Using a window for a mass
+        # history would give the mass back at the end of the episode.
         w = Quantity.window(2.0, 4.0)
         r = Quantity.ramp(2.0, 4.0, 0.0, 1.0)
         assert np.isclose(w(5.0), 0.0)
         assert np.isclose(r(5.0), 1.0)
 
     def test_ramp_gives_a_cumulative_transfer(self):
-        # The mass-transfer idiom: a ramp drives a one-way change.
         done = Quantity.ramp(2.0, 4.0, 0.0, 1.0)
         donor = 2.0 - 0.5 * done
         assert np.isclose(donor(0.0), 2.0)

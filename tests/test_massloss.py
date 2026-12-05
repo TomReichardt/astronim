@@ -14,7 +14,7 @@ def radius(el):
 
 class TestLoseMass:
     def test_position_is_continuous(self):
-        # Claude's check: e=0.5, nu=90 deg, M=25, dm=5.
+        # e=0.5, nu=90 deg, M=25, dm=5.
         el = lose_mass(a=1.0, e=0.5, w=0.0, nu=np.pi / 2, m_total=25.0, dm=5.0)
         assert radius(el) == pytest.approx(0.75, rel=1e-12)
 
@@ -28,7 +28,6 @@ class TestLoseMass:
         assert el["e"] == pytest.approx(10.0 / 15.0, rel=1e-12)
         assert el["a"] == pytest.approx(3.0, rel=1e-12)
         assert el["w"] == pytest.approx(1.1, rel=1e-12)
-        # The event point becomes periapsis.
         assert el["a"] * (1.0 - el["e"]) == pytest.approx(1.0, rel=1e-12)
 
     def test_unbound_is_reported(self):
@@ -72,8 +71,7 @@ class TestDrawnOrbit:
     def test_an_unbound_orbit_keeps_its_periapsis(self):
         from astronim.orbit.massloss import drawn_orbit
 
-        # Circular start, loss at periapsis: the true orbit is unbound
-        # with q = 1.0, so the drawn ellipse must have the same q.
+        # Circular start, loss at periapsis: the true orbit is unbound with q = 1.0.
         new = drawn_orbit(1.0, 0.0, 0.0, 0.0, 25.0, 13.6)
         assert new.e == pytest.approx(0.99)
         assert new.a * (1.0 - new.e) == pytest.approx(1.0, rel=1e-12)
@@ -81,8 +79,8 @@ class TestDrawnOrbit:
     def test_the_event_position_is_preserved(self):
         from astronim.orbit.massloss import drawn_orbit
 
-        # Whatever the fallback does to ``a`` and ``e``, the body must be
-        # at the same radius and angle at the event.
+        # Whatever the fallback does to ``a`` and ``e``, the body must be at the
+        # same radius and angle at the event.
         a0, e0, w0, M0 = 2.0, 0.4, 0.3, 1.1
         new = drawn_orbit(a0, e0, w0, M0, 25.0, 13.6)
         E = float(solve_kepler(M0, e0))
@@ -170,8 +168,7 @@ class TestSupernova:
             System(binary, TimeMap.linear(0.0, 20.0), events=[boom])
 
     def test_unbound_keeps_periapsis(self):
-        # A loss big enough to unbind cannot be drawn as an ellipse, so
-        # the fallback keeps the periapsis distance exact.
+        # An unbound orbit cannot be drawn as an ellipse, so the fallback keeps q exact.
         system, star, comp, boom = self._system(mass=1.4, t=4.0)
         binary = system.get_node_by_name("binary")
         assert float(np.asarray(binary.placement.ecc(boom.t + 1.0))) == pytest.approx(0.99)

@@ -64,8 +64,7 @@ class TestOrbitGroup:
             orbit_group_from_peri_apo(a, b, peri=15.0, apo=5.0)
 
     def test_the_factory_returns_a_plain_group(self):
-        # There is no orbit-specific group class: the placement is what
-        # makes it an orbit.
+        # There is no orbit-specific group class; the placement makes it an orbit.
         g = OrbitGroup(Body("a"), Body("b"), sep=10.0)
         assert type(g) is Group
         assert isinstance(g.placement, OrbitPlacement)

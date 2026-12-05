@@ -1,14 +1,9 @@
 """Tests that a new phenomenon can be added without touching the framework.
 
-The point of the ``systems`` / ``orbit`` split is extensibility: adding a
-new kind of physics (mass transfer, a gravitational-wave event, an
-asteroid belt, ...) should mean writing a ``Placement`` and an
+Adding a new kind of physics should mean writing a ``Placement`` and an
 ``Artist``, then wiring them up — never editing ``System``, ``Frame`` or
-``SystemView``.
-
-These tests build a deliberately silly phenomenon (a "pulsar" whose
-children breathe in and out) entirely from the public extension points,
-and check that the generic machinery drives it end to end.
+``SystemView``.  These tests build a silly phenomenon (a "pulsar" whose children
+breathe in and out) entirely from the public extension points.
 """
 
 import numpy as np
@@ -19,15 +14,9 @@ from astronim.placements import Placement
 from astronim.render import Artist, SystemView
 
 
-# ---------------------------------------------------------------------------
 # A new phenomenon, defined only through the public extension points.
-# ---------------------------------------------------------------------------
 class BreathingPlacement(Placement):
-    """Children sit on a ring whose radius pulses with progress.
-
-    The placement owns its own physics: there is no second class to
-    write and no registry to update.
-    """
+    """Children sit on a ring whose radius pulses with progress."""
 
     def radius_at(self, s):
         """Ring radius at progress ``s`` (pulses between 1 and 3)."""
@@ -64,7 +53,6 @@ class DotArtist(Artist):
 
 
 #: The whole "installation" step for the render side: one registry entry.
-#: No subclass, no method to override, no change to the view.
 BREATHING_KINDS = {BreathingGroup: {"dot": DotArtist}}
 
 
@@ -77,8 +65,8 @@ def _breathing_system():
 
 class TestNewPhenomenon:
     def test_the_placement_is_prepared_by_the_system(self):
-        # System prepares every placement in the tree; nothing had to be
-        # passed in explicitly and there is no registry to update.
+        # System prepares every placement in the tree; nothing had to be passed
+        # in explicitly.
         sys = _breathing_system()
         assert sys.get_node_by_name("breath").placement.system is sys
 
@@ -103,8 +91,7 @@ class TestNewPhenomenon:
         assert not np.allclose(seps, seps[0])
 
     def test_the_render_layer_builds_its_artist_from_the_registry(self):
-        # One registry entry is all the render side needs: the view is
-        # unchanged and knows nothing about breathing.
+        # One registry entry is all the render side needs.
         sys = _breathing_system()
         view = SystemView(sys, kinds=BREATHING_KINDS)
         assert any(isinstance(a, DotArtist) for a in view.artists)
@@ -118,10 +105,8 @@ class TestNewPhenomenon:
         assert dots and all(d.last is not None for d in dots)
 
     def test_the_framework_was_not_modified(self):
-        # A guard against the split quietly regressing: the generic
-        # modules must not import the orbit phenomenon at module level.
-        # (Lazy imports inside orbit-specific diagnostic methods are
-        # allowed, so only top-level imports are checked.)
+        # The generic modules must not import the orbit phenomenon at module
+        # level.  Lazy imports inside orbit-specific diagnostics are allowed.
         import ast
         import pathlib
 
@@ -133,19 +118,13 @@ class TestNewPhenomenon:
                 assert "orbit" not in node.module, f"{base.__name__} imports {node.module} at module level"
 
     def test_the_layering_is_one_directional(self):
-        # The tree must not reach forward into a phenomenon.  ``nodes``
-        # knows about quantities and constants; it must not import
-        # ``placements`` (which positions its children) or ``orbit``
-        # (which is one phenomenon's physics) at module level, or adding
-        # a second phenomenon would mean editing the framework.
+        # ``nodes`` must not import ``placements`` or ``orbit`` at module level,
+        # or adding a second phenomenon would mean editing the framework.
+        # ``systems`` may import ``placements`` (that edge points *down* into
+        # the strategy layer) but not ``orbit``.
         #
-        # ``systems`` is allowed to import ``placements`` -- it builds the
-        # ``PlacementContext`` it hands to them, so that edge points
-        # *down* into the strategy layer -- but not ``orbit``.
-        #
-        # ``nodes.orbit`` is a *module inside* ``nodes``, not the
-        # ``orbit`` package, so the check compares the resolved module
-        # path rather than looking for the substring.
+        # ``nodes.orbit`` is a module inside ``nodes``, not the ``orbit``
+        # package, so the check compares the resolved module path.
         import ast
         import pathlib
 
@@ -170,10 +149,8 @@ class TestNewPhenomenon:
                     assert target not in banned, f"{f.name} imports {target} at module level"
 
     def test_placements_do_not_import_the_tree(self):
-        # ``placements`` is the strategy layer: it positions a group's
-        # children but must not know what a node *is*.  Keeping the edge
-        # one-way is what removed the old ``nodes`` <-> ``placements``
-        # import cycle, so guard it.
+        # ``placements`` positions a group's children but must not know what a
+        # node *is*.  Keeping the edge one-way removed the old import cycle.
         import ast
         import pathlib
 
@@ -188,9 +165,8 @@ class TestNewPhenomenon:
                         assert "nodes" not in a.name.split("."), f"{f.name} imports {a.name}"
 
     def test_a_new_placement_can_contribute_to_the_auto_fit(self):
-        # The camera has to know how big a system is, and only the
-        # placement knows the scale of the motion it produces.  The hook
-        # is generic, so a new phenomenon is fitted without touching
+        # Only the placement knows the scale of the motion it produces, so the
+        # hook is generic and a new phenomenon is fitted without touching
         # ``scale.py``.
         from astronim.scale import system_extent
 
@@ -205,9 +181,8 @@ class TestNewPhenomenon:
         assert system_extent(sys)[1] == 50.0
 
     def test_a_new_placement_can_ignore_the_speed_policy(self):
-        # ``set_speed``/``set_rate`` default to doing nothing, so a
-        # placement with no notion of rate needs no code at all -- and
-        # ``System`` needs no ``hasattr`` probe to skip it.
+        # ``set_speed``/``set_rate`` default to doing nothing, so a placement
+        # with no notion of rate needs no code at all.
         from astronim import RawScale
 
         a = Body("a", mass=1.0, radius=0.1)
@@ -218,8 +193,7 @@ class TestNewPhenomenon:
         assert sys.get_node_by_name("breath").placement.system is sys
 
     def test_placements_are_isolated(self):
-        # Adding a phenomenon must not disturb the built-in physics: each
-        # group owns its own placement instance, so there is no shared
+        # Each group owns its own placement instance, so there is no shared
         # registry to collide in.
         sys = _breathing_system()
         assert isinstance(sys.get_node_by_name("breath").placement, BreathingPlacement)

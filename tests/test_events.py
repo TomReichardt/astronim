@@ -45,8 +45,7 @@ class TestEvent:
         assert np.isclose(w(5.0), 0.0)
 
     def test_base_names_itself_after_its_class(self):
-        # The base has no look, but it does have a name, so the registry
-        # can always find an event.
+        # The base has no look, but it does have a name.
         assert Event(0.0, 1.0).name == "Event"
 
     def test_an_instant_event_has_a_positive_window(self):
@@ -61,9 +60,7 @@ class TestEvent:
             e.apply()
 
     def test_two_unnamed_events_collide_in_the_registry(self):
-        # Both default to the class name, so the registry cannot tell
-        # them apart.  It raises rather than silently suffixing, and the
-        # message says why.
+        # Both default to the class name, so the registry cannot tell them apart.
         from astronim import Body, System, TimeMap
 
         star = Body("star", 1.0)
@@ -81,8 +78,7 @@ class TestMassTransfer:
         return Body("donor", 1.5), Body("accretor", 1.0)
 
     def _transfer(self, **kwargs):
-        # Constructing an event changes nothing, so the tests apply it
-        # explicitly rather than going through a whole System.
+        # Constructing an event changes nothing, so the tests apply it explicitly.
         donor, accretor = self._pair()
         tr = MassTransfer(donor, accretor, start=3.0, stop=7.0, amount=0.5, **kwargs)
         tr.apply()
