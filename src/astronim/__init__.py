@@ -1,7 +1,7 @@
 """Astronim - Animating astrophysical systems with Manim.
 
-This package provides tools to create animations of binary star evolution,
-including orbits, mass transfer, stellar evolution, supernovae, and compact objects.
+Tools for animating binary star evolution: orbits, mass transfer, stellar
+evolution, supernovae and compact objects.
 """
 
 __version__ = "0.1.0"
@@ -61,7 +61,6 @@ from .systems import Frame, System, TimeMap
 from .table import Table
 
 __all__ = [
-    # Robust function-based model
     "Body",
     "Star",
     "Planet",

@@ -10,12 +10,6 @@ __all__ = ["Table"]
 class Table:
     """Columns of simulation output indexed by a time column.
 
-    Examples
-    --------
-    >>> tab = Table.from_csv("history.csv", time="star_age", time_scale=1.0)
-    >>> m1 = tab.quantity("star_1_mass")
-    >>> r1 = tab.quantity("radius", interp="log")
-
     Parameters
     ----------
     columns : dict
@@ -75,9 +69,9 @@ class Table:
     ):
         """Read a whitespace- or delimiter-separated text file.
 
-        Delegates to :func:`numpy.genfromtxt`.  Column names come from the
-        header line (or pass ``names=[...]`` explicitly); use ``skip_header``
-        to jump over preamble lines.  ``comments`` marks comment lines.
+        Delegates to :func:`numpy.genfromtxt`.  Column names come from the header
+        line (or pass ``names=[...]`` explicitly); use ``skip_header`` to jump
+        over preamble lines.
 
         Parameters
         ----------
@@ -144,7 +138,6 @@ class Table:
         """
         return Quantity.table(self.t, self.columns[name] * scale, interp=interp, name=name)
 
-    # Backward-compatible alias matching orbitviz's naming.
     def timeline(self, name: str, scale: float = 1.0, interp: str = "linear") -> Quantity:
         """Alias for :meth:`quantity` (backward compatibility).
 

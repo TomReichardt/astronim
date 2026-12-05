@@ -1,20 +1,16 @@
 """Mapping physical units to scene units (no manim dependency).
 
-Manim draws in *scene units* (roughly -7 to +7 across the frame), but
-simulation output is in physical units (separations in AU, radii in
-solar radii, ...).  These can span orders of magnitude, so a linear
-map would make the inner parts of a system invisible next to the outer
-parts.
+Manim draws in *scene units* (roughly -7 to +7 across the frame), but simulation
+output is in physical units (separations in AU, radii in solar radii, ...).
+These can span orders of magnitude, so a linear map would make the inner parts of
+a system invisible next to the outer parts.
 
-:class:`Scale` is a callable physical -> scene map.  :func:`log_scale`
-and :func:`linear_scale` build the two useful kinds, and
-:func:`system_extent` measures a system's own length range so the render
-layer can fit it to the frame.
+:class:`Scale` is a callable physical -> scene map.  :func:`log_scale` and
+:func:`linear_scale` build the two useful kinds, and :func:`system_extent`
+measures a system's own length range so the render layer can fit it to the frame.
 
-Log compression of *orbits* is not a rendering concern — it changes
-which orbit is drawn — so it lives on the geometry as
-``System(..., log=True)``.  The render layer's own mapping is a plain
-linear scale, :func:`fit_scale`.
+Log compression of *orbits* is not a rendering concern — it changes which orbit
+is drawn — so it lives on the geometry as ``System(..., log=True)``.
 """
 
 import numpy as np
@@ -47,10 +43,8 @@ class Scale:
 def log_scale(lo, hi, *, span: float = 14.0, center: bool = True, offset: float = 0.0, name: str = ""):
     """Map physical values in ``[lo, hi]`` to scene values.
 
-    Uses a log transform, so values spanning orders of magnitude are
-    compressed onto the screen.  ``lo`` and ``hi`` are the smallest and
-    largest physical values you expect (e.g. the smallest and largest
-    separation in your system).  Values outside ``[lo, hi]`` are clamped.
+    Uses a log transform, so values spanning orders of magnitude are compressed
+    onto the screen.  Values outside ``[lo, hi]`` are clamped.
 
     Parameters
     ----------
@@ -94,8 +88,8 @@ def log_scale(lo, hi, *, span: float = 14.0, center: bool = True, offset: float 
 def linear_scale(lo, hi, *, span: float = 14.0, name: str = ""):
     """Map physical values in ``[lo, hi]`` to scene values in ``[-span/2, span/2]``.
 
-    Linear version of :func:`log_scale`; use when your values span a small
-    range (less than about an order of magnitude).
+    Linear version of :func:`log_scale`; use when your values span less than
+    about an order of magnitude.
 
     Parameters
     ----------
@@ -130,28 +124,21 @@ def linear_scale(lo, hi, *, span: float = 14.0, name: str = ""):
 def _extent_values(system, t, body_scale):
     """All the lengths in a system at time(s) ``t``, as one ``(n_t, n_v)`` array.
 
-    Rows are times, columns are the individual lengths (separations,
-    radii, and how far each node actually sits from the root).
+    Rows are times, columns are the individual lengths (separations, radii, and
+    how far each node actually sits from the root).
 
-    Each column is measured in the units the frame reports it in, so the
-    extent describes the same geometry the renderer will draw.  For a
-    log-compressed system that means separations go through the map (the
-    placement compresses them before the Kepler solve) while radii do not
-    (the frame reports radii raw).  Mapping radii here as well would make
-    the extent disagree with the frame, and would collapse the smallest
-    body to zero length.
+    Each column is measured in the units the frame reports it in, so the extent
+    describes the same geometry the renderer will draw.  For a log-compressed
+    system that means separations go through the map while radii do not; mapping
+    radii here as well would collapse the smallest body to zero length.
 
-    The reach column is what makes a custom :class:`~astronim.placements.Placement`
-    visible to the auto-fit: a placement can put a body anywhere, and
-    nothing in the tree records that distance except the evaluated
-    positions themselves.  It is *additive* -- for the built-in
-    placements the separation already dominates, so existing systems keep
-    exactly the extent they had before.
+    The reach column is what makes a custom
+    :class:`~astronim.placements.Placement` visible to the auto-fit.  It is
+    *additive* -- for the built-in placements the separation already dominates.
 
     The separation column comes from each placement's own
-    :meth:`~astronim.placements.base.Placement.extent`, so this function
-    stays generic: it asks the tree what lengths it spans rather than
-    knowing about orbits.
+    :meth:`~astronim.placements.base.Placement.extent`, so this function stays
+    generic.
     """
     from .bodies import Body
 
@@ -161,8 +148,7 @@ def _extent_values(system, t, body_scale):
         cols.extend(p.extent(system, t))
     for b in system.nodes_of(Body):
         cols.append(np.asarray(b.props["radius"](t), dtype=float) * body_scale)
-    # Where the nodes actually are.  Positions are already in the units
-    # the system's geometry produces, so they are not mapped again.
+    # Positions are already in the units the geometry produces.
     frame = system.evaluate(system.time_map.inverse(t), with_props=False)
     reach = np.zeros(t.shape, dtype=float)
     for p in frame.pos.values():
@@ -176,13 +162,11 @@ def _extent_values(system, t, body_scale):
 def system_extent(system, body_scale: float = 1.0, *, t=None):
     """Return the ``(lo, hi)`` length extent of a system, in its own units.
 
-    Considers orbit separations and body radii (times ``body_scale``).
-    Falls back to ``(1.0, 1.0)`` if the system has no lengths.
+    Considers orbit separations and body radii (times ``body_scale``).  Falls
+    back to ``(1.0, 1.0)`` if the system has no lengths.
 
-    When the system log-compresses its orbits, the separations are mapped
-    through that same map, so the result is in the units the system's
-    positions actually use.  This matters: a linear fit over raw physical
-    separations would be wrong for a log system.
+    When the system log-compresses its orbits, the separations are mapped through
+    that same map, so the result is in the units the system's positions use.
 
     Parameters
     ----------
@@ -216,9 +200,7 @@ def system_extent(system, body_scale: float = 1.0, *, t=None):
 def system_extent_at(system, t, body_scale: float = 1.0):
     """Return the largest length in a system at each time in ``t``.
 
-    The per-instant counterpart of :func:`system_extent`: instead of one
-    ``(lo, hi)`` over the system's whole life, this gives the extent at
-    every time.
+    The per-instant counterpart of :func:`system_extent`.
 
     Parameters
     ----------
@@ -246,17 +228,16 @@ def system_extent_at(system, t, body_scale: float = 1.0):
 def fit_scale(system, frame=(14.222, 8.0), margin: float = 0.9, body_scale: float = 1.0):
     """The factor that maps a system's own units onto the scene.
 
-    A system is built in whatever units its physics uses -- AU,
-    solar radii, or log-compressed units -- and those can span orders of
-    magnitude.  Manim, meanwhile, draws in scene units where the frame is
-    about 14 wide.  This is the one number that converts between them::
+    A system is built in whatever units its physics uses -- AU, solar radii, or
+    log-compressed units -- and those can span orders of magnitude.  Manim draws
+    in scene units where the frame is about 14 wide.  This is the one number that
+    converts between them::
 
         scene_point = fit_scale(system) * system_point
 
-    It is measured over the system's *whole life*, so a system that grows
-    or shrinks never overflows the frame.  It is a constant, computed
-    once, so it is a plain unit conversion rather than a camera move --
-    zooming and panning are the scene's business, not the system's.
+    It is measured over the system's *whole life*, so a system that grows or
+    shrinks never overflows the frame.  It is a constant, so it is a plain unit
+    conversion rather than a camera move.
 
     Parameters
     ----------
