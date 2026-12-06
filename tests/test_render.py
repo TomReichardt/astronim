@@ -1234,3 +1234,45 @@ class TestPipeline:
         frame = sys.evaluate(0.5)
         a = sys.get_node_by_name("a")
         assert np.allclose(frame.to_scene(frame.pos[a]), frame.get_node_state(a).pos)
+
+
+class TestReleasedOrbit:
+    """A ``then`` orbit's artists stop drawing when the orbit does."""
+
+    def _released(self):
+        from astronim import Free, Supernova
+        from astronim.placements import OrbitPlacement
+
+        a, b = Body("a", mass=2.0, radius=0.3), Body("b", mass=1.0, radius=0.1)
+        orbit = OrbitPlacement(10.0)
+        g = OrbitGroup(a, b, sep=10.0, name="bin")
+        boom = Supernova(b, t=50.0)
+        g.placement = orbit.then(boom.t, Free())
+        return System(g, TimeMap.linear(0.0, 100.0), events=[boom]), g, b
+
+    def test_the_orbit_artists_are_found_through_the_composite(self):
+        sys, g, _ = self._released()
+        view = SystemView(sys)
+        for name in ("guide", "barycentre", "trail_a", "trail_b"):
+            assert view.find(g, name), name
+
+    def test_the_orbit_artists_are_hidden_after_the_release(self):
+        sys, g, _ = self._released()
+        view = SystemView(sys)
+        for name in ("guide", "barycentre", "trail_a", "trail_b"):
+            artist = view.find(g, name)[0]
+            assert artist.shown(sys.evaluate(0.1)), name
+            assert not artist.shown(sys.evaluate(0.9)), name
+
+    def test_the_shockwave_stays_visible_after_the_star_is_gone(self):
+        sys, g, star = self._released()
+        view = SystemView(sys)
+        wave = view.find("Supernova(b at t=50)", "shockwave")[0]
+        frame = sys.evaluate(0.55)
+        assert float(frame.get_node_state(star).radius) == 0.0
+        assert wave.shown(frame)
+
+    def test_a_plain_orbit_group_keeps_its_artists_visible(self):
+        view = SystemView(_binary())
+        g = view.system.get_node_by_name("bin")
+        assert view.find(g, "guide")[0].shown(view.system.evaluate(1.0))

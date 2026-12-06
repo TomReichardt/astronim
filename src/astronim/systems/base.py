@@ -106,8 +106,12 @@ class System:
         self.s_grid = np.linspace(0.0, 1.0, n_samples)
         self.t_grid = self.time_map(self.s_grid)
 
-        # A placement owns its own physics, so it is prepared directly.
-        self.placements = [p for p in (getattr(n, "placement", None) for n in self.nodes) if p is not None]
+        # A placement owns its own physics, so it is prepared directly.  A
+        # composite placement is prepared through its leaves, so the loops below
+        # never have to know about composition.
+        self.placements = [
+            leaf for n in self.nodes if (p := getattr(n, "placement", None)) is not None for leaf in p.leaves()
+        ]
         if self.speed is not None:
             for p in self.placements:
                 p.set_speed(self.speed)

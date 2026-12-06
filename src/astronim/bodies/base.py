@@ -20,7 +20,9 @@ class Body(Leaf):
     mass : number or Quantity, optional
         Mass (in the system's units).
     radius : number or Quantity, optional
-        Radius (in the system's units).
+        Radius (in the system's units).  A radius of exactly 0 means the body is
+        not drawn; a smaller positive radius is drawn at the artist's minimum
+        size.
     color : str or ColorQuantity, optional
         Colour as a hex string, colour name, or ColorQuantity.
     opacity : number or Quantity, optional

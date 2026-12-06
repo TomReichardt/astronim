@@ -31,6 +31,8 @@ __all__ = [
     "vec3",
     "sample_path",
     "resolve",
+    "drawn_radius",
+    "within",
 ]
 
 
@@ -155,6 +157,52 @@ def resolve(value, frame):
     if callable(value):
         return value(frame.now)
     return value
+
+
+def within(window):
+    """A ``visible`` callable that is true only inside a simulation-time window.
+
+    An artist that belongs to a placement with a finite window (an orbit that
+    ends at a release) should stop drawing when the placement does.  Pass the
+    result as ``visible``.
+
+    Parameters
+    ----------
+    window : tuple of float
+        ``(lo, hi)`` simulation-time bounds, inclusive at ``lo`` and exclusive at
+        ``hi``.
+
+    Returns
+    -------
+    callable
+        ``t -> bool``.
+    """
+    lo, hi = window
+    return lambda t: bool(lo <= t < hi)
+
+
+def drawn_radius(radius, minimum):
+    """The radius to draw a body at, given a minimum drawn size.
+
+    A body smaller than ``minimum`` is drawn at ``minimum`` so it stays visible,
+    but a radius of exactly 0 means "not drawn" and stays 0.  Without that rule
+    a destroyed star would keep a visible dot, and a tiny positive radius would
+    be indistinguishable from none.
+
+    Parameters
+    ----------
+    radius : float
+        The body's radius in scene units.
+    minimum : float
+        The smallest radius to draw a visible body at.
+
+    Returns
+    -------
+    float
+        ``0.0`` for a zero radius, otherwise at least ``minimum``.
+    """
+    radius = float(radius)
+    return 0.0 if radius == 0.0 else max(radius, float(minimum))
 
 
 def to_manim_color(rgb):

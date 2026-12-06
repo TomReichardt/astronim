@@ -48,7 +48,78 @@ class Placement:
 
     All three default to doing nothing, so a placement that has no notion of
     rate (a table, a concentric stack) simply ignores them.
+
+    A placement also has a *window*: the simulation-time interval in which it is
+    in force.  It is ``(-inf, inf)`` unless a :class:`~astronim.placements.then.Then`
+    narrows it, and only two things read it -- the orbit's phase accumulation and
+    the orbit artists' visibility.
     """
+
+    #: Simulation-time interval in which this placement is in force.
+    window = (-np.inf, np.inf)
+    #: Set when a ``Then`` adopts this placement, so it cannot be shared.
+    _used = False
+
+    def set_window(self, lo, hi):
+        """Narrow the interval in which this placement is in force.
+
+        Called by :class:`~astronim.placements.then.Then` when it is built, so
+        the window is known before :meth:`prepare` and the rate is frozen.
+
+        Parameters
+        ----------
+        lo, hi : float
+            Simulation-time bounds, inclusive at ``lo`` and exclusive at ``hi``.
+        """
+        self.window = (lo, hi)
+
+    def leaves(self):
+        """The placements this one is made of.
+
+        A plain placement is its own only leaf; a composite returns its parts.
+        ``System`` prepares and rates the leaves, so a composite never has to
+        forward those calls itself.
+
+        Returns
+        -------
+        list of Placement
+            The leaves, in order.
+        """
+        return [self]
+
+    def then(self, t, other):
+        """This placement until simulation time ``t``, then ``other``.
+
+        Parameters
+        ----------
+        t : float
+            Simulation time of the handover.
+        other : Placement
+            The placement in force from ``t`` onwards.
+
+        Returns
+        -------
+        Then
+            The composite placement.
+        """
+        from .then import Then
+
+        return Then(self, t, other)
+
+    def begin(self, s0, state):
+        """Accept the state a ``Then`` hands over at the switch.
+
+        Optional: a placement that needs to know where the previous one left off
+        (a straight-line drift, say) overrides this.  The default ignores it.
+
+        Parameters
+        ----------
+        s0 : float
+            Progress at which the handover happens.
+        state : dict
+            Node -> ``(position, velocity)``, the position at ``s0`` and the
+            velocity per unit progress.
+        """
 
     def prepare(self, system, group):
         """Precompute anything that needs the whole system.

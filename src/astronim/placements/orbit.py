@@ -23,7 +23,8 @@ def orbit_of(group):
     """The orbit placement of ``group``, or ``None`` if it has none.
 
     The generic way to ask "is this an orbit group?", now that the group types
-    are factories rather than classes.
+    are factories rather than classes.  A composite placement is searched through
+    its leaves, so ``orbit_of`` still finds the orbit of a released group.
 
     Parameters
     ----------
@@ -33,10 +34,12 @@ def orbit_of(group):
     Returns
     -------
     OrbitPlacement or None
-        The group's placement when it is an orbit.
+        The group's orbit placement when it has one.
     """
     p = getattr(group, "placement", None)
-    return p if isinstance(p, OrbitPlacement) else None
+    if p is None:
+        return None
+    return next((leaf for leaf in p.leaves() if isinstance(leaf, OrbitPlacement)), None)
 
 
 class OrbitPlacement(Placement):
@@ -260,6 +263,11 @@ class OrbitPlacement(Placement):
         mass = np.maximum(self.group.mass_at(t), 1e-30)
         a = np.maximum(np.asarray(self.sep(t), dtype=float), 1e-30)
         n = np.sqrt(self.G * mass / a**3) ** gamma
+        # An orbit whose window ends must not count phantom orbits afterwards.
+        # ``n`` is a rate sampled at the paired ``(s_grid[i], t_grid[i])`` points,
+        # so masking by ``t_grid`` zeroes the right samples under either clock.
+        lo, hi = self.window
+        n = np.where((t >= lo) & (t < hi), n, 0.0)
         # screen clock integrates over progress, simulation clock over time
         dx = np.diff(self.system.s_grid if self.clock == "screen" else t)
         self.phase = np.concatenate([[0.0], np.cumsum(0.5 * (n[1:] + n[:-1]) * dx)])
@@ -301,6 +309,9 @@ class OrbitPlacement(Placement):
     def s_back(self, s, n_orbits: float):
         """Progress at which this orbit was ``n_orbits`` visual orbits earlier.
 
+        The phase is flat after the placement's window ends, so the lookup is
+        clamped to the window end: past it there is no earlier progress to find.
+
         Parameters
         ----------
         s : float
@@ -313,6 +324,7 @@ class OrbitPlacement(Placement):
         float
             The earlier progress.
         """
+        s = min(float(s), float(self.s_at(self.window[1])))
         scaled = self.k * self.phase
         target = self.k * np.interp(s, self.system.s_grid, self.phase) - TWO_PI * n_orbits
         return np.interp(target, scaled, self.system.s_grid)
@@ -476,7 +488,15 @@ def mass_loss(placement, group, ev):
         The orbit to reshape.
     ev : Supernova
         The event that triggered this.
+
+    Raises
+    ------
+    ValueError
+        If the event leaves nothing behind.  A total disruption ends the orbit,
+        so there is no shape to preserve: use ``placement.then(t, Free())``.
     """
+    if ev.mass is None:
+        raise ValueError("a total disruption ends the orbit; use placement.then(t, Free())")
     t = ev.t
     el = placement.elements(group, t)
     M0 = float(placement.mean_anomaly(float(placement.s_at(t)), t))

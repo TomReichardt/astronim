@@ -3,7 +3,7 @@
 import numpy as np
 from manim import Circle
 
-from ..base import Artist, to_manim_color
+from ..base import Artist, drawn_radius, to_manim_color
 
 __all__ = ["SphereArtist"]
 
@@ -29,7 +29,8 @@ class SphereArtist(Artist):
     radius_scale : float, optional
         Multiplier on the mapped radius.
     min_radius : float, optional
-        Minimum scene radius.
+        Minimum scene radius for a visible body.  A radius of exactly 0 draws
+        nothing, whatever this is.
     glow : float, optional
         Relative size of a soft halo (0 = none).
     name : str, optional
@@ -59,7 +60,7 @@ class SphereArtist(Artist):
     def update_from_frame(self, frame):
         st = frame.get_node_state(self.subject)
         style = self.now(frame)
-        r = max(float(st.radius) * style["radius_scale"], self.min_radius)
+        r = drawn_radius(float(st.radius) * style["radius_scale"], self.min_radius)
         col = to_manim_color(st.props[self.fill_key])
         op = float(np.clip(st.props[self.opacity_key], 0, 1)) * (1.0 if bool(st.active) else 0.0)
         glow = float(style["glow"])

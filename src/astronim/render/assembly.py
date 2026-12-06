@@ -84,10 +84,13 @@ def assemble(system, kinds=None, placement_kinds=None):
         placement = getattr(node, "placement", None)
         if placement is None:
             continue
-        entry = next((by_placement[c] for c in type(placement).__mro__ if c in by_placement), {})
-        for name, spec in entry.items():
-            if (node, name) in out:
-                raise ValueError(f"{node.name!r} has a default artist {name!r} from both its type and its placement")
-            make, kwargs = _split(spec)
-            out[(node, name)] = make(node, placement, **kwargs)
+        for leaf in placement.leaves():
+            entry = next((by_placement[c] for c in type(leaf).__mro__ if c in by_placement), {})
+            for name, spec in entry.items():
+                if (node, name) in out:
+                    raise ValueError(
+                        f"{node.name!r} has a default artist {name!r} from both its type and its placement"
+                    )
+                make, kwargs = _split(spec)
+                out[(node, name)] = make(node, leaf, **kwargs)
     return out

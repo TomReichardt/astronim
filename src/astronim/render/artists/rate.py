@@ -8,7 +8,7 @@ accordingly.
 from manim import Text
 
 from ...quantities import parse_color
-from ..base import Artist, to_manim_color
+from ..base import Artist, drawn_radius, to_manim_color
 
 __all__ = ["RateArtist"]
 
@@ -80,6 +80,6 @@ class RateArtist(Artist):
             self.text.become(Text(label, font_size=style["font_size"], color=style["stroke_color"]))
         st = frame.get_node_state(self.subject)
         p = st.pos
-        r = max(float(st.radius), 0.03)
+        r = drawn_radius(float(st.radius), 0.03)
         self.text.move_to([float(p[0]), float(p[1]) + r + style["gap"], 0.0])
         self.text.set_opacity(1.0 if bool(st.active) else 0.0)

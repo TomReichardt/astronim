@@ -4,7 +4,7 @@ import numpy as np
 from manim import VMobject
 
 from ...quantities import parse_color
-from ..base import Artist, to_manim_color
+from ..base import Artist, to_manim_color, within
 
 __all__ = ["OrbitGuideArtist"]
 
@@ -39,6 +39,8 @@ class OrbitGuideArtist(Artist):
     def __init__(self, subject, placement, *, name="guide", **style):
         super().__init__(subject, name=name, **style)
         self.placement = placement
+        # The guide belongs to the orbit, so it stops drawing when the orbit does.
+        self.visible = within(placement.window)
         self.curves = (VMobject(), VMobject())
         for c in self.curves:
             self.add(c)

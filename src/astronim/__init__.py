@@ -25,10 +25,12 @@ from .orbit import (
 )
 from .placements import (
     ConcentricPlacement,
+    Free,
     OrbitPlacement,
     Placement,
     PlacementContext,
     TablePlacement,
+    Then,
     mass_loss,
     orbit_of,
 )
@@ -86,6 +88,8 @@ __all__ = [
     "Placement",
     "PlacementContext",
     "OrbitPlacement",
+    "Then",
+    "Free",
     "orbit_of",
     "mass_loss",
     "ConcentricPlacement",

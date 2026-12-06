@@ -4,7 +4,7 @@ import numpy as np
 from manim import VMobject
 
 from ...quantities import parse_color
-from ..base import Artist, resolve, sample_path, to_manim_color, vec3
+from ..base import Artist, resolve, sample_path, to_manim_color, vec3, within
 
 __all__ = ["TrailArtist"]
 
@@ -74,6 +74,8 @@ class TrailArtist(Artist):
             if self._orbit is None:
                 raise ValueError(f"{group.name!r} has no orbit to trail")
             self._orbit_n = n
+            # The trail belongs to the orbit, so it stops drawing when the orbit does.
+            self.visible = within(self._orbit.window)
         # ``segments`` is the count; the instance attribute of the same name is
         # the list of mobjects, one per fade step.
         self.segments = [VMobject() for _ in range(self.segments)]

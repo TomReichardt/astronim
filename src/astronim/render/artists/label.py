@@ -3,7 +3,7 @@
 from manim import UP, Text
 
 from ...quantities import parse_color
-from ..base import Artist, to_manim_color, vec3
+from ..base import Artist, drawn_radius, to_manim_color, vec3
 
 __all__ = ["LabelArtist"]
 
@@ -47,7 +47,7 @@ class LabelArtist(Artist):
         st = frame.get_node_state(self.subject)
         style = self.now(frame)
         p = vec3(st.pos)
-        r = max(float(st.radius), 0.03)
+        r = drawn_radius(float(st.radius), 0.03)
         gap = float(style["gap"])
         size = style["font_size"]
         if size != self.text.font_size:

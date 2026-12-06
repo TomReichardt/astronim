@@ -3,7 +3,7 @@
 from manim import Circle
 
 from ...quantities import parse_color
-from ..base import Artist, to_manim_color
+from ..base import Artist, to_manim_color, within
 
 __all__ = ["BarycentreArtist"]
 
@@ -38,6 +38,9 @@ class BarycentreArtist(Artist):
     def __init__(self, subject, placement=None, *, name="barycentre", **style):
         super().__init__(subject, name=name, **style)
         self.placement = placement
+        # The marker belongs to the orbit, so it stops drawing when the orbit does.
+        if placement is not None:
+            self.visible = within(placement.window)
         self.dot = Circle(radius=1.0, stroke_width=0, fill_opacity=1.0)
         self.add(self.dot)
 

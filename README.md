@@ -437,6 +437,8 @@ astronim/
 │   │   ├── base.py          #   Placement, PlacementContext
 │   │   ├── table.py         #   TablePlacement (drive a group from a table)
 │   │   ├── orbit.py         #   OrbitPlacement (Kepler motion)
+│   │   ├── then.py          #   Then (one placement, then another)
+│   │   ├── free.py          #   Free (straight-line drift after a release)
 │   │   └── concentric.py    #   ConcentricPlacement (all at one centre)
 │   ├── bodies/              # Body, Star, Planet, Moon, Ring (leaf nodes)
 │   ├── quantities/          # Quantity, ColorQuantity (scipy interpolation)
@@ -513,6 +515,19 @@ required.
 
    Returning the centres rather than writing them means two placements can
    be combined: one can call another's `layout` and blend the results.
+   `Placement.then(t, other)` is the built-in case — the first placement
+   until simulation time `t`, the second afterwards — and `Free` is the
+   straight-line drift a released group falls into:
+
+   ```python
+   binary.placement = orbit.then(boom.t, Free())
+   ```
+
+   `Then` measures the state at the handover and passes it to `Free`
+   through the optional `begin(s0, state)` hook, so `Free` needs to know
+   nothing about the orbit.  A placement's `window` is the interval it is
+   in force; the orbit's phase stops accumulating outside it and its
+   artists stop drawing.
 
    If the motion depends on an integral over the whole animation (an
    orbit's accumulated phase, say), override `prepare(system, group)` to
@@ -669,6 +684,8 @@ star = Star(
 
 `examples/mass_transfer.py` is the worked example of the event API, and
 `examples/core_collapse.py` of the stepped-property form.
+`examples/type_ia_supernova.py` shows the case where the *motion law*
+changes rather than the mass: `orbit.then(boom.t, Free())`.
 
 ### Drawing an event
 
@@ -817,7 +834,8 @@ camera.
   children move.
 - **`placements`** — the strategies.  `Placement` is the interface;
   `TablePlacement`, `OrbitPlacement` and `ConcentricPlacement` are the
-  implementations.  This package never imports `nodes`: it only calls
+  implementations, and `Then` / `Free` compose them in time.  This package
+  never imports `nodes`: it only calls
   `group.children()`.  `mass_loss` lives here too,
   because reshaping an orbit is the placement's business.
 - **`systems`** — the generic framework.  `System` owns the tree and the

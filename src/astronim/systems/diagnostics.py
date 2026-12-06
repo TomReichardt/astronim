@@ -32,9 +32,12 @@ def tree_str(system, s: float = 0.0) -> str:
 
     def label(node):
         # A group is a plain ``Group``, so its type says nothing about what it
-        # does; the placement's type does.
+        # does; the placement's type does.  A composite placement shows its
+        # leaves, so a released orbit reads as ``OrbitPlacement>Free``.
         placement = getattr(node, "placement", None)
-        return f"{type(node).__name__}[{type(placement).__name__}]" if placement is not None else type(node).__name__
+        if placement is None:
+            return type(node).__name__
+        return f"{type(node).__name__}[{'>'.join(type(leaf).__name__ for leaf in placement.leaves())}]"
 
     def rec(node, depth):
         m = float(node.mass_at(t))

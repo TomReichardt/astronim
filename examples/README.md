@@ -197,6 +197,34 @@ This is ordinary manim: the view is a plain mobject, so panning it is
 This is the honest version of the event: the mass really does vanish in
 an instant, and the visual half handles it with no drama.
 
+## Type Ia Supernova
+
+```bash
+uv run python examples/type_ia_supernova.py --disable_caching
+```
+
+A white dwarf accretes from a donor until it detonates, and nothing
+remains of it. This is the reference for a **change of motion law**, as
+opposed to a change of mass:
+
+- **`Placement.then(t, other)`** puts one placement in force until a
+  simulation time and another afterwards. Here the orbit runs until the
+  blast and a straight-line drift takes over: `orbit.then(boom.t, Free())`.
+- **`Free`** is that drift. It knows nothing about the orbit — `Then`
+  measures the donor's position and velocity at the handover and passes
+  them in through the optional `begin(s0, state)` hook, so the donor
+  leaves tangentially from wherever it was.
+- **`Supernova(star, t=...)`** with no `mass` means nothing remains: the
+  star's mass, radius and opacity all step to zero, so it stops being
+  drawn. A radius of exactly 0 draws nothing, while a smaller positive
+  radius is drawn at the artist's minimum size.
+- The orbit's **window** ends at the blast, so its phase stops
+  accumulating and the guide, barycentre and trails stop drawing. The
+  shockwave does not: it keeps expanding from where the white dwarf was.
+
+`FixedOrbits("binary", n)` counts `n` orbits *before* the release,
+because the window is known when the group is built.
+
 ## Figure-Eight from a Table
 
 ```bash

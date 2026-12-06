@@ -20,12 +20,18 @@ concentric
     :class:`ConcentricPlacement` -- every child at the same centre.
 orbit
     :class:`OrbitPlacement` -- Kepler motion for two sub-trees.
+then
+    :class:`Then` -- one placement until a time, another afterwards.
+free
+    :class:`Free` -- straight-line drift from a handed-over state.
 """
 
 from .base import Placement, PlacementContext
 from .concentric import ConcentricPlacement
+from .free import Free
 from .orbit import OrbitPlacement, mass_loss, orbit_of
 from .table import TablePlacement
+from .then import Then
 
 __all__ = [
     "Placement",
@@ -33,6 +39,8 @@ __all__ = [
     "TablePlacement",
     "ConcentricPlacement",
     "OrbitPlacement",
+    "Then",
+    "Free",
     "orbit_of",
     "mass_loss",
 ]
