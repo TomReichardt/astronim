@@ -92,10 +92,15 @@ class Frame:
     active : dict
         Node -> ``(...)`` bool; False for nodes in an inactive Switch stage.
     radius : dict
-        Body -> ``(...)`` radius, always in physical units.
+        Body -> ``(...)`` radius, always in physical units.  This is the
+        declared radius, not masked by ``active``: a body that does not exist
+        still reports the radius it was given.
     props : dict
         Body -> ``{name: value}``; ``'color'`` is ``(..., 3)`` RGB, the rest
-        scalar.
+        scalar.  These are the declared quantities, so they are *not* masked by
+        ``active`` either -- ``props[body]["mass"]`` keeps the value the body
+        was given.  Use :meth:`~astronim.bodies.base.Body.mass_at` for the mass
+        the body actually contributes, which is zero once it stops existing.
     scale : float
         Scene units per system unit.  A frame straight from
         :meth:`System.evaluate` carries ``1.0``;

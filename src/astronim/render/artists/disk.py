@@ -74,8 +74,6 @@ class DiskArtist(Artist):
         this frame".
         """
         st = frame.get_node_state(self.subject)
-        if not bool(st.active):
-            return None
         style = self.now(frame)
         return (
             vec3(st.pos),

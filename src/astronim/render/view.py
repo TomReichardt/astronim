@@ -35,6 +35,7 @@ Do structure edits first.  ``find`` returns the artists that exist *at that
 moment*, so a type-wide ``set`` cannot reach an artist added after it.
 """
 
+import numpy as np
 from manim import ValueTracker, VGroup, linear
 
 from ..scale import fit_scale
@@ -433,6 +434,9 @@ class SystemView(VGroup):
         frame = self.system.evaluate(self.progress.get_value())
         frame.scale = self.unit
         for artist in self.artists:
+            if artist.follows and not self._subject_exists(artist, frame):
+                artist.set_opacity(0.0)
+                continue
             if artist.shown(frame):
                 artist.update_from_frame(frame)
                 # A hidden artist is left at zero opacity, and a static one would
@@ -442,6 +446,33 @@ class SystemView(VGroup):
             else:
                 artist.set_opacity(0.0)
         return self
+
+    def _subject_exists(self, artist, frame):
+        """Whether the node ``artist`` draws exists at this frame's time.
+
+        The one place a node that has stopped existing is hidden, so no artist
+        has to check for itself.  Only the current sample counts: an artist
+        draws one instant, and a node that exists now is drawn now.
+
+        Parameters
+        ----------
+        artist : Artist
+            The artist to test.
+        frame : Frame
+            The evaluated frame.
+
+        Returns
+        -------
+        bool
+            False only when the subject is a node of this system that does not
+            exist at this instant.  A subject that is not a node (the view's own
+            clock, a starfield) is never hidden this way.
+        """
+        subject = frame.system.resolve(artist.subject)
+        active = frame.active.get(subject)
+        if active is None:
+            return True
+        return bool(np.asarray(active).reshape(-1)[0])
 
 
 def play_progress(scene, view, *, to=1.0, run_time=10.0, start=None, rate_func=linear):

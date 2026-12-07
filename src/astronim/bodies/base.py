@@ -3,7 +3,7 @@
 import numpy as np
 
 from ..nodes import Leaf
-from ..quantities import ColorQuantity, Quantity, as_color_quantity, as_quantity
+from ..quantities import as_quantity
 
 
 class Body(Leaf):
@@ -38,12 +38,17 @@ class Body(Leaf):
     props : dict
         Property name -> Quantity or ColorQuantity.  An event's edits land here
         only when the :class:`~astronim.systems.base.System` is built.
+
+        These are the *declared* quantities, so ``props["mass"]`` keeps
+        reporting what the body was given even after it stops existing.  Use
+        :meth:`mass_at` when you want the mass the body actually contributes:
+        that is the masked accessor, and it returns zero for a body that does
+        not exist.  Masking ``props`` itself would lose the declared value.
     """
 
     def __init__(self, name: str = "", mass=1.0, radius=1.0, color="white", opacity=1.0, **props):
         super().__init__()
         self.name = name
-        self.props: dict = {}
         # Defaults; overridden by any props passed in.
         self.set("mass", mass)
         self.set("radius", radius)
@@ -52,33 +57,12 @@ class Body(Leaf):
         for k, v in props.items():
             self.set(k, v)
 
-    def set(self, key: str, value):
-        """Attach or replace a property.
-
-        Keys ending in ``'color'`` are treated as colours.
-
-        Parameters
-        ----------
-        key : str
-            Property name.
-        value : Quantity, ColorQuantity, or coercible
-            The property value.
-
-        Returns
-        -------
-        Body
-            ``self`` (for chaining).
-        """
-        if key.endswith("color"):
-            self.props[key] = as_color_quantity(value)
-        elif isinstance(value, (Quantity, ColorQuantity)):
-            self.props[key] = value
-        else:
-            self.props[key] = as_quantity(value)
-        return self
-
     def mass_at(self, t):
         """Mass (in the system's units) at simulation time ``t``.
+
+        A body that does not exist has no mass, so every sum over the tree --
+        a group's, a switch's, an orbit's -- follows without knowing about
+        ``exists``.
 
         Parameters
         ----------
@@ -90,7 +74,7 @@ class Body(Leaf):
         ndarray
             The mass(es).
         """
-        return self.props["mass"](t)
+        return np.where(self.exists_at(t), self.props["mass"](t), 0.0)
 
     def __repr__(self):
         return f"Body({self.name!r})"

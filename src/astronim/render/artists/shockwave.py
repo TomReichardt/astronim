@@ -52,6 +52,9 @@ class ShockwaveArtist(Artist):
     flash_radius = 0.55
     max_radius = 3.4
     dynamic = ("duration", "opacity", "max_radius", "stroke_color")
+    #: The blast is centred on the star but is not the star: it has to outlive
+    #: the node it is anchored to, or it would vanish at the instant it fires.
+    follows = False
 
     def __init__(self, subject, *, t_boom, duration, name="shockwave", z_index=-1, **style):
         super().__init__(subject, name=name, **style)

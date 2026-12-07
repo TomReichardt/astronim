@@ -9,6 +9,10 @@ A node does not know how it *looks* either: that lives in the render layer's
 registry (:data:`~astronim.render.defaults.DEFAULT_KINDS`), keyed by type.
 """
 
+import numpy as np
+
+from ..quantities import ColorQuantity, Quantity, as_color_quantity, as_quantity
+
 __all__ = ["Node", "Leaf"]
 
 
@@ -28,14 +32,64 @@ class Node:
     responds : list of (Event, callable)
         Registered by :meth:`respond_to`.  The placement that prepares this
         node runs each one at its event's time.
+    props : dict
+        The node's quantities, by name.  Every node has ``exists``; a body adds
+        ``mass``, ``radius``, ``color`` and ``opacity``.
     """
 
     name: str
     offset = None
 
     def __init__(self):
+        self.props: dict = {}
         self.history = []
         self.responds = []
+        self.set("exists", True)
+
+    def set(self, key: str, value):
+        """Attach or replace a property.
+
+        Keys ending in ``'color'`` are treated as colours.
+
+        Parameters
+        ----------
+        key : str
+            Property name.
+        value : Quantity, ColorQuantity, or coercible
+            The property value.
+
+        Returns
+        -------
+        Node
+            ``self`` (for chaining).
+        """
+        if key.endswith("color"):
+            self.props[key] = as_color_quantity(value)
+        elif isinstance(value, (Quantity, ColorQuantity)):
+            self.props[key] = value
+        else:
+            self.props[key] = as_quantity(value)
+        return self
+
+    def exists_at(self, t):
+        """Whether this node exists at time(s) ``t``.
+
+        A node that stops existing is inactive from that instant on, so it
+        contributes no mass and the view stops drawing it.  The threshold is
+        half, so a quantity that ramps between 1 and 0 still flips cleanly.
+
+        Parameters
+        ----------
+        t : array_like
+            Simulation time(s).
+
+        Returns
+        -------
+        ndarray of bool
+            True where the node exists, shaped like ``t``.
+        """
+        t = np.asarray(t, dtype=float)
+        return np.asarray(self.props["exists"](t), dtype=float) >= 0.5
 
     def update(self, key, fn, *, source=None):
         """Change one of this node's quantities, and log it.

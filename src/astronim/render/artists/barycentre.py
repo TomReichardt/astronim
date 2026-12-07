@@ -50,4 +50,4 @@ class BarycentreArtist(Artist):
         radius = float(style["radius"])
         col = to_manim_color(parse_color(style["stroke_color"]))
         self.dot.scale_to_fit_width(2.0 * radius).move_to(st.pos)
-        self.dot.set_fill(col, opacity=style["opacity"] if bool(st.active) else 0.0)
+        self.dot.set_fill(col, opacity=style["opacity"])

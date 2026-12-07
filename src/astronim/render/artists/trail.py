@@ -60,6 +60,9 @@ class TrailArtist(Artist):
     turn_tol = 0.08
     max_points = 900
     dynamic = ("stroke_width", "opacity", "stroke_color")
+    #: A trail draws a history, not the node: it keeps the path up to the
+    #: moment the node stopped existing, and drops the samples after it.
+    follows = False
 
     def __init__(self, subject, *, name="trail", **style):
         super().__init__(subject, name=name, **style)

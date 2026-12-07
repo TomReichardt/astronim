@@ -1007,6 +1007,13 @@ to reach what it draws.  An artist added after `view.add_to(scene)` is
 pinned to the camera straight away if it is a billboard or HUD artist,
 and `view.remove_artist` unpins it again.
 
+An artist stops drawing when its subject stops existing, and the view
+does that for you: `update_from_frame` never has to check.  Set
+`follows = False` on an artist that draws something *other* than the
+subject itself -- a trail keeps the path up to the node's death, and a
+shockwave outlives the star it is centred on -- so it is not hidden with
+it.
+
 #### Wrapping a plain manim mobject
 
 If you do not need a class, `on_frame` wraps any mobject in an artist

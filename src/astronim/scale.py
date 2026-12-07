@@ -139,20 +139,35 @@ def _extent_values(system, t, body_scale):
     The separation column comes from each placement's own
     :meth:`~astronim.placements.base.Placement.extent`, so this function stays
     generic.
+
+    A node that is not active at a sample contributes nothing at that sample:
+    its radius and its reach are zeroed.  A node in a ``Switch`` stage that is
+    not current is still *placed*, so without the mask its position would widen
+    the extent for an era in which it is not drawn.  The mask is per sample, so
+    a node that exists for part of the animation still counts for that part.
+
+    A placement's own lengths are masked by its group's activity for the same
+    reason: a stage that is never drawn must not set the scale.
     """
     from .bodies import Body
 
     t = np.atleast_1d(np.asarray(t, dtype=float))
-    cols = []
-    for p in getattr(system, "placements", ()):
-        cols.extend(p.extent(system, t))
-    for b in system.nodes_of(Body):
-        cols.append(np.asarray(b.props["radius"](t), dtype=float) * body_scale)
     # Positions are already in the units the geometry produces.
     frame = system.evaluate(system.time_map.inverse(t), with_props=False)
+    cols = []
+    for p in getattr(system, "placements", ()):
+        group = getattr(p, "group", None)
+        mask = frame.active.get(group) if group is not None else None
+        for c in p.extent(system, t):
+            c = np.asarray(c, dtype=float)
+            cols.append(np.where(mask, c, 0.0) if mask is not None else c)
+    for b in system.nodes_of(Body):
+        r = np.asarray(b.props["radius"](t), dtype=float) * body_scale
+        cols.append(np.where(frame.active[b], r, 0.0))
     reach = np.zeros(t.shape, dtype=float)
-    for p in frame.pos.values():
-        reach = np.maximum(reach, np.linalg.norm(np.asarray(p, dtype=float), axis=-1))
+    for node, p in frame.pos.items():
+        d = np.linalg.norm(np.asarray(p, dtype=float), axis=-1)
+        reach = np.maximum(reach, np.where(frame.active[node], d, 0.0))
     cols.append(reach)
     if not cols:
         return np.ones((t.size, 1))

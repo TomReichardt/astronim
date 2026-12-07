@@ -62,7 +62,7 @@ class SphereArtist(Artist):
         style = self.now(frame)
         r = drawn_radius(float(st.radius) * style["radius_scale"], self.min_radius)
         col = to_manim_color(st.props[self.fill_key])
-        op = float(np.clip(st.props[self.opacity_key], 0, 1)) * (1.0 if bool(st.active) else 0.0)
+        op = float(np.clip(st.props[self.opacity_key], 0, 1))
         glow = float(style["glow"])
         self.disc.scale_to_fit_width(2.0 * r).move_to(st.pos)
         self.disc.set_fill(col, opacity=op)

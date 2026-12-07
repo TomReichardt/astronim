@@ -1269,7 +1269,7 @@ class TestReleasedOrbit:
         view = SystemView(sys)
         wave = view.find("Supernova(b at t=50)", "shockwave")[0]
         frame = sys.evaluate(0.55)
-        assert float(frame.get_node_state(star).radius) == 0.0
+        assert not bool(frame.get_node_state(star).active)
         assert wave.shown(frame)
 
     def test_a_plain_orbit_group_keeps_its_artists_visible(self):

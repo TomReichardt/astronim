@@ -152,11 +152,14 @@ class TestTypeIa:
         for node, pos in fr.pos.items():
             assert np.all(np.isfinite(pos)), node.name
 
-    def test_the_destroyed_star_has_no_mass_or_radius(self):
+    def test_the_destroyed_star_stops_existing(self):
+        # ``exists`` is the one statement; radius and opacity are left alone.
         sysm, binary, donor, wd, orbit = _type_ia()
         t = T_END + 1e-9
+        assert not wd.exists_at(t).any()
         assert float(wd.mass_at(t)) == 0.0
-        assert float(wd.props["radius"](t)) == 0.0
+        assert float(wd.props["radius"](t)) == 0.1
+        assert float(wd.props["opacity"](t)) == 1.0
 
     def test_orbit_of_finds_the_orbit_through_the_composite(self):
         sysm, binary, donor, wd, orbit = _type_ia()
@@ -194,8 +197,11 @@ class TestNothingRemains:
         sysm = System(star, TimeMap.linear(0.0, 1.0), events=[boom])
         assert float(star.mass_at(0.4)) == 2.0
         assert float(star.mass_at(0.6)) == 0.0
-        assert float(star.props["radius"](0.6)) == 0.0
-        assert float(star.props["opacity"](0.6)) == 0.0
+        assert star.exists_at(0.4).all()
+        assert not star.exists_at(0.6).any()
+        # The props are not stepped: ``exists`` is the whole statement.
+        assert float(star.props["radius"](0.6)) == 0.5
+        assert float(star.props["opacity"](0.6)) == 1.0
         assert np.all(np.isfinite(sysm.evaluate(0.9).pos[star]))
 
     def test_a_remnant_still_steps(self):

@@ -82,4 +82,4 @@ class RateArtist(Artist):
         p = st.pos
         r = drawn_radius(float(st.radius), 0.03)
         self.text.move_to([float(p[0]), float(p[1]) + r + style["gap"], 0.0])
-        self.text.set_opacity(1.0 if bool(st.active) else 0.0)
+        self.text.set_opacity(1.0)

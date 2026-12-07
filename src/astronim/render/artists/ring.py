@@ -88,7 +88,7 @@ class RingArtist(Artist):
         inner, outer = self._radii(r, frame.scale)
         self.ann.set_points(self._shape(inner, outer))
         self.ann.move_to(centre)
-        self.ann.set_fill(col, opacity=r.opacity if bool(st.active) else 0.0)
+        self.ann.set_fill(col, opacity=r.opacity)
         glow = float(style["glow"])
         if glow > 0:
             width = outer - inner
@@ -96,6 +96,6 @@ class RingArtist(Artist):
                 self._shape(inner - glow * width, outer + glow * width),
             )
             self.halo.move_to(centre)
-            self.halo.set_fill(col, opacity=0.22 * r.opacity if bool(st.active) else 0.0)
+            self.halo.set_fill(col, opacity=0.22 * r.opacity)
         else:
             self.halo.set_fill(opacity=0.0)

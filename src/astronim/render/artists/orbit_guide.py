@@ -48,7 +48,6 @@ class OrbitGuideArtist(Artist):
     def update_from_frame(self, frame):
         g = frame.system.resolve(self.subject)
         style = self.now(frame)
-        on = bool(frame.get_node_state(g).active)
         mech = self.placement
         # more vertices for eccentric ellipses, whose periapsis end curves tightly
         e = float(mech.orbit_state(g, frame.progress)["e"])
@@ -58,4 +57,4 @@ class OrbitGuideArtist(Artist):
         opacity = style["opacity"]
         for curve, pts in zip(self.curves, mech.orbit_curve(g, frame.progress, n), strict=False):
             curve.set_points_as_corners(frame.to_scene(pts))
-            curve.set_stroke(col, width=width, opacity=opacity if on else 0.0)
+            curve.set_stroke(col, width=width, opacity=opacity)

@@ -291,13 +291,14 @@ class System:
         ctx : PlacementContext
             The evaluation state, centred on ``node``'s barycentre.
         """
+        active = ctx.active & node.exists_at(ctx.t)
         c = ctx.c + self._offset(node, ctx.t)
-        ctx.pos[node], ctx.act[node] = c, ctx.active
+        ctx.pos[node], ctx.act[node] = c, active
         if isinstance(node, Switch):
             for i, st in enumerate(node.stages):
-                self._place(st, ctx.at(c, ctx.active & node.stage_active(i, ctx.t)))
+                self._place(st, ctx.at(c, active & node.stage_active(i, ctx.t)))
         else:
-            here = ctx.at(c)
+            here = ctx.at(c, active)
             centres = node.layout_children(here)
             children = node.children()
             if set(centres) != set(children):

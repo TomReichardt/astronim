@@ -13,10 +13,6 @@ from .base import Event
 
 __all__ = ["Supernova"]
 
-#: Properties stepped to zero when nothing remains.  ``opacity`` is what makes a
-#: body visible, so it has to go with the mass and the radius.
-_GONE = ("mass", "radius", "opacity")
-
 
 class Supernova(Event):
     """A star loses mass in an instant, or is destroyed outright.
@@ -30,10 +26,12 @@ class Supernova(Event):
 
     A lone star needs no response; the mass simply steps.
 
-    Pass ``mass=None`` when nothing remains: the star's mass, radius and opacity
-    all step to zero, so it stops being drawn.  A total disruption ends the
-    orbit, so ``mass_loss`` refuses it -- use ``placement.then(t, Free())``
-    instead.
+    Pass ``mass=None`` when nothing remains: the star stops existing, which is
+    one statement about the node rather than a set of properties stepped to
+    zero.  A node that does not exist is inactive, contributes no mass and is
+    not drawn, so its radius and opacity are left alone.  A total disruption
+    ends the orbit, so ``mass_loss`` refuses it -- use
+    ``placement.then(t, Free())`` instead.
 
     Parameters
     ----------
@@ -81,8 +79,7 @@ class Supernova(Event):
         # Before this event's own step, so a simultaneous event sees the old value.
         self.mass_before = float(as_quantity(self.star.props["mass"])(self.t))
         if self.mass is None:
-            for key in _GONE:
-                self.star.update(key, lambda q: q.then(self.t, 0.0), source=self)
+            self.star.update("exists", lambda q: q.then(self.t, False), source=self)
             return
         if not self.mass < self.mass_before:
             raise ValueError("mass must be less than the star's mass at t")

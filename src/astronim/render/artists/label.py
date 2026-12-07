@@ -54,4 +54,4 @@ class LabelArtist(Artist):
             self.text.font_size = size
         self.text.set_color(to_manim_color(parse_color(style["stroke_color"])))
         self.text.move_to(p + UP * (r + gap + self.text.height / 2))
-        self.text.set_opacity(1.0 if bool(st.active) else 0.0)
+        self.text.set_opacity(1.0)

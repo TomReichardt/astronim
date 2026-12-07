@@ -322,9 +322,16 @@ class Artist(VGroup):
         mobject's children and so cannot be changed after construction.
     subject : Node, Event or None
         What this artist draws, set from the first positional argument.
+    follows : bool
+        Whether this artist stops drawing when its subject stops existing.
+        True for anything that draws the subject *itself*; False for an artist
+        that draws a history or an aftermath, which outlives the node it is
+        anchored to.  The view hides a non-existent subject in one place, so an
+        artist that draws the subject needs no check of its own.
     """
 
     visible = True
+    follows = True
     space = "world"
     dynamic = ()
 
