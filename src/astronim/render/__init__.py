@@ -45,6 +45,7 @@ from .artists import (
     RingArtist,
     ShockwaveArtist,
     SphereArtist,
+    StarArtist,
     StarfieldArtist,
     StreamArtist,
     StreamParticlesArtist,
@@ -52,7 +53,7 @@ from .artists import (
     WavefrontArtist,
 )
 from .assembly import assemble
-from .base import Artist, Wrapped, on_frame, pin_to_frame, resolve, sample_path, to_manim_color
+from .base import Artist, Wrapped, flat3, on_frame, pin_to_frame, resolve, sample_path, to_manim_color, vec3
 from .defaults import DEFAULT_KINDS
 from .view import DEFAULT_FRAME, SystemView, play_progress
 
@@ -70,9 +71,12 @@ __all__ = [
     "resolve",
     "sample_path",
     "to_manim_color",
+    "vec3",
+    "flat3",
     "pin_to_frame",
     # Concrete artists
     "SphereArtist",
+    "StarArtist",
     "TrailArtist",
     "OrbitGuideArtist",
     "BarycentreArtist",

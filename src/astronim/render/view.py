@@ -40,7 +40,8 @@ from manim import ValueTracker, VGroup, linear
 
 from ..scale import fit_scale
 from .assembly import assemble
-from .base import Artist, pin_to_frame, unpin_from_frame
+from .base import Artist, _style_names, camera_axes, pin_to_frame, unpin_from_frame
+from .defaults import EVENT_OVERRIDES
 
 __all__ = ["SystemView", "Selection", "play_progress", "DEFAULT_FRAME"]
 
@@ -59,11 +60,16 @@ class Selection(list):
     def set(self, **attrs):
         """Set style attributes on every artist in the selection.
 
-        Only attributes the artist declares as style are accepted, and only ones
-        that are *not* callable.  That second check is what stops
-        ``set(scale=2.0)`` from quietly replacing manim's ``Mobject.scale``
-        method with a number -- the same hazard that made the view's own unit
-        conversion a ``unit`` rather than a ``scale``.
+        Only attributes the artist declares as style are accepted.  That check is
+        what stops ``set(scale=2.0)`` from quietly replacing manim's
+        ``Mobject.scale`` method with a number -- the same hazard that made the
+        view's own unit conversion a ``unit`` rather than a ``scale``.
+
+        A value may be a plain value, a :class:`~astronim.quantities.Quantity` or
+        any callable ``t -> value``, exactly as in the constructor.  Testing the
+        *current* value for callability would be wrong: a dynamic style that has
+        already been set to a ``Quantity`` is callable, and could then never be
+        set again.
 
         Parameters
         ----------
@@ -78,13 +84,12 @@ class Selection(list):
         Raises
         ------
         AttributeError
-            If an artist has no such style attribute, or if the attribute is a
-            method.
+            If an artist has no such style attribute.
         """
         for artist in self:
+            allowed = _style_names(type(artist))
             for name, value in attrs.items():
-                current = getattr(artist, name, None)
-                if not hasattr(artist, name) or callable(current):
+                if name not in allowed:
                     raise AttributeError(f"{type(artist).__name__} has no style attribute {name!r}")
                 setattr(artist, name, value)
         return self
@@ -133,6 +138,7 @@ class SystemView(VGroup):
         kinds=None,
         *,
         placement_kinds=None,
+        overrides=None,
         progress: float = 0.0,
         unit: float | None = None,
         **kwargs,
@@ -145,7 +151,7 @@ class SystemView(VGroup):
         # already a method on ``Mobject``.
         self.unit = float(fit_scale(system) if unit is None else unit)
         self._scene = None
-        self.by_key = assemble(system, kinds, placement_kinds)
+        self.by_key = assemble(system, kinds, placement_kinds, EVENT_OVERRIDES if overrides is None else overrides)
         self.artists = []
         for artist in self.by_key.values():  # order is draw order
             self._mount(artist)
@@ -433,6 +439,10 @@ class SystemView(VGroup):
         """
         frame = self.system.evaluate(self.progress.get_value())
         frame.scale = self.unit
+        # The camera's screen axes, so a billboard artist draws in the plane the
+        # viewer actually sees.  Face-on before the view joins a scene, and on a
+        # plain 2D camera, which has no rotation to read.
+        frame.right, frame.up = camera_axes(getattr(self._scene, "camera", None))
         for artist in self.artists:
             if artist.follows and not self._subject_exists(artist, frame):
                 artist.set_opacity(0.0)

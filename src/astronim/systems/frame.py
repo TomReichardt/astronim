@@ -10,7 +10,7 @@ Keeping the lookups here rather than on ``System`` means an artist never needs
 the tree: it is handed a frame and nothing else.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -106,6 +106,11 @@ class Frame:
         :meth:`System.evaluate` carries ``1.0``;
         :class:`~astronim.render.view.SystemView` sets this to its own unit
         before handing the frame to the artists.
+    right, up : ndarray
+        The camera's screen axes, as unit 3-vectors.  An artist that draws a
+        flat shape facing the viewer projects onto these.  They default to the
+        face-on axes, so a frame evaluated without a camera still draws
+        correctly when the camera looks straight down ``-z``.
     """
 
     system: "System"
@@ -116,6 +121,8 @@ class Frame:
     radius: dict
     props: dict
     scale: float = 1.0
+    right: np.ndarray = field(default_factory=lambda: np.array([1.0, 0.0, 0.0]))
+    up: np.ndarray = field(default_factory=lambda: np.array([0.0, 1.0, 0.0]))
 
     def get_node_state(self, ref) -> NodeState:
         """Everything this frame knows about one node.

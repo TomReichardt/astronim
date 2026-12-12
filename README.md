@@ -694,9 +694,9 @@ custom `Artist` for the common cases:
 
 | Artist | Draws |
 | --- | --- |
-| `StreamArtist(source, target, rate)` | the stream as a filled ribbon between two offset curves |
-| `StreamParticlesArtist(source, target, rate)` | particles riding that ribbon |
-| `AccretionDiskArtist(source, target, rate)` | the disk the material settles into |
+| `StreamArtist(subject, path, rate)` | the stream as a filled ribbon along a path |
+| `StreamParticlesArtist(subject, path, rate)` | particles riding that ribbon |
+| `AccretionDiskArtist(subject, target, rate)` | the disk the material settles into |
 
 All of them take the event *rate* (a `Quantity`, e.g.
 `donor.props["mass"].rate()`) and normalise it by its own peak, so they
@@ -705,45 +705,85 @@ the event is happening:
 
 ```python
 from astronim.render import AccretionDiskArtist, StreamArtist, StreamParticlesArtist
+from astronim.render.artists import roche_path
 
 mdot = donor.props["mass"].rate()
-view.add_artist(transfer, "stream", StreamArtist("donor", "accretor", mdot, z_index=-1))
-view.add_artist(transfer, "particles", StreamParticlesArtist("donor", "accretor", mdot, z_index=-1))
-view.add_artist(transfer, "disk", AccretionDiskArtist("donor", "accretor", mdot, z_index=-1))
+path = roche_path(donor, accretor)
+view.add_artist(transfer, "stream", StreamArtist(donor, path, mdot, z_index=-1))
+view.add_artist(transfer, "particles", StreamParticlesArtist(donor, path, mdot, z_index=-1))
+view.add_artist(transfer, "disk", AccretionDiskArtist(donor, accretor, mdot, z_index=-1))
 ```
+
+The stream's **subject** is the body it comes out of, and its **path**
+is a callable `frame -> (N, 3)` giving the centreline in scene units.
+`roche_path` is the ballistic Roche-lobe trajectory; any callable will
+do, so a comet tail or a jet is the same artist with a different path.
 
 The ribbon is the region between the centreline offset by `+half_width`
-and by `-half_width`, where the half-width is `width` at the wide end
-and tapers to a point at the other.  By default the wide end is the
-*source*, so the stream leaves the donor as a broad mouth and narrows
-into the accretor; pass `wide="target"` for the mirror image.
-`layers` nested ribbons give it a soft edge, since manim fills are flat.
+and by `-half_width`.  The half-width is `mouth` at the start and
+narrows to `tip` at the end, following
+`tip + (mouth - tip) * (1 - v) ** taper`; both default to a fraction of
+the path's length, so the stream keeps its proportions as the orbit
+widens.  `shells` is a tuple of `(width fraction, opacity)` pairs, one
+per nested ribbon, which gives the stream a soft edge — manim fills are
+flat, so a single polygon would look like a cut-out.
 
-The ribbon runs from the source's centre to the target's rather than
-being cut back to their surfaces, so its flat end caps are hidden
-inside the bodies.  Give it a negative `z_index` so it draws behind
-them:
+The ribbon runs from the subject's centre rather than being cut back to
+its surface, so its flat end cap is hidden inside the star.  Give it a
+negative `z_index` so it draws behind the body:
 
 ```python
-view.add_artist(transfer, "stream", StreamArtist("donor", "accretor", mdot, z_index=-1))
+view.add_artist(transfer, "stream", StreamArtist(donor, path, mdot, z_index=-1))
 ```
 
-Each of the `layers` stops a little short of the one outside it and
-tapers to a point over that last stretch, so the stream feathers out
-into the disk instead of ending on a flat cap.  `trim` sets how much
-shorter each layer is.
+`tip` is what the stream ends on.  It defaults to a small fraction of the
+path's length rather than zero, so the ribbon has a narrow flat end
+instead of a degenerate point; put the end inside the disk and the cap
+is hidden.  `feather` is separate: it is the length over which a stream
+that has *stopped* being fed drains away, tapering its upstream end to a
+point rather than vanishing all at once.
+
+`shape=` is how the stream joins the star.  Pass the same shape function
+the star is drawn with and the union joins the ribbon to the outline the
+viewer actually sees, rather than to a second projection of it:
+
+```python
+from astronim.render.artists import roche_shape
+
+shape = roche_shape(donor, accretor)
+view.add_artist(transfer, "stream", StreamArtist(donor, path, mdot, shape=shape, z_index=-1))
+```
 
 `StreamParticlesArtist` scatters its particles across the ribbon's
 width, using a fixed random offset per particle so the scatter is
-identical on every frame.  Pass it the same `width`, `taper` and `wide`
+identical on every frame.  Pass it the same `mouth`, `tip` and `taper`
 as the ribbon so the particles stay inside the band, and keep its
-`color` clearly brighter than the ribbon — a particle only a shade
-lighter than the stream it rides is invisible.
+`stroke_color` clearly brighter than the ribbon — a particle only a
+shade lighter than the stream it rides is invisible.
 
 A particle's position along the stream is the *cumulative integral* of
 the rate, which makes all of these artists stateless: any progress value
 gives the same picture, so scrubbing to an arbitrary frame is exact and
 nothing drifts between frames.
+
+#### A stream between anything
+
+Nothing above is specific to Roche lobes.  A straight line is a path:
+
+```python
+import numpy as np
+from astronim.render import StreamArtist
+
+def jet(frame):
+    """A straight line from the subject, 2 units long, in scene units."""
+    start = np.asarray(frame.get_node_state(star).pos)
+    return start + np.linspace(0.0, 2.0, 40)[:, None] * np.array([1.0, 0.0, 0.0])
+
+view.add_artist(view, "jet", StreamArtist(star, jet, rate, stroke_color="#8fd0ff"))
+```
+
+The artist asks the frame for the subject's position each frame, so the
+jet follows the star without any further wiring.
 
 #### The stream is a real trajectory
 
@@ -1072,6 +1112,96 @@ notion of animation progress.  To query the tree by node type, use
 ``system.nodes_of(Body)`` (or any node class) rather than a growing
 set of type-specific attributes.
 
+## Writing your own visualisation
+
+The Roche-lobe picture in `mass_transfer.py` is built in three layers, and
+each one is usable on its own.  Follow it down and you can build any
+picture you like without reading the rest of the library.
+
+```
+  roche.py            shapes.py              artists/roche.py
+  ────────            ─────────              ────────────────
+  numbers -> numbers  numbers -> polygons    polygons -> mobjects
+  roche_lobe(q)       silhouette(pts)        roche_shape(...)
+  roche_curve(...)    union_outline(...)     roche_path(...)
+       │                    │                       │
+       └── numpy, scipy ────┘                       └── manim
+```
+
+The third column is the join: `roche_shape` and `roche_path` are factories
+that return a `frame -> ...` callable, which is what an artist takes.  They
+are the only place the two halves meet.
+
+**1. The physics is a pure function of numbers.**  `roche_lobe(q)` takes a
+mass ratio and returns the lobe's shape as a surface of points; `roche_curve`
+takes masses and radii and returns the ballistic trajectory.  Neither knows
+about a `System`, a `Frame` or manim, so you can call them in a notebook and
+plot the result with anything.
+
+**2. Turning points into shapes is numpy and shapely.**  `silhouette` projects
+a 3-D point cloud to the outline you see from the camera; `union_outline`
+merges two outlines into one.  Both take and return `(M, 2)` arrays.  Nothing
+here imports manim either.
+
+**3. An artist owns a fixed set of polygons.**  It builds them once, in
+`__init__`, as offsets from an `anchor`, and re-points them each frame.  It
+never adds or removes a submobject, because manim fixes the family at
+construction.  `StarArtist` and `StreamArtist` are both this shape:
+
+```python
+import numpy as np
+from manim import VMobject
+
+from astronim.render import Artist, flat3, to_manim_color, vec3
+from astronim.render.shapes import ANCHORS, bezier_points, unit_circle
+
+
+class HaloArtist(Artist):
+    """A ring around a body, sized from its radius."""
+
+    space = "billboard"
+    dynamic = ("reach",)
+    reach = 1.5
+
+    def __init__(self, subject, **style):
+        super().__init__(subject, name="halo", **style)
+        self.anchor = np.zeros(3)
+        self.poly = VMobject(stroke_width=0)
+        self.add(self.poly)
+
+    def update_from_frame(self, frame):
+        st, style = frame.get_node_state(self.subject), self.now(frame)
+        self.anchor = vec3(st.pos)
+        radius = float(st.radius) * float(style["reach"])
+        offsets = radius * unit_circle(ANCHORS)
+        self.poly.set_points(flat3(bezier_points(offsets)))
+        self.poly.set_fill(to_manim_color(st.props["color"]), opacity=0.3)
+```
+
+Three things make it work.  The subject is the **first positional argument**
+and the base class stores it as `self.subject`.  Every point is placed as
+`anchor + (ox, oy, 0)`, because manim's camera adds `project(center) - center`
+and the centre must be the anchor itself.  And `dynamic` lists the style
+attributes that may be a callable `frame -> value`; read them through
+`self.now(frame)`, which has already resolved the callable.
+
+**Registering it.**  Three ways, in increasing order of locality:
+
+| Where | For |
+| --- | --- |
+| `DEFAULT_KINDS` in `render/defaults.py` | every view should draw it |
+| `EVENT_OVERRIDES` in the same file | every view should draw it *for one event type* |
+| `view.add_artist(subject, name, make)` | one script, one picture |
+
+`add_artist` takes a class, a factory `subject -> Artist`, or a ready-made
+instance — the last is how you add an artist that needs more than one subject,
+like a stream that needs a donor, an accretor and a rate.  Use
+`replace_artist` to swap a default rather than drawing a second copy of it.
+
+`examples/custom_visualisation.py` is the whole of this in 59 lines: a
+`StreamArtist` with a path of its own, and a `StarArtist` whose `fill` is a
+`ValueTracker`, so the donor swells over its lobe while the masses stay put.
+
 ## Example Scripts
 
 | Script | Demonstrates |
@@ -1083,6 +1213,7 @@ set of type-specific attributes.
 | `mass_transfer.py` | Roche-lobe overflow: events, `window`/`ramp`/`rate` |
 | `ring_planet.py` | Planet with concentric rings (`ConcentricGroup`) |
 | `custom_artists.py` | Choosing which artists a view draws |
+| `custom_visualisation.py` | A stream and a swelling star, built by hand |
 | `scaling.py` | Every scaling option, side by side |
 
 ## Development

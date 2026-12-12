@@ -53,7 +53,7 @@ def _nearest(table, subject):
     return next((table[c] for c in type(subject).__mro__ if c in table), {})
 
 
-def assemble(system, kinds=None, placement_kinds=None):
+def assemble(system, kinds=None, placement_kinds=None, overrides=None):
     """Build the artists that draw ``system``.
 
     Parameters
@@ -68,6 +68,12 @@ def assemble(system, kinds=None, placement_kinds=None):
         Replacement entries for the artists a group gets from its placement's
         type, keyed by placement class.  Separate from ``kinds`` because these
         factories take ``(group, placement)`` rather than ``(subject,)``.
+    overrides : dict, optional
+        Entries keyed by *event* type that replace one body artist, e.g.
+        ``{MassTransfer: {"sphere": factory}}``.  Applied last, so an event can
+        change how a body it involves is drawn without the body's own type
+        knowing about the event.
+
     Returns
     -------
     dict
@@ -93,4 +99,40 @@ def assemble(system, kinds=None, placement_kinds=None):
                     )
                 make, kwargs = _split(spec)
                 out[(node, name)] = make(node, leaf, **kwargs)
+    _apply_overrides(out, system, overrides or {})
     return out
+
+
+def _apply_overrides(out, system, overrides):
+    """Let each event replace one body artist, in place.
+
+    An override names a ``(subject, name)`` entry that must already exist.  Two
+    events on the *same* subject may both claim it only if they agree on the
+    companion: then they want the same artist, and building it twice would
+    leave the second one dead.  Two events naming *different* companions want
+    different shapes for one star, which no single artist can be, so that
+    raises rather than letting the first event win in silence.
+    """
+    claimed = {}
+    for event in system.events:
+        # Exact type, not the MRO: an override names one event class, and
+        # walking the MRO would let ``MassTransfer`` claim every ``Event``.
+        for name, entry in overrides.get(type(event), {}).items():
+            subject = getattr(event, "donor", None)
+            if subject is None or (subject, name) not in out:
+                raise ValueError(f"{type(event).__name__} overrides {name!r}, but no such artist exists")
+            companion = getattr(event, "accretor", None)
+            if (subject, name) in claimed:
+                first = claimed[(subject, name)]
+                if first.accretor is not companion:
+                    raise ValueError(
+                        f"{subject.name!r} is drawn as {name!r} by both "
+                        f"{first.name!r} and {event.name!r}, which name different companions "
+                        f"({first.accretor.name!r} and {companion.name!r}); one star cannot be two lobes"
+                    )
+                continue
+            claimed[(subject, name)] = event
+            make, kwargs = _split(entry)
+            # The factory takes the event: it needs the companion to build the
+            # lobe, and the subject alone does not know about it.
+            out[(subject, name)] = make(event, **kwargs)

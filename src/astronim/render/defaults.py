@@ -34,12 +34,16 @@ from .artists import (
     RingArtist,
     ShockwaveArtist,
     SphereArtist,
+    StarArtist,
     StreamArtist,
     StreamParticlesArtist,
     TrailArtist,
+    roche_path,
+    roche_shape,
+    roche_widths,
 )
 
-__all__ = ["DEFAULT_KINDS", "PLACEMENT_KINDS"]
+__all__ = ["DEFAULT_KINDS", "EVENT_OVERRIDES", "PLACEMENT_KINDS"]
 
 
 def _trail(index):
@@ -86,12 +90,37 @@ def _shockwave(event, **style):
 
 def _stream(event, **style):
     """The ribbon of material flowing from the donor to the accretor."""
-    return StreamArtist(event.donor, event.accretor, event.rate, **style)
+    mouth, tip = roche_widths(event.donor, event.accretor)
+    # Behind the donor: the path starts at the donor's centre so the ribbon
+    # emerges from inside the star, which only works if the star is drawn over
+    # it.  Without this the head is a bare stub across the star's face.
+    style.setdefault("z_index", -1)
+    return StreamArtist(
+        event.donor,
+        roche_path(event.donor, event.accretor),
+        event.rate,
+        # The same shape the donor is drawn with, so the union joins the ribbon
+        # to the star the viewer sees rather than to its full lobe.
+        shape=roche_shape(event.donor, event.accretor),
+        mouth=mouth,
+        tip=tip,
+        **style,
+    )
 
 
 def _particles(event, **style):
-    """The dots riding the stream."""
-    return StreamParticlesArtist(event.donor, event.accretor, event.rate, **style)
+    """The dots riding the stream, sized to match the ribbon."""
+    mouth, tip = roche_widths(event.donor, event.accretor)
+    # Behind the donor for the same reason as the ribbon they ride.
+    style.setdefault("z_index", -1)
+    return StreamParticlesArtist(
+        event.donor,
+        roche_path(event.donor, event.accretor),
+        event.rate,
+        mouth=mouth,
+        tip=tip,
+        **style,
+    )
 
 
 def _disk(event, **style):
@@ -101,6 +130,15 @@ def _disk(event, **style):
         event.accretor,
         event.rate,
         **{"stroke_color": "#ffb347", **style},
+    )
+
+
+def _roche_donor(event, **style):
+    """The donor drawn as its Roche lobe, so the stream leaves a real surface."""
+    return StarArtist(
+        event.donor,
+        shape=roche_shape(event.donor, event.accretor),
+        **{"glow": 0.4, **style},
     )
 
 
@@ -116,6 +154,11 @@ DEFAULT_KINDS = {
     Supernova: {"shockwave": _shockwave},
     MassTransfer: {"stream": _stream, "particles": _particles, "disk": _disk},
 }
+
+#: Body artists an event replaces, keyed by event type.  A mass transfer
+#: reshapes its donor into a Roche lobe, which the donor's own type cannot know
+#: about: the shape depends on the companion.
+EVENT_OVERRIDES = {MassTransfer: {"sphere": _roche_donor}}
 
 #: Extra artists a group gets from the *type of its placement*, keyed by
 #: placement class.  A group is a plain ``Group``, so the orbit's artists cannot

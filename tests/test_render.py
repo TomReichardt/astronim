@@ -4,8 +4,10 @@ import copy
 
 import numpy as np
 import pytest
+from shapely import Polygon
 
 from astronim import Body, Moon, OrbitGroup, Planet, Quantity, Ring, Star, System, TimeMap
+from astronim.events import MassTransfer
 from astronim.nodes import Group
 from astronim.render import (
     AccretionDiskArtist,
@@ -14,14 +16,17 @@ from astronim.render import (
     LabelArtist,
     OrbitGuideArtist,
     SphereArtist,
+    StarArtist,
     StreamArtist,
     StreamParticlesArtist,
     SystemView,
     assemble,
     on_frame,
 )
-from astronim.render.artists.stream import _centreline, _ribbon
-from astronim.render.base import vec3
+from astronim.render.artists.roche import H0, TIP_RATIO, roche_path, roche_shape, roche_widths
+from astronim.render.base import binary_frame, flat3, vec3
+from astronim.render.defaults import _roche_donor
+from astronim.roche import roche_curve, roche_lobe
 
 
 class _StubArtist(Artist):
@@ -155,12 +160,12 @@ class TestAssembly:
         assert widths[1] > widths[0]
 
     def test_a_structural_attribute_is_not_dynamic(self):
-        # ``layers`` sizes the children, so it is read once in ``__init__``.
+        # ``shells`` sizes the children, so it is read once in ``__init__``.
         from astronim.render import StreamArtist, StreamParticlesArtist
 
-        assert "layers" not in StreamArtist.dynamic
+        assert "shells" not in StreamArtist.dynamic
         assert "n_particles" not in StreamParticlesArtist.dynamic
-        assert "stroke_width" in StreamArtist.dynamic
+        assert "taper" in StreamArtist.dynamic
 
     def test_a_callable_dynamic_attribute_is_resolved_once(self):
         # ``now`` resolves the callable; an artist must not call the result again.
@@ -439,6 +444,37 @@ class TestRegistry:
         assert not view.find(star, "label")[0].shown(sys.evaluate(0.0))
         assert view.find(star, "label")[0].shown(sys.evaluate(1.0))
 
+    def test_a_style_may_be_a_value_tracker(self):
+        # A tracker is not callable but has ``get_value``, so ``resolve`` must
+        # test for both.  This is what lets ``play(tracker.animate...)``
+        # animate a style.
+        from manim import ValueTracker
+
+        from astronim.render.base import resolve
+
+        star = Star("s", mass=1.0)
+        sys = System(OrbitGroup(star, Body("b"), sep=10.0, name="bin"), TimeMap.linear(0.0, 100.0))
+        tracker = ValueTracker(0.25)
+        assert np.isclose(resolve(tracker, sys.evaluate(0.0)), 0.25)
+        tracker.set_value(0.75)
+        assert np.isclose(resolve(tracker, sys.evaluate(1.0)), 0.75)
+
+    def test_a_plain_value_is_returned_unchanged(self):
+        from astronim.render.base import resolve
+
+        star = Star("s", mass=1.0)
+        sys = System(OrbitGroup(star, Body("b"), sep=10.0, name="bin"), TimeMap.linear(0.0, 100.0))
+        assert resolve(0.4, sys.evaluate(0.0)) == 0.4
+
+    def test_a_quantity_is_still_resolved_as_a_callable(self):
+        # A Quantity is callable and has no ``get_value``; the tracker branch
+        # must not shadow it.
+        from astronim.render.base import resolve
+
+        star = Star("s", mass=1.0)
+        sys = System(OrbitGroup(star, Body("b"), sep=10.0, name="bin"), TimeMap.linear(0.0, 100.0))
+        assert np.isclose(resolve(Quantity.ramp(0.0, 100.0, 0.2, 1.0), sys.evaluate(1.0)), 1.0)
+
     def test_remove_artist_removes_one_artist(self):
         sys = _binary()
         a = sys.get_node_by_name("a")
@@ -481,6 +517,20 @@ class TestRegistry:
         view = SystemView(_binary())
         with pytest.raises(AttributeError, match="scale"):
             view.find(SphereArtist).set(scale=2.0)
+
+    def test_set_accepts_a_quantity(self):
+        # A dynamic style may be a Quantity, exactly as in the constructor.
+        view = SystemView(_binary())
+        view.find(SphereArtist).set(glow=Quantity.ramp(0.0, 100.0, 0.2, 1.0))
+        assert isinstance(view.find(SphereArtist)[0].glow, Quantity)
+
+    def test_set_can_replace_a_quantity(self):
+        # Testing the *current* value for callability would reject this: a
+        # Quantity is callable, so the artist could never be restyled again.
+        view = SystemView(_binary())
+        view.find(SphereArtist).set(glow=Quantity.ramp(0.0, 100.0, 0.2, 1.0))
+        view.find(SphereArtist).set(glow=0.7)
+        assert view.find(SphereArtist)[0].glow == 0.7
 
     def test_set_refuses_an_unknown_attribute(self):
         view = SystemView(_binary())
@@ -551,6 +601,18 @@ def _transfer_system():
     return System(g, TimeMap.linear(0.0, 100.0))
 
 
+def _transfer_event():
+    """The same binary, with the mass transfer declared as an event.
+
+    The event is what makes the donor a Roche lobe, so a test about the defaults
+    needs it; a test about the stream alone does not.
+    """
+    donor, accretor = Body("donor", 2.0, radius=0.3), Body("accretor", 1.0, radius=0.2)
+    g = OrbitGroup(donor, accretor, sep=10.0, name="bin")
+    tr = MassTransfer(donor, accretor, start=30.0, stop=70.0, amount=0.5)
+    return System(g, TimeMap.linear(0.0, 100.0), events=[tr])
+
+
 def _projected(view):
     """The frame as the artists see it: positions already in scene units."""
     frame = view.system.evaluate(view.progress.get_value())
@@ -571,197 +633,475 @@ def _solo(view, *artists):
     return view
 
 
-def _disk_line(r_acc, q=0.5, with_sep=False):
-    """The stream centreline for a binary with the given accretor radius.
+def _straight_path(frame):
+    """A path with no Roche code in it: a straight line from the donor."""
+    p0 = vec3(frame.get_node_state(frame.system.get_node_by_name("donor")).pos)
+    p2 = vec3(frame.get_node_state(frame.system.get_node_by_name("accretor")).pos)
+    return p0 + np.linspace(0.0, 1.0, 60)[:, None] * (p2 - p0)
 
-    ``q`` is the accretor-to-donor mass ratio at the midpoint of the episode.
-    With ``with_sep`` the projected separation is returned too.
-    """
-    done = Quantity.ramp(30.0, 70.0, 0.0, 1.0)
-    donor = Body("donor", 2.0 - 0.5 * done, radius=0.3)
-    accretor = Body("accretor", q * (2.0 - 0.5 * done), radius=r_acc)
-    g = OrbitGroup(donor, accretor, sep=10.0, name="bin")
-    sys = System(g, TimeMap.linear(0.0, 100.0))
-    view = _solo(SystemView(sys))
-    view.progress.set_value(0.5)
-    view.refresh()
-    frame = _projected(view)
-    line = _centreline(frame, "donor", "accretor")
-    if not with_sep:
-        return line
-    sep = float(
-        np.linalg.norm(
-            vec3(frame.get_node_state(sys.get_node_by_name("accretor")).pos)
-            - vec3(frame.get_node_state(sys.get_node_by_name("donor")).pos)
-        )
+
+def _roche_path(frame):
+    """The ballistic trajectory, in world points."""
+    sysm = frame.system
+    donor, acc = sysm.get_node_by_name("donor"), sysm.get_node_by_name("accretor")
+    e1, sep, q = binary_frame(frame, donor, acc)
+    p0 = vec3(frame.get_node_state(donor).pos)
+    curve = roche_curve(q, roche_lobe(q).r_full, 0.02, n=200)
+    e2 = np.array([-e1[1], e1[0], 0.0])
+    return p0 + curve.pts[:, :1] * sep * e1 + curve.pts[:, 1:2] * sep * e2
+
+
+def _stream(sys, **style):
+    """A stream on the transfer system, with the Roche path and shape."""
+    donor, acc = sys.get_node_by_name("donor"), sys.get_node_by_name("accretor")
+    mdot = donor.props["mass"].rate()
+    return StreamArtist(
+        donor,
+        _roche_path,
+        mdot,
+        shape=roche_shape(donor, acc, fill=1.0),
+        **style,
     )
-    return line, sep
 
 
 class TestStreamArtists:
-    """The event artists: a stream of material and the glow where it lands."""
+    """The banded stream: shells, core, and the rate-to-shape logic."""
 
     def test_stream_is_hidden_outside_the_episode(self):
         sys = _transfer_system()
-        mdot = sys.get_node_by_name("donor").props["mass"].rate()
-        stream = StreamArtist("donor", "accretor", mdot)
+        stream = _stream(sys)
         view = _solo(SystemView(sys), stream)
         for s in (0.0, 0.2, 0.8, 1.0):
             view.progress.set_value(s)
             view.refresh()
-            assert max(float(b.get_fill_opacity()) for b in stream.bands) == 0.0
+            assert max(float(p.get_fill_opacity()) for p in stream.shells_polys) == 0.0
 
     def test_event_artists_start_hidden(self):
         # The first frame is drawn before ``update`` runs, so artists start invisible.
         sys = _transfer_system()
-        mdot = sys.get_node_by_name("donor").props["mass"].rate()
-        stream = StreamArtist("donor", "accretor", mdot)
-        parts = StreamParticlesArtist("donor", "accretor", mdot)
-        disk = AccretionDiskArtist("donor", "accretor", mdot)
-        assert max(float(b.get_fill_opacity()) for b in stream.bands) == 0.0
-        assert max(float(d.get_fill_opacity()) for d in parts.dots) == 0.0
-        assert max(float(r.get_fill_opacity()) for r in disk.rings) == 0.0
+        stream = _stream(sys)
+        assert max(float(p.get_fill_opacity()) for p in stream.shells_polys) == 0.0
+        assert float(stream.core_poly.get_fill_opacity()) == 0.0
 
     def test_stream_is_visible_during_the_episode(self):
         sys = _transfer_system()
-        mdot = sys.get_node_by_name("donor").props["mass"].rate()
-        stream = StreamArtist("donor", "accretor", mdot)
+        stream = _stream(sys)
         view = _solo(SystemView(sys), stream)
         view.progress.set_value(0.5)
         view.refresh()
-        assert max(float(b.get_fill_opacity()) for b in stream.bands) > 0.3
+        assert max(float(p.get_fill_opacity()) for p in stream.shells_polys) > 0.1
 
-    def test_stream_ribbon_is_a_closed_band(self):
-        # The ribbon is one closed path, so its first and last points coincide.
+    def test_the_shells_are_nested_and_brighter_inwards(self):
+        # Each shell is narrower and brighter than the one outside it, which is
+        # how a flat fill gets a soft edge.
         sys = _transfer_system()
-        mdot = sys.get_node_by_name("donor").props["mass"].rate()
-        stream = StreamArtist("donor", "accretor", mdot, n_points=40)
+        stream = _stream(sys)
         view = _solo(SystemView(sys), stream)
         view.progress.set_value(0.5)
         view.refresh()
-        line = _centreline(_projected(view), "donor", "accretor")
-        pts = line.sample(40)
-        half = np.full(40, 0.1)
-        band = _ribbon(pts, half, line.axis)
-        assert len(band) == 2 * 40 + 1
-        assert np.allclose(band[0], band[-1], atol=1e-9)
+        ops = [float(p.get_fill_opacity()) for p in stream.shells_polys]
+        assert np.all(np.diff(ops) > 0.0)
 
-    def test_stream_ribbon_widens_at_the_source_by_default(self):
+    def test_the_core_is_opaque_and_thinner_than_the_shells(self):
         sys = _transfer_system()
-        mdot = sys.get_node_by_name("donor").props["mass"].rate()
-        stream = StreamArtist("donor", "accretor", mdot, n_points=40, taper=1.0)
+        stream = _stream(sys)
         view = _solo(SystemView(sys), stream)
         view.progress.set_value(0.5)
         view.refresh()
-        line = _centreline(_projected(view), "donor", "accretor")
-        pts = line.sample(40)
-        v = np.linspace(0.0, 1.0, 40)
-        half = stream._half_width(v, line.r0, line.r2)
-        band = _ribbon(pts, half, line.axis)
-        left, right = band[:40], band[40 : 2 * 40][::-1]
-        widths = np.linalg.norm(left - right, axis=1)
-        assert widths[0] > widths[-1]
-        assert np.all(np.diff(widths) < 1e-9)
+        assert float(stream.core_poly.get_fill_opacity()) > max(
+            float(p.get_fill_opacity()) for p in stream.shells_polys
+        )
 
-    def test_stream_ribbon_can_widen_at_the_target(self):
+    def test_a_straight_path_works_with_no_roche_code(self):
+        # The artist must not know about Roche lobes: any path draws.
         sys = _transfer_system()
-        mdot = sys.get_node_by_name("donor").props["mass"].rate()
-        stream = StreamArtist("donor", "accretor", mdot, n_points=40, taper=1.0, wide="target")
+        donor = sys.get_node_by_name("donor")
+        stream = StreamArtist(donor, _straight_path, donor.props["mass"].rate())
         view = _solo(SystemView(sys), stream)
         view.progress.set_value(0.5)
         view.refresh()
-        line = _centreline(_projected(view), "donor", "accretor")
-        pts = line.sample(40)
-        v = np.linspace(0.0, 1.0, 40)
-        half = stream._half_width(v, line.r0, line.r2)
-        band = _ribbon(pts, half, line.axis)
-        left, right = band[:40], band[40 : 2 * 40][::-1]
-        widths = np.linalg.norm(left - right, axis=1)
-        assert widths[0] < widths[-1]
-        assert np.all(np.diff(widths) > -1e-9)
+        assert max(float(p.get_fill_opacity()) for p in stream.shells_polys) > 0.1
 
-    def test_stream_rejects_an_unknown_wide_end(self):
+    def test_a_path_returning_none_hides_the_stream(self):
         sys = _transfer_system()
-        mdot = sys.get_node_by_name("donor").props["mass"].rate()
-        with pytest.raises(ValueError, match="wide must be"):
-            StreamArtist("donor", "accretor", mdot, wide="middle")
+        donor = sys.get_node_by_name("donor")
+        stream = StreamArtist(donor, lambda frame: None, donor.props["mass"].rate())
+        view = _solo(SystemView(sys), stream)
+        view.progress.set_value(0.5)
+        view.refresh()
+        assert max(float(p.get_fill_opacity()) for p in stream.shells_polys) == 0.0
 
-    def test_stream_ribbon_spans_the_two_bodies(self):
-        # The centreline starts at the donor's centre, hiding the ribbon's flat cap.
+    def test_shape_none_gives_the_plain_ribbon(self):
+        # Without a shape the shells are the ribbon alone, so the outline does
+        # not reach back over the star.
         sys = _transfer_system()
-        mdot = sys.get_node_by_name("donor").props["mass"].rate()
-        stream = StreamArtist("donor", "accretor", mdot)
+        donor = sys.get_node_by_name("donor")
+        plain = StreamArtist(donor, _roche_path, donor.props["mass"].rate())
+        joined = _stream(sys)
+        view = _solo(SystemView(sys), plain)
+        view.progress.set_value(0.5)
+        view.refresh()
+        plain_pts = plain.shells_polys[0].points.copy()
+        view2 = _solo(SystemView(sys), joined)
+        view2.progress.set_value(0.5)
+        view2.refresh()
+        assert not np.allclose(plain_pts, joined.shells_polys[0].points)
+
+    def test_a_number_and_the_none_default_both_work(self):
+        sys = _transfer_system()
+        for style in ({}, {"mouth": 0.4, "tip": 0.02}):
+            stream = _stream(sys, **style)
+            view = _solo(SystemView(sys), stream)
+            view.progress.set_value(0.5)
+            view.refresh()
+            assert max(float(p.get_fill_opacity()) for p in stream.shells_polys) > 0.1
+
+    def test_a_callable_mouth_changes_the_width_from_frame_to_frame(self):
+        # A width may follow the binary, so it is resolved every frame.  The
+        # shell's area grows with the mouth; its y-extent does not, because the
+        # star's outline dominates that.
+        from shapely import Polygon
+
+        sys = _transfer_system()
+        areas = []
+        for mouth in (0.2, 0.6):
+            stream = _stream(sys, mouth=lambda f, m=mouth: m)
+            view = _solo(SystemView(sys), stream)
+            view.progress.set_value(0.5)
+            view.refresh()
+            areas.append(Polygon(stream.shells_polys[0].points[:, :2]).buffer(0).area)
+        assert areas[1] > areas[0]
+
+    def test_scrubbing_is_exact(self):
+        # Two evaluations at the same progress give identical points.
+        sys = _transfer_system()
+        stream = _stream(sys)
+        view = _solo(SystemView(sys), stream)
+        view.progress.set_value(0.5)
+        view.refresh()
+        first = stream.shells_polys[0].points.copy()
+        view.progress.set_value(0.9)
+        view.refresh()
+        view.progress.set_value(0.5)
+        view.refresh()
+        assert np.array_equal(first, stream.shells_polys[0].points)
+
+    def test_a_rate_that_ramps_holds_and_decays_attaches_then_drains_then_hides(self):
+        # The ending is derived from the rate: attached while it is strong,
+        # draining once it falls below ``detach``, hidden once drained.
+        rate = Quantity.ramp(0.0, 100.0, 0.0, 1.0) * Quantity.window(20.0, 60.0)
+        donor = Body("donor", 2.0, radius=0.3)
+        acc = Body("accretor", 1.0, radius=0.2)
+        sys = System(OrbitGroup(donor, acc, sep=10.0, name="bin"), TimeMap.linear(0.0, 100.0))
+        stream = StreamArtist(donor, _roche_path, rate)
+        view = _solo(SystemView(sys), stream)
+        seen = []
+        for s in (0.3, 0.5, 0.62, 0.75, 0.95):
+            view.progress.set_value(s)
+            view.refresh()
+            seen.append(max(float(p.get_fill_opacity()) for p in stream.shells_polys))
+        assert seen[0] > 0.0  # attached
+        assert seen[1] > 0.0  # still attached
+        assert seen[-1] == 0.0  # drained and hidden
+
+    def test_a_drained_stream_is_hidden(self):
+        # Once ``cut`` passes the end of the path there is nothing left to draw.
+        sys = _transfer_system()
+        stream = _stream(sys)
+        view = _solo(SystemView(sys), stream)
+        view.progress.set_value(0.95)
+        view.refresh()
+        assert max(float(p.get_fill_opacity()) for p in stream.shells_polys) == 0.0
+
+    def test_the_core_gradient_depends_on_path_position(self):
+        # The core runs from the subject's colour to ``stroke_color`` along the
+        # path, not across its bounding box.
+        sys = _transfer_system()
+        stream = _stream(sys)
+        view = _solo(SystemView(sys), stream)
+        view.progress.set_value(0.5)
+        view.refresh()
+        colours = stream.core_poly.get_fill_colors()
+        assert len(colours) >= 2
+        assert colours[0] != colours[-1]
+
+    def test_the_width_follows_the_root_of_the_rate(self):
+        # The cross-section scales with the transfer rate, so the width goes as
+        # its root.  The length does not change, so the area goes as the root
+        # too.  The profile normalises by its own peak, so the comparison has to
+        # be between two rates with different levels at the same moment: a
+        # constant rate is at level 1, a ramp is at 0.5 halfway through.
+        from shapely import Polygon
+
+        sys = _transfer_system()
+        donor = sys.get_node_by_name("donor")
+        areas = []
+        for rate in (Quantity.constant(1.0), Quantity.ramp(0.0, 100.0, 0.0, 1.0)):
+            stream = StreamArtist(donor, _roche_path, rate)
+            view = _solo(SystemView(sys), stream)
+            view.progress.set_value(0.5)
+            view.refresh()
+            areas.append(Polygon(stream.shells_polys[0].points[:, :2]).buffer(0).area)
+        assert np.isclose(areas[1] / areas[0], np.sqrt(0.5), rtol=1e-3)
+
+    def test_the_shells_contain_the_star_at_full_fill(self):
+        # The seam is solved in the stream: the shell is the union of the star's
+        # outline and the ribbon, so it reaches back over the star.  The union is
+        # not convex, so containment is tested with shapely, not a hull.  Both
+        # the union's inputs and the drawn shell are resampled, which cuts the
+        # star's corners: measured at 4.6e-4 of its area, against a floor of
+        # 1.5e-4 set by ``ANCHORS`` alone.
+        from shapely import Polygon
+
+        sys = _transfer_system()
+        stream = _stream(sys)
         view = _solo(SystemView(sys), stream)
         view.progress.set_value(0.5)
         view.refresh()
         frame = _projected(view)
-        line = _centreline(frame, "donor", "accretor")
-        centre = line.sample(200)
-        p0 = vec3(frame.get_node_state(sys.get_node_by_name("donor")).pos)
-        p2 = vec3(frame.get_node_state(sys.get_node_by_name("accretor")).pos)
-        assert np.linalg.norm(centre[0] - p0) < 1e-6
-        assert np.linalg.norm(centre[-1] - p2) >= 0.98 * line.r2
+        donor = sys.get_node_by_name("donor")
+        outline = roche_shape(donor, sys.get_node_by_name("accretor"), fill=1.0)(
+            frame, frame.right, frame.up, float(frame.get_node_state(donor).radius)
+        )
+        anchor = vec3(frame.get_node_state(donor).pos)
+        star = Polygon((anchor + np.column_stack([outline, np.zeros(len(outline))]))[:, :2]).buffer(0)
+        shell = Polygon(stream.shells_polys[0].points[:, :2]).buffer(0)
+        assert star.difference(shell).area / star.area < 1e-3
 
-    def test_stream_fades_out_inside_the_disk(self):
-        # The stream runs on to its closest approach and feathers to a point.
-        sys = _transfer_system()
-        mdot = sys.get_node_by_name("donor").props["mass"].rate()
-        stream = StreamArtist("donor", "accretor", mdot)
+    def test_the_shells_contain_the_star_with_no_fill(self):
+        # Step 7c: the stream and the star take one shape function, so with
+        # ``fill=None`` the outline the union joins to is exactly the one the
+        # star is drawn with.  The star must therefore be inside the shell.
+        #
+        # The system is a realistic one: ``_transfer_system`` puts the donor at
+        # 0.108 scene units with a join radius of 0.545, five times the star,
+        # and the closing then erodes its corners.  At these proportions the
+        # join is 0.54x the star, as in ``mass_transfer``.
+        from shapely import Polygon
+
+        done = Quantity.ramp(30.0, 70.0, 0.0, 1.0)
+        donor = Body("donor", 2.0 - 0.5 * done, radius=0.28)
+        acc = Body("accretor", 1.0 + 0.5 * done, radius=0.02)
+        sys = System(OrbitGroup(donor, acc, sep=1.0, name="bin"), TimeMap.linear(0.0, 100.0))
+        shape = roche_shape(donor, acc)
+        stream = StreamArtist(donor, roche_path(donor, acc), donor.props["mass"].rate(), shape=shape)
         view = _solo(SystemView(sys), stream)
         view.progress.set_value(0.5)
         view.refresh()
-        line = _centreline(_projected(view), "donor", "accretor")
-        pts = line.sample(120)
-        fade = line.fade(pts)
-        d = np.linalg.norm(pts - line.centre, axis=1)
-        # Full brightness well outside the disk, nothing at closest approach.
-        assert fade[d > line.disk].min() > 0.99
-        assert fade[-1] < 0.05
-        assert np.all(np.diff(fade) <= 1e-9)
+        frame = _projected(view)
+        radius = float(frame.get_node_state(donor).radius)
+        outline = shape(frame, frame.right, frame.up, radius)
+        anchor = vec3(frame.get_node_state(donor).pos)
+        star = Polygon((anchor + np.column_stack([outline, np.zeros(len(outline))]))[:, :2]).buffer(0)
+        shell = Polygon(stream.shells_polys[0].points[:, :2]).buffer(0)
+        assert star.difference(shell).area / star.area < 1e-3
 
-    def test_stream_layers_stop_at_different_depths(self):
-        # Each layer is a closed path stopping at its own depth inside the disk.
-        sys = _transfer_system()
-        mdot = sys.get_node_by_name("donor").props["mass"].rate()
-        stream = StreamArtist("donor", "accretor", mdot, layers=4)
+    def test_a_small_star_is_contained_at_ten_percent_fill(self):
+        # Step 8's small-star check, as a regression test.  A donor at 10% of
+        # its lobe is the worst case: the closing radius is 3.6x the star, so
+        # the erode step has the most to cut back.
+        #
+        # Two things had to be right for this to pass.  ``union_outline``
+        # closes the neck by dilating and eroding, and shapely approximates the
+        # round join with ``quad_segs`` chords per quarter circle, so the
+        # dilated arc is *inscribed* and the erode step cuts inside the star by
+        # the sagitta: 1.2e-3 at 16, 2.6e-4 at 64.  And the union is resampled
+        # to ``ANCHORS`` before it is drawn, which at 120 gave the star's arc
+        # only 8 points and cut its corners: 1.3e-3 at 120, 2.2e-4 at 240.
+        # This test fails if either default goes back.
+        from shapely import Polygon
+
+        from astronim.roche import roche_lobe
+
+        # The donor's radius is set so that it fills 10% of its lobe, which is
+        # the worst case for the closing: the join radius is 3.6x the star.
+        done = Quantity.ramp(30.0, 70.0, 0.0, 1.0)
+        donor = Body("donor", 1.5 - 0.5 * done, radius=0.28)
+        acc = Body("accretor", 1.0 + 0.5 * done, radius=0.02)
+        sys = System(OrbitGroup(donor, acc, sep=1.0, name="bin"), TimeMap.linear(0.0, 100.0))
+        # ``q`` and ``sep`` do not depend on the radius, so one frame gives the
+        # lobe the donor has to fit inside.
+        probe = sys.evaluate(0.5)
+        _, sep, q = binary_frame(probe, donor, acc)
+        donor.set("radius", 0.10 * roche_lobe(q).r_full * sep)
+        shape = roche_shape(donor, acc)
+        stream = StreamArtist(donor, roche_path(donor, acc), donor.props["mass"].rate(), shape=shape)
         view = _solo(SystemView(sys), stream)
         view.progress.set_value(0.5)
         view.refresh()
-        assert len(stream.bands) == 4
-        centre = vec3(_projected(view).pos[sys.get_node_by_name("accretor")])
-        closest = []
-        for band in stream.bands:
-            assert len(band.points) > 0
-            assert np.linalg.norm(band.points[0] - band.points[-1]) < 1e-6
-            closest.append(float(np.linalg.norm(band.points - centre, axis=1).min()))
-        # The outer layer runs furthest and the thin bright core stops short.
-        assert closest == sorted(closest)
-        assert closest[-1] - closest[0] > 0.05
+        frame = _projected(view)
+        radius = float(frame.get_node_state(donor).radius)
+        outline = shape(frame, frame.right, frame.up, radius)
+        anchor = vec3(frame.get_node_state(donor).pos)
+        star = Polygon((anchor + np.column_stack([outline, np.zeros(len(outline))]))[:, :2]).buffer(0)
+        shell = Polygon(stream.shells_polys[0].points[:, :2]).buffer(0)
+        assert star.difference(shell).area / star.area < 1e-3
 
-    def test_disk_radius_does_not_depend_on_the_accretor_size(self):
-        # The circularisation radius is set by the stream's angular momentum.
-        small = _disk_line(r_acc=0.3)
-        large = _disk_line(r_acc=2.0)
-        assert np.isclose(small.disk, large.disk, rtol=1e-6)
+    def test_the_stream_joins_to_the_stars_own_outline(self):
+        # The point of one shape function: the outline the stream unions its
+        # ribbon to is the star's outline, not a second projection of it.  This
+        # is exact, so it is compared with ``array_equal``.
+        sys = _transfer_system()
+        donor, acc = sys.get_node_by_name("donor"), sys.get_node_by_name("accretor")
+        shape = roche_shape(donor, acc)
+        stream = StreamArtist(donor, _roche_path, donor.props["mass"].rate(), shape=shape)
+        view = _solo(SystemView(sys), stream)
+        view.progress.set_value(0.5)
+        view.refresh()
+        frame = _projected(view)
+        radius = float(frame.get_node_state(donor).radius)
+        expected = vec3(frame.get_node_state(donor).pos) + flat3(shape(frame, frame.right, frame.up, radius))
+        assert np.array_equal(stream._outline(frame), expected)
 
-    def test_disk_radius_grows_with_the_mass_ratio(self):
-        assert _disk_line(r_acc=0.3, q=1.0).disk > _disk_line(r_acc=0.3, q=0.2).disk
 
-    def test_disk_radius_matches_the_standard_formula(self):
-        # r_circ = b1**4 / m2, with b1 the L1-to-accretor distance, in units of the
-        # separation (Lubow & Shu 1975; Flannery 1975).  For q = 1, r_circ = 0.125a.
-        line, sep = _disk_line(r_acc=0.3, q=1.0, with_sep=True)
-        assert np.isclose(line.disk / sep, 0.125, rtol=1e-6)
+def _pair(sep=10.0, donor_radius=0.3, acc_radius=0.2, m_donor=2.0, m_acc=1.0):
+    """A two-body system with the radii and masses a Roche factory reads."""
+    donor = Body("donor", m_donor, radius=donor_radius)
+    accretor = Body("accretor", m_acc, radius=acc_radius)
+    return System(OrbitGroup(donor, accretor, sep=sep, name="bin"), TimeMap.linear(0.0, 100.0))
 
-    def test_a_stream_absorbed_by_the_star_leaves_only_a_thin_ring(self):
-        # Material that would circularise inside the accretor is swallowed.
-        line = _disk_line(r_acc=2.0)
-        assert line.disk < line.r2
+
+def _at(sys, progress=0.5):
+    """The frame at ``progress``, in scene units."""
+    frame = sys.evaluate(progress)
+    frame.scale = 1.0
+    return frame
+
+
+def _resample(pts, n=64):
+    """``pts`` resampled to ``n`` points at even arc-length fractions."""
+    arc = np.concatenate([[0.0], np.cumsum(np.linalg.norm(np.diff(pts, axis=0), axis=1))])
+    u = np.linspace(0.0, arc[-1], n)
+    return np.stack([np.interp(u, arc, pts[:, k]) for k in range(pts.shape[1])], axis=1)
+
+
+class TestRochePath:
+    """The stream's path follows the mass ratio and stops where the material does."""
+
+    def test_a_direct_impact_ends_on_the_accretor_surface(self):
+        # A large q puts the first periapsis inside the accretor, so the stream
+        # stops on its surface instead of passing through it.  At q = 10 the
+        # periapsis is 0.143 separations out, so 2.0 scene units swallows it.
+        sys = _pair(m_donor=1.0, m_acc=10.0, acc_radius=2.0)
+        donor, acc = sys.get_node_by_name("donor"), sys.get_node_by_name("accretor")
+        frame = _at(sys)
+        pts = roche_path(donor, acc)(frame)
+        centre = vec3(frame.get_node_state(acc).pos)
+        assert np.isclose(np.linalg.norm(pts[-1] - centre), frame.get_node_state(acc).radius, rtol=1e-3)
+
+    def test_a_disc_case_ends_at_periapsis(self):
+        # A small q keeps the periapsis outside the accretor, so the path runs on
+        # to its closest approach and no further.
+        sys = _pair(m_donor=10.0, m_acc=1.0, acc_radius=0.02)
+        donor, acc = sys.get_node_by_name("donor"), sys.get_node_by_name("accretor")
+        frame = _at(sys)
+        pts = roche_path(donor, acc)(frame)
+        centre = vec3(frame.get_node_state(acc).pos)
+        reach = np.linalg.norm(pts - centre, axis=1)
+        assert reach[-1] == pytest.approx(reach.min())
+        assert reach[-1] > frame.get_node_state(acc).radius
+
+    def test_the_end_moves_continuously_with_the_mass_ratio(self):
+        # No jump as the impact case takes over: the end is the surface where it
+        # is inside, and the periapsis where it is outside, and those meet.
+        ends = []
+        for m_donor in np.geomspace(20.0, 0.2, 25):
+            sys = _pair(m_donor=m_donor, m_acc=1.0, acc_radius=0.2)
+            donor, acc = sys.get_node_by_name("donor"), sys.get_node_by_name("accretor")
+            frame = _at(sys)
+            pts = roche_path(donor, acc)(frame)
+            ends.append(np.linalg.norm(pts[-1] - vec3(frame.get_node_state(acc).pos)))
+        steps = np.abs(np.diff(ends))
+        assert steps.max() < 0.1 * float(np.ptp(ends)) + 0.02
+
+    def test_the_path_follows_the_mass_ratio(self):
+        # Same separation, different q: the trajectory is a different shape.
+        paths = []
+        for m_donor in (10.0, 0.5):
+            sys = _pair(m_donor=m_donor, m_acc=1.0)
+            donor, acc = sys.get_node_by_name("donor"), sys.get_node_by_name("accretor")
+            paths.append(roche_path(donor, acc)(_at(sys)))
+        # The lead-in makes the sample count depend on q, so compare the shapes
+        # at a common set of arc-length fractions rather than elementwise.
+        assert not np.allclose(_resample(paths[0]), _resample(paths[1]))
+
+    def test_coincident_nodes_have_no_path(self):
+        sys = _pair(sep=0.0)
+        donor, acc = sys.get_node_by_name("donor"), sys.get_node_by_name("accretor")
+        assert roche_path(donor, acc)(_at(sys)) is None
+
+
+class TestRocheWidths:
+    """The mouth scales with the orbit and opens as the donor overfills."""
+
+    def test_a_donor_inside_its_lobe_gets_the_orbital_width(self):
+        # 2.0 is inside the 4.42-wide lobe, and above the 0.6 * radius cap.
+        sys = _pair(donor_radius=2.0)
+        donor, acc = sys.get_node_by_name("donor"), sys.get_node_by_name("accretor")
+        frame = _at(sys)
+        _, sep, _ = binary_frame(frame, donor, acc)
+        mouth = roche_widths(donor, acc)[0](frame)
+        assert np.isclose(mouth, H0 * sep)
+
+    def test_halving_the_separation_halves_the_mouth(self):
+        mouths = []
+        for sep in (10.0, 5.0):
+            sys = _pair(sep=sep, donor_radius=2.0)
+            donor, acc = sys.get_node_by_name("donor"), sys.get_node_by_name("accretor")
+            mouths.append(roche_widths(donor, acc)[0](_at(sys)))
+        assert np.isclose(mouths[1] / mouths[0], 0.5)
+
+    def test_an_overfilled_donor_is_wider_and_widens_with_the_overfill(self):
+        # The lobe is 4.42 wide at q = 0.5, so these radii straddle it.
+        mouths = []
+        for radius in (0.5, 5.0, 6.0):
+            sys = _pair(donor_radius=radius)
+            donor, acc = sys.get_node_by_name("donor"), sys.get_node_by_name("accretor")
+            mouths.append(roche_widths(donor, acc)[0](_at(sys)))
+        assert mouths[0] < mouths[1] < mouths[2]
+
+    def test_the_mouth_never_leaves_the_star(self):
+        for radius in (0.5, 5.0, 6.0, 20.0):
+            sys = _pair(donor_radius=radius)
+            donor, acc = sys.get_node_by_name("donor"), sys.get_node_by_name("accretor")
+            mouth = roche_widths(donor, acc)[0](_at(sys))
+            assert mouth <= 0.6 * radius + 1e-12
+
+    def test_the_tip_is_a_fixed_fraction_of_the_mouth(self):
+        sys = _pair(donor_radius=2.0)
+        donor, acc = sys.get_node_by_name("donor"), sys.get_node_by_name("accretor")
+        mouth, tip = (f(_at(sys)) for f in roche_widths(donor, acc))
+        assert np.isclose(tip / mouth, TIP_RATIO)
+
+
+def _transfer_artists(sys, **style):
+    """The stream, particles and disk a mass transfer gets, on one path.
+
+    ``style`` goes to whichever artist accepts it, so a test can pass
+    ``layers=4`` for the disk without the stream rejecting it.
+    """
+    donor, acc = sys.get_node_by_name("donor"), sys.get_node_by_name("accretor")
+    mdot = donor.props["mass"].rate()
+    path = roche_path(donor, acc)
+    mouth, tip = roche_widths(donor, acc)
+    return (
+        StreamArtist(donor, path, mdot, mouth=mouth, tip=tip, **_only(StreamArtist, style)),
+        StreamParticlesArtist(donor, path, mdot, mouth=mouth, tip=tip, **_only(StreamParticlesArtist, style)),
+        AccretionDiskArtist(donor, acc, mdot, **_only(AccretionDiskArtist, style)),
+    )
+
+
+def _only(cls, style):
+    """The subset of ``style`` that ``cls`` declares."""
+    return {k: v for k, v in style.items() if hasattr(cls, k)}
+
+
+class TestStreamParticles:
+    """The dots riding the stream: where they are, how big, and when they show."""
 
     def test_particles_are_hidden_outside_the_episode(self):
         sys = _transfer_system()
-        mdot = sys.get_node_by_name("donor").props["mass"].rate()
-        parts = StreamParticlesArtist("donor", "accretor", mdot)
+        parts = _transfer_artists(sys)[1]
         view = _solo(SystemView(sys), parts)
         for s in (0.0, 0.2, 0.8, 1.0):
             view.progress.set_value(s)
@@ -769,52 +1109,51 @@ class TestStreamArtists:
             assert max(float(d.get_fill_opacity()) for d in parts.dots) == 0.0
 
     def test_particles_stay_inside_the_ribbon(self):
-        # The particles scatter across the width but stay inside the band.
+        # The particles scatter across the stream's width, so they are not all
+        # on the centreline -- but none may stray outside the band.
         sys = _transfer_system()
-        mdot = sys.get_node_by_name("donor").props["mass"].rate()
-        parts = StreamParticlesArtist("donor", "accretor", mdot)
+        parts = _transfer_artists(sys)[1]
         view = _solo(SystemView(sys), parts)
         view.progress.set_value(0.5)
         view.refresh()
-        line = _centreline(_projected(view), "donor", "accretor")
-        centre = line.sample(400)
+        donor, acc = sys.get_node_by_name("donor"), sys.get_node_by_name("accretor")
+        centre = roche_path(donor, acc)(_projected(view))
         for dot in parts.dots:
-            c = dot.get_center()
-            assert np.min(np.linalg.norm(centre - c, axis=1)) < 0.25
+            assert np.min(np.linalg.norm(centre - dot.get_center(), axis=1)) < 0.25
 
     def test_particles_scatter_across_the_width(self):
-        # A fixed random lateral offset per particle, so the stream reads as a band.
+        # A fixed random lateral offset per particle, so the stream reads as a
+        # band of material rather than a single file of dots.
         sys = _transfer_system()
-        mdot = sys.get_node_by_name("donor").props["mass"].rate()
-        parts = StreamParticlesArtist("donor", "accretor", mdot, n_particles=40)
+        parts = _transfer_artists(sys)[1]
         view = _solo(SystemView(sys), parts)
         view.progress.set_value(0.5)
         view.refresh()
-        line = _centreline(_projected(view), "donor", "accretor")
-        centre = line.sample(400)
+        donor, acc = sys.get_node_by_name("donor"), sys.get_node_by_name("accretor")
+        centre = roche_path(donor, acc)(_projected(view))
         off = np.array([np.min(np.linalg.norm(centre - d.get_center(), axis=1)) for d in parts.dots])
         assert off.max() > 0.02
+        # And the scatter is not all on one side.
         assert len(np.unique(np.round(parts.lateral, 6))) > 1
 
     def test_particles_are_sized_off_the_larger_body(self):
-        # Sizing off the smaller body makes the dots sub-pixel.
+        # Sizing off the smaller body makes the dots sub-pixel whenever the
+        # accretor is compact, which is the usual case for a stream.
         sys = _transfer_system()
-        mdot = sys.get_node_by_name("donor").props["mass"].rate()
-        parts = StreamParticlesArtist("donor", "accretor", mdot, particle_size=0.09)
+        parts = _transfer_artists(sys, particle_size=0.09)[1]
         view = _solo(SystemView(sys), parts)
         view.progress.set_value(0.5)
         view.refresh()
-        line = _centreline(_projected(view), "donor", "accretor")
-        assert line.r0 > line.r2
-        expected = 0.09 * line.r0
+        frame = _projected(view)
+        donor = sys.get_node_by_name("donor")
+        expected = 0.09 * float(frame.get_node_state(donor).radius)
         for dot in parts.dots:
             rad = float(np.linalg.norm(dot.points - dot.get_center(), axis=1).max())
             assert rad > 0.5 * expected
 
     def test_particles_advance_with_progress(self):
         sys = _transfer_system()
-        mdot = sys.get_node_by_name("donor").props["mass"].rate()
-        parts = StreamParticlesArtist("donor", "accretor", mdot)
+        parts = _transfer_artists(sys)[1]
         view = _solo(SystemView(sys), parts)
         view.progress.set_value(0.45)
         view.refresh()
@@ -824,23 +1163,50 @@ class TestStreamArtists:
         after = np.array([d.get_center() for d in parts.dots])
         assert np.abs(after - before).max() > 1e-4
 
-    def test_zero_rate_hides_everything(self):
-        # A zero rate must not divide by zero.
-        sys = _transfer_system()
-        stream = StreamArtist("donor", "accretor", Quantity.constant(0.0))
-        parts = StreamParticlesArtist("donor", "accretor", Quantity.constant(0.0))
-        disk = AccretionDiskArtist("donor", "accretor", Quantity.constant(0.0))
-        view = _solo(SystemView(sys), stream, parts, disk)
-        view.progress.set_value(0.5)
-        view.refresh()
-        assert max(float(b.get_fill_opacity()) for b in stream.bands) == 0.0
-        assert max(float(d.get_fill_opacity()) for d in parts.dots) == 0.0
-        assert max(float(r.get_fill_opacity()) for r in disk.rings) == 0.0
+
+class TestAccretionDisk:
+    """The disk the stream settles into: where it starts, how far, how bright."""
+
+    def test_disk_radius_does_not_depend_on_the_accretor_size(self):
+        # The circularisation radius is set by the stream's angular momentum,
+        # which is a property of the binary.  A bigger accretor does not make a
+        # bigger disk -- it just swallows material that would have circularised
+        # inside it.
+        small = _disk_circ(acc_radius=0.3)
+        large = _disk_circ(acc_radius=2.0)
+        assert np.isclose(small, large, rtol=1e-6)
+
+    def test_disk_radius_grows_with_the_mass_ratio(self):
+        # More angular momentum arrives when the accretor is heavier, so the
+        # material settles further out.
+        assert _disk_circ(m_donor=1.0) > _disk_circ(m_donor=5.0)
+
+    def test_disk_radius_matches_the_standard_formula(self):
+        # r_circ = b1**4 / m2, with b1 the L1-to-accretor distance, in units of
+        # the separation (Lubow & Shu 1975; Flannery 1975).  For q = 1,
+        # b1 = 0.5a, so r_circ = 0.5**4 / 0.5 = 0.125a.
+        sys = _pair(m_donor=1.0, m_acc=1.0, acc_radius=0.3)
+        donor, acc = sys.get_node_by_name("donor"), sys.get_node_by_name("accretor")
+        _, frame = _disk(sys)
+        _, sep, _ = binary_frame(frame, donor, acc)
+        assert np.isclose(_disk_circ(m_donor=1.0, m_acc=1.0, acc_radius=0.3) / sep, 0.125, rtol=1e-6)
+
+    def test_a_stream_absorbed_by_the_star_leaves_only_a_thin_ring(self):
+        # When the material would circularise inside the accretor it is
+        # swallowed instead, so the disk collapses to a ring at the surface
+        # rather than reaching out to ``r_circ``.
+        sys = _pair(acc_radius=2.0)
+        acc = sys.get_node_by_name("accretor")
+        inner, _ = _disk_radii(sys)
+        _, frame = _disk(sys)
+        # The material would circularise inside the star, so the disk is a ring
+        # at the surface instead of reaching out to that radius.
+        assert _disk_circ(acc_radius=2.0) < inner
+        assert np.isclose(inner, float(frame.get_node_state(acc).radius))
 
     def test_disk_is_hidden_outside_the_episode(self):
         sys = _transfer_system()
-        mdot = sys.get_node_by_name("donor").props["mass"].rate()
-        disk = AccretionDiskArtist("donor", "accretor", mdot)
+        disk = _transfer_artists(sys)[2]
         view = _solo(SystemView(sys), disk)
         for s in (0.0, 0.2, 0.8, 1.0):
             view.progress.set_value(s)
@@ -849,38 +1215,156 @@ class TestStreamArtists:
 
     def test_disk_sits_on_the_accretor(self):
         sys = _transfer_system()
-        mdot = sys.get_node_by_name("donor").props["mass"].rate()
-        disk = AccretionDiskArtist("donor", "accretor", mdot)
+        disk = _transfer_artists(sys)[2]
         view = _solo(SystemView(sys), disk)
         view.progress.set_value(0.5)
         view.refresh()
         frame = _projected(view)
-        expected = frame.get_node_state(sys.get_node_by_name("accretor")).pos
-        assert np.allclose(disk.rings[0].get_center(), expected, atol=1e-6)
+        acc = sys.get_node_by_name("accretor")
+        assert np.allclose(disk.rings[0].get_center(), vec3(frame.get_node_state(acc).pos), atol=1e-6)
 
     def test_disk_starts_at_the_accretor_surface(self):
+        # The disk never reaches inside the star: its inner edge is the
+        # accretor's own radius.
         sys = _transfer_system()
-        mdot = sys.get_node_by_name("donor").props["mass"].rate()
-        disk = AccretionDiskArtist("donor", "accretor", mdot)
+        disk = _transfer_artists(sys)[2]
         view = _solo(SystemView(sys), disk)
         view.progress.set_value(0.5)
         view.refresh()
-        line = _centreline(_projected(view), "donor", "accretor")
+        frame = _projected(view)
+        acc = sys.get_node_by_name("accretor")
         centre = disk.rings[0].get_center()
         radii = np.linalg.norm(disk.rings[0].points - centre, axis=1)
-        assert np.isclose(radii.min(), line.r2, rtol=1e-3)
+        assert np.isclose(radii.min(), float(frame.get_node_state(acc).radius), rtol=1e-3)
 
     def test_disk_fades_outward(self):
-        # Brightest at the inner edge, so the stream blends into the outer rim.
+        # Brightest at the inner edge, so the arriving stream blends into the
+        # faint outer rim instead of meeting a hard edge.
         sys = _transfer_system()
-        mdot = sys.get_node_by_name("donor").props["mass"].rate()
-        disk = AccretionDiskArtist("donor", "accretor", mdot, layers=4)
+        disk = _transfer_artists(sys, layers=4)[2]
         view = _solo(SystemView(sys), disk)
         view.progress.set_value(0.5)
         view.refresh()
         ops = [float(r.get_fill_opacity()) for r in disk.rings]
         assert ops[0] > ops[-1]
         assert np.all(np.diff(ops) < 1e-9)
+
+
+def _disk(sys):
+    """The disk for ``sys``, refreshed at mid-progress, and its frame.
+
+    The frame comes from the view, not from ``sys.evaluate``: the view's unit is
+    what turns system units into scene units, and the disk works in scene units.
+    """
+    donor, acc = sys.get_node_by_name("donor"), sys.get_node_by_name("accretor")
+    disk = AccretionDiskArtist(donor, acc, Quantity.constant(1.0))
+    view = _solo(SystemView(sys), disk)
+    view.progress.set_value(0.5)
+    view.refresh()
+    return disk, _projected(view)
+
+
+def _disk_radii(sys):
+    """The disk's ``(inner, outer)`` drawn radii for ``sys`` at mid-progress."""
+    disk, frame = _disk(sys)
+    _, inner, outer, _ = disk._geometry(frame)
+    return inner, outer
+
+
+def _disk_circ(**kwargs):
+    """The radius the stream's material would circularise at, in scene units."""
+    return _disk(_pair(**kwargs))[0].circularisation
+
+
+class TestMassTransferDefaults:
+    """What a mass transfer gives its donor, and that it gives it only once."""
+
+    def test_the_donor_is_drawn_as_a_roche_lobe(self):
+        sys = _transfer_event()
+        view = SystemView(sys)
+        donor = sys.get_node_by_name("donor")
+        assert isinstance(view.by_key[(donor, "sphere")], StarArtist)
+
+    def test_the_stream_is_drawn_behind_the_donor(self):
+        # The path starts at the donor's centre so the ribbon emerges from
+        # inside the star.  That only works if the star is painted over it;
+        # drawn in front, the head is a bare stub across the star's face.
+        sys = _transfer_event()
+        view = SystemView(sys)
+        donor = sys.get_node_by_name("donor")
+        event = sys.events[0]
+        star = view.by_key[(donor, "sphere")]
+        assert view.by_key[(event, "stream")].z_index < star.z_index
+        assert view.by_key[(event, "particles")].z_index < star.z_index
+
+    def test_a_donor_of_two_events_gets_one_star(self):
+        # Two episodes on the same donor must not stack two spheres: the
+        # override replaces the entry, it does not add one.
+        donor, acc = Body("donor", 2.0, radius=0.3), Body("accretor", 1.0, radius=0.2)
+        g = OrbitGroup(donor, acc, sep=10.0, name="bin")
+        events = [
+            MassTransfer(donor, acc, start=10.0, stop=30.0, amount=0.2, name="first"),
+            MassTransfer(donor, acc, start=50.0, stop=70.0, amount=0.2, name="second"),
+        ]
+        view = SystemView(System(g, TimeMap.linear(0.0, 100.0), events=events))
+        spheres = [a for (subject, name), a in view.by_key.items() if subject is donor and name == "sphere"]
+        assert len(spheres) == 1
+        assert isinstance(spheres[0], StarArtist)
+
+    def test_an_override_of_a_missing_artist_raises(self):
+        sys = _transfer_event()
+        with pytest.raises(ValueError, match="no such artist"):
+            SystemView(sys, overrides={MassTransfer: {"nonesuch": _roche_donor}})
+
+    def test_two_events_on_one_donor_share_the_override(self):
+        # Both episodes want the same lobe, so the second must not rebuild it:
+        # that would leave a dead artist in the registry.
+        donor, acc = Body("donor", 2.0, radius=0.3), Body("accretor", 1.0, radius=0.2)
+        g = OrbitGroup(donor, acc, sep=10.0, name="bin")
+        events = [
+            MassTransfer(donor, acc, start=10.0, stop=30.0, amount=0.2, name="first"),
+            MassTransfer(donor, acc, start=50.0, stop=70.0, amount=0.2, name="second"),
+        ]
+        view = SystemView(System(g, TimeMap.linear(0.0, 100.0), events=events))
+        assert isinstance(view.by_key[(donor, "sphere")], StarArtist)
+
+    def test_two_events_naming_different_companions_raise(self):
+        # One star cannot be two lobes.  Silently keeping the first event's
+        # shape would point the donor at a companion the second event does not
+        # name, which is exactly the hidden behaviour the registry forbids.
+        donor = Body("donor", 2.0, radius=0.3)
+        first, second = Body("first", 1.0, radius=0.2), Body("second", 0.5, radius=0.2)
+        g = OrbitGroup(donor, first, sep=10.0, name="bin")
+        events = [
+            MassTransfer(donor, first, start=10.0, stop=30.0, amount=0.2, name="a"),
+            MassTransfer(donor, second, start=50.0, stop=70.0, amount=0.2, name="b"),
+        ]
+        with pytest.raises(ValueError, match="one star cannot be two lobes"):
+            SystemView(System(g, TimeMap.linear(0.0, 100.0), events=events))
+
+    def test_halving_the_separation_halves_the_stream_width(self):
+        # The mouth scales with the orbit, so the drawn ribbon does too.  The
+        # unit is pinned: ``fit_scale`` normalises the system to the screen, so
+        # a free unit would draw both separations at the same size.
+        widths = []
+        for sep in (10.0, 5.0):
+            sys = _pair(sep=sep, donor_radius=2.0)
+            donor, acc = sys.get_node_by_name("donor"), sys.get_node_by_name("accretor")
+            mouth, tip = roche_widths(donor, acc)
+            stream = StreamArtist(donor, roche_path(donor, acc), Quantity.constant(1.0), mouth=mouth, tip=tip)
+            view = _solo(SystemView(sys, unit=1.0), stream)
+            view.progress.set_value(0.5)
+            view.refresh()
+            widths.append(Polygon(stream.shells_polys[0].points[:, :2]).buffer(0).area)
+        assert np.isclose(widths[1] / widths[0], 0.25, rtol=0.05)
+
+    def test_two_mass_ratios_give_different_paths(self):
+        paths = []
+        for m_donor in (10.0, 0.5):
+            sys = _pair(m_donor=m_donor)
+            donor, acc = sys.get_node_by_name("donor"), sys.get_node_by_name("accretor")
+            paths.append(roche_path(donor, acc)(_at(sys)))
+        assert not np.allclose(_resample(paths[0]), _resample(paths[1]))
 
 
 def _ringed():
@@ -1276,3 +1760,118 @@ class TestReleasedOrbit:
         view = SystemView(_binary())
         g = view.system.get_node_by_name("bin")
         assert view.find(g, "guide")[0].shown(view.system.evaluate(1.0))
+
+
+class TestTheCameraAxes:
+    """Step 7: a billboard draws in the plane the viewer actually sees."""
+
+    @staticmethod
+    def _tilted(phi_deg):
+        from manim import DEGREES, ThreeDCamera
+
+        cam = ThreeDCamera()
+        cam.phi_tracker.set_value(phi_deg * DEGREES)
+        cam.focal_distance = 1e9
+        cam.reset_rotation_matrix()
+        return cam
+
+    def test_a_face_on_camera_gives_the_face_on_axes(self):
+        from astronim.render.base import camera_axes
+
+        right, up = camera_axes(self._tilted(0.0))
+        assert np.allclose(right, [1.0, 0.0, 0.0])
+        assert np.allclose(up, [0.0, 1.0, 0.0])
+
+    def test_tilting_the_camera_tilts_the_up_axis(self):
+        # The screen's ``up`` is what a billboard projects onto, so it must
+        # follow the camera.  Leaving it at ``+y`` drew every flat shape
+        # face-on however the camera was tilted.
+        from astronim.render.base import camera_axes
+
+        _, up = camera_axes(self._tilted(90.0))
+        assert np.allclose(up, [0.0, 0.0, 1.0], atol=1e-6)
+
+    def test_a_camera_without_a_rotation_matrix_gives_the_face_on_axes(self):
+        # The plain 2D camera has no rotation to read, and neither has ``None``
+        # before the view joins a scene.
+        from astronim.render.base import camera_axes
+
+        for camera in (None, object()):
+            right, up = camera_axes(camera)
+            assert np.allclose(right, [1.0, 0.0, 0.0])
+            assert np.allclose(up, [0.0, 1.0, 0.0])
+
+    def test_the_view_writes_the_camera_axes_onto_the_frame(self):
+        # Spy on the frame the view hands to its artists: evaluating a fresh
+        # one would carry the face-on defaults and prove nothing.
+        from manim import Scene, ThreeDCamera
+
+        from astronim.render.base import Artist
+
+        seen = {}
+
+        class Spy(Artist):
+            def __init__(self, subject, **style):
+                super().__init__(subject, name="spy", **style)
+
+            def update_from_frame(self, frame):
+                seen["right"], seen["up"] = frame.right, frame.up
+
+        class Tilted(Scene):
+            def __init__(self, **kwargs):
+                super().__init__(camera_class=ThreeDCamera, **kwargs)
+
+            def construct(self):
+                pass
+
+        scene = Tilted()
+        view = _ringed()
+        view.add_artist(view, "spy", Spy)
+        view.add_to(scene)
+        scene.camera.set_phi(90 * np.pi / 180)
+        view.refresh()
+        assert np.allclose(seen["up"], [0.0, 0.0, 1.0], atol=1e-6)
+
+    def test_a_lobe_foreshortens_under_tilt(self):
+        # The lobe is a 3D surface projected onto the screen axes, so tilting
+        # the camera must change its outline.  With the axes stuck face-on it
+        # was identical at every angle.
+        from astronim.render.artists.roche import roche_shape
+        from astronim.render.base import camera_axes
+
+        donor, acc = Body("donor", 1.5, radius=0.28), Body("acc", 1.0, radius=0.02)
+        sys = System(OrbitGroup(donor, acc, sep=1.0, name="b"), TimeMap.linear(0, 1))
+        shape = roche_shape(donor, acc, fill=1.0)
+        heights = []
+        for phi in (0.0, 90.0):
+            frame = sys.evaluate(0.5)
+            frame.right, frame.up = camera_axes(self._tilted(phi))
+            out = shape(frame, frame.right, frame.up, 0.28)
+            heights.append(out[:, 1].max() - out[:, 1].min())
+        assert heights[1] < 0.95 * heights[0]
+
+    def test_a_billboard_is_oriented_about_its_anchor(self):
+        # The lobe's bounding-box centre is not the donor, so orienting about
+        # it would slide the star off its own position under tilt.
+        from manim import Scene, ThreeDCamera
+
+        from astronim.render.artists.star import StarArtist
+
+        class Tilted(Scene):
+            def __init__(self, **kwargs):
+                super().__init__(camera_class=ThreeDCamera, **kwargs)
+
+            def construct(self):
+                pass
+
+        scene = Tilted()
+        donor = Body("donor", 1.5, radius=0.28)
+        star = StarArtist(donor)
+        star.anchor = np.array([3.0, 4.0, 0.0])
+        acc = Body("acc", 1.0, radius=0.02)
+        sys = System(OrbitGroup(donor, acc, sep=1.0, name="b"), TimeMap.linear(0, 1))
+        view = SystemView(sys)
+        view.add_artist(donor, "star", star)
+        view.add_to(scene)
+        func = scene.camera.fixed_orientation_mobjects[star]
+        assert np.allclose(func(), [3.0, 4.0, 0.0])

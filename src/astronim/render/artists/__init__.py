@@ -12,8 +12,10 @@ from .label import LabelArtist
 from .orbit_guide import OrbitGuideArtist
 from .rate import RateArtist
 from .ring import RingArtist
+from .roche import roche_path, roche_shape, roche_widths
 from .shockwave import ShockwaveArtist
 from .sphere import SphereArtist
+from .star import StarArtist
 from .starfield import StarfieldArtist
 from .stream import AccretionDiskArtist, StreamArtist, StreamParticlesArtist
 from .trail import TrailArtist
@@ -21,6 +23,10 @@ from .wavefront import WavefrontArtist
 
 __all__ = [
     "SphereArtist",
+    "StarArtist",
+    "roche_path",
+    "roche_shape",
+    "roche_widths",
     "TrailArtist",
     "OrbitGuideArtist",
     "BarycentreArtist",

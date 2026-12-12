@@ -29,6 +29,9 @@ __all__ = [
     "unpin_from_frame",
     "to_manim_color",
     "vec3",
+    "flat3",
+    "binary_frame",
+    "camera_axes",
     "sample_path",
     "resolve",
     "drawn_radius",
@@ -76,6 +79,14 @@ def pin_to_frame(camera, mobject, *, billboard=False):
     if add is None:
         return mobject
 
+    # A billboard is oriented about its ``anchor``, not about its bounding-box
+    # centre.  The two differ for an asymmetric shape under tilt: the lobe's
+    # centre is not the donor, so orienting about it would slide the star off
+    # its own position.  The anchor is a live attribute, so the camera reads it
+    # fresh on every projection.  Only the billboard registry takes a centre.
+    anchor = getattr(mobject, "anchor", None)
+    extra = {"center_func": lambda: mobject.anchor} if billboard and anchor is not None else {}
+
     known = set()
 
     def sync(m, _dt=0):
@@ -84,7 +95,7 @@ def pin_to_frame(camera, mobject, *, billboard=False):
         if family == known:
             return
         if family - known:
-            add(*(family - known))
+            add(*(family - known), **extra)
         if remove is not None and known - family:
             remove(*(known - family))
         known = family
@@ -138,8 +149,14 @@ def resolve(value, frame):
 
     A style attribute is either a plain value or something time-varying: a
     :class:`~astronim.quantities.Quantity`, a
-    :class:`~astronim.quantities.ColorQuantity`, or any callable
-    ``t -> value``.  Callables are evaluated at the frame's simulation time.
+    :class:`~astronim.quantities.ColorQuantity`, any callable ``t -> value``, or
+    a manim ``ValueTracker``.  Callables are evaluated at the frame's simulation
+    time; a tracker is read with ``get_value()``, which is what makes
+    ``self.play(tracker.animate.set_value(...))`` animate a style.
+
+    A ``Quantity`` is callable and has no ``get_value``; a ``ValueTracker`` has
+    ``get_value`` and is not callable.  So both are tested, and neither form
+    shadows the other.
 
     Parameters
     ----------
@@ -151,11 +168,13 @@ def resolve(value, frame):
     Returns
     -------
     object
-        ``value`` itself if it is not callable, otherwise its value at the
-        frame's simulation time.
+        ``value`` itself if it is neither callable nor a tracker, otherwise its
+        value at the frame's simulation time.
     """
     if callable(value):
         return value(frame.now)
+    if hasattr(value, "get_value"):
+        return value.get_value()
     return value
 
 
@@ -222,6 +241,34 @@ def to_manim_color(rgb):
     return ManimColor.from_rgb(rgb)
 
 
+def binary_frame(frame, a, b):
+    """The geometry of the pair ``a``, ``b``: direction, separation and mass ratio.
+
+    The one place that turns two nodes into the numbers a Roche shape needs, so
+    the star, the stream and the disc cannot disagree about them.
+
+    Parameters
+    ----------
+    frame : Frame
+        The evaluated frame.
+    a, b : Node
+        The donor and the accretor, in that order.
+
+    Returns
+    -------
+    tuple
+        ``(e1, sep, q)``: the unit vector from ``a`` to ``b``, their separation
+        in scene units, and ``m_b / m_a``. ``e1`` is ``+x`` when they coincide.
+    """
+    pa, pb = vec3(frame.get_node_state(a).pos), vec3(frame.get_node_state(b).pos)
+    d = pb - pa
+    sep = float(np.linalg.norm(d))
+    e1 = d / sep if sep > 1e-9 else np.array([1.0, 0.0, 0.0])
+    m_a = float(frame.system.resolve(a).mass_at(frame.now))
+    m_b = float(frame.system.resolve(b).mass_at(frame.now))
+    return e1, sep, m_b / m_a if m_a > 0.0 else 1.0
+
+
 def vec3(x):
     """Coerce a position to a plain ``(3,)`` float array.
 
@@ -241,6 +288,56 @@ def vec3(x):
         Shape ``(3,)``, dtype float.
     """
     return np.asarray(x, dtype=float).reshape(3)
+
+
+def flat3(points2d):
+    """Lift ``(N, 2)`` points to the ``z = 0`` plane as ``(N, 3)``.
+
+    Billboard artists draw in the plane, but manim's mobjects are 3D: a gradient
+    fill asks for the mobject's centre, and that indexes the third column.  A 2D
+    array raises ``IndexError`` deep in the camera, so every artist that builds
+    points from a 2D outline goes through here.
+
+    Parameters
+    ----------
+    points2d : array_like
+        Shape ``(N, 2)``.
+
+    Returns
+    -------
+    ndarray
+        Shape ``(N, 3)``, dtype float.
+    """
+    p = np.asarray(points2d, dtype=float)
+    return np.column_stack([p, np.zeros(len(p))])
+
+
+def camera_axes(camera):
+    """The camera's screen axes as ``(right, up)`` unit 3-vectors.
+
+    A billboard artist draws a flat shape in the plane the viewer sees, so it
+    needs to know which way that plane is.  manim's camera already knows: the
+    first two rows of its rotation matrix are the screen's ``x`` and ``y``.
+
+    ``generate_rotation_matrix`` rather than ``get_rotation_matrix``: the latter
+    is a cached value that can lag a frame behind a camera move.
+
+    Parameters
+    ----------
+    camera : Camera or None
+        The scene's camera.  ``None``, or a camera without a rotation matrix
+        (the plain 2D one), gives the face-on axes.
+
+    Returns
+    -------
+    tuple of ndarray
+        ``(right, up)``, each a unit 3-vector.
+    """
+    make = getattr(camera, "generate_rotation_matrix", None)
+    if make is None:
+        return np.array([1.0, 0.0, 0.0]), np.array([0.0, 1.0, 0.0])
+    rotation = np.asarray(make(), dtype=float)
+    return rotation[0], rotation[1]
 
 
 def _style_names(cls):
