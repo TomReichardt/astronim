@@ -158,6 +158,9 @@ def resolve(value, frame):
     ``get_value`` and is not callable.  So both are tested, and neither form
     shadows the other.
 
+    Unlike :meth:`Artist.now`, which resolves an artist's whole declared style
+    surface into a dict, this resolves one value you already hold.
+
     Parameters
     ----------
     value : object
@@ -523,6 +526,9 @@ class Artist(VGroup):
         :class:`~astronim.quantities.Quantity` is evaluated at the frame's
         simulation time.  The result is a dict of plain values, ready to draw
         with.
+
+        Unlike :func:`resolve`, which resolves one value you already hold, this
+        resolves the whole declared style surface at once and returns a dict.
 
         Attributes outside :attr:`dynamic` are not included: they are structural
         (they size the mobject's children) and are read once, in ``__init__``.

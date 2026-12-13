@@ -171,7 +171,9 @@ class StreamArtist(Artist):
         disagree; it is called with the subject's current radius.  A
         ``radius_scale`` or ``min_radius`` on the star is not seen here.
     mouth, tip : float or callable, optional
-        Half-widths in scene units at the start and end of the path.  ``None``
+        Half-widths in scene units at the start and end of the path.  Either may
+        be a number or a function of the frame, ``frame -> float``, which is what
+        :func:`~astronim.render.artists.roche.roche_widths` returns.  ``None``
         means a fraction of the path's length, so any path looks reasonable.
     taper : float, optional
         Exponent in ``tip + (mouth - tip) * (1 - v) ** taper``.

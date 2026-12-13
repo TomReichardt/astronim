@@ -60,7 +60,8 @@ class NodeState:
     active : bool or ndarray
         False for nodes in an inactive ``Switch`` stage.
     radius : float or ndarray or None
-        Radius in scene units, for bodies only.
+        Radius in scene units, for bodies only.  The body's own ``radius`` is in
+        system units; ``frame.scale`` is what converts one to the other.
     props : dict or None
         Body properties (``color``, ``opacity``, ...), for bodies only.
     """
