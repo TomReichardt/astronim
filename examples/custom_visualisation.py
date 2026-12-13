@@ -15,7 +15,9 @@ from astronim.render import StarArtist, StreamArtist, SystemView, play_progress
 from astronim.render.artists.roche import roche_shape
 
 RUN_TIME, T_END = 12.0, 1.0e6
-DONOR, ACCRETOR = Body("donor", 2.0, radius=0.22, color="#ffd9a0"), Body("accretor", 1.0, radius=0.20, color="#cfe4ff")
+
+DONOR = Body("donor", 2.0, radius=0.22, color="#ffd9a0")
+ACCRETOR = Body("accretor", 1.0, radius=0.20, color="#cfe4ff")
 SYSTEM = System(OrbitGroup(DONOR, ACCRETOR, sep=1.0, name="binary"), TimeMap.linear(0.0, T_END))
 
 
@@ -42,7 +44,11 @@ class OverflowScene(Scene):
         # Replace the default spheres rather than adding a second star to each.
         view.replace_artist(DONOR, "sphere", lambda subject: StarArtist(subject, shape=shape))
         view.replace_artist(ACCRETOR, "sphere", StarArtist)
-        view.add_artist(DONOR, "stream", StreamArtist(DONOR, bow(), lambda t: 1.0, shape=shape))
+        view.add_artist(
+            DONOR,
+            "stream",
+            StreamArtist(DONOR, bow(), lambda t: 1.0, shape=shape),
+        )
         view.add_to(self)
         self.play(fill.animate.set_value(1.0), run_time=RUN_TIME)
         play_progress(self, view, to=1.0, run_time=RUN_TIME)
