@@ -39,9 +39,12 @@ __all__ = [
 #: The union of a star and a ribbon needs more, because the star is only a small
 #: part of the outline's perimeter: at 10% fill the star is 11% of it, so 120
 #: anchors give its arc about 8 points and cut its corners.  Measured on that
-#: case, the drawn shell misses 1.33e-3 of the star at 120 and 2.23e-4 at 240.
-#: 240 costs nothing measurable -- the union is 0.04 ms either way, and a whole
-#: frame of ``mass_transfer`` is 44 ms at both counts.
+#: case, the drawn shell misses 1.06e-3 of the star at 120 and 2.73e-4 at 240
+#: (``quad_segs=64``).  At 120 the miss is 1.20e-3 with ``quad_segs=16``, so the
+#: two knobs are not separable there and the containment test cannot tell them
+#: apart; at 240 they are (1.20e-3 against 2.73e-4).  240 costs nothing
+#: measurable -- the stream's own update is 4.34 ms/frame at 120 and 4.45 at 240,
+#: and a whole frame of ``mass_transfer`` is 48 ms at both.
 ANCHORS = 120
 
 #: Points per input to :func:`union_outline`.  The union is resampled to
@@ -143,11 +146,14 @@ def union_outline(hull, ribbon, round_r, quad_segs=64):
     first.  The result is resampled to ``ANCHORS`` by the caller, so finer inputs
     would only cost time.
 
-    ``quad_segs`` is how many chords shapely uses per quarter circle.  The
-    closing's outer arc is inscribed in the true circle, so the erode step cuts
-    back inside the star by the sagitta, ``round_r * (1 - cos(pi / 4 / quad_segs))``.
-    At 16 that is 6.6e-4 for a star of radius 0.15, over the 1e-3 area budget; at
-    64 it is 4e-5, for 0.07 ms more per union.
+    ``quad_segs`` is how many chords shapely uses per quarter circle.  It does
+    not set a sagitta: shapely's ``buffer`` re-approximates the whole boundary
+    and caps the output at about 500 vertices, so ``quad_segs`` decides how many
+    of those the star's arc gets.  The star is most of the boundary here, so a
+    coarse value leaves its arc too few vertices and the erode step cuts inside
+    it.  Measured on a star of radius 0.15 with a closing radius of 3.6 times
+    that: 2.24e-3 of the star's area lost at 16, 5.32e-4 at 64.  The floor is
+    not the closing but :data:`HULL_POINTS`, which loses 6.6e-4 on its own.
 
     Raises
     ------

@@ -6,6 +6,7 @@ Everything here is arrays, so no manim is needed -- except
 
 import numpy as np
 import pytest
+from shapely import Polygon
 
 from astronim.render.shapes import (
     ANCHORS,
@@ -289,6 +290,36 @@ class TestUnionOutline:
         coarse = _max_turn_at_neck(union_outline(hull, ribbon, 0.30, quad_segs=8))
         fine = _max_turn_at_neck(union_outline(hull, ribbon, 0.30, quad_segs=32))
         assert fine < 0.5 * coarse
+
+    def test_the_closing_does_not_cut_into_the_star(self):
+        # The closing is a dilate-then-erode, and shapely re-approximates the
+        # whole boundary at ``quad_segs`` chords per quarter circle, capping the
+        # output at about 500 vertices.  The star's arc is most of that
+        # boundary, so a coarse ``quad_segs`` leaves it with too few vertices
+        # and the erode step cuts inside it.
+        #
+        # Measured on this case: 2.24e-3 of the star's area at quad_segs=16,
+        # 5.32e-4 at 64.  The budget is 1e-3, not the 1e-4 the closing alone
+        # would allow, because the floor is ``HULL_POINTS``: the star is
+        # resampled to 100 points before the union, which loses 6.6e-4 of a
+        # circle on its own.
+        R = 0.15
+        star = circle(n=2000, r=R)
+        # A ribbon crossing the star's edge and running well past it.
+        xs = np.linspace(0.5 * R, 4.0 * R, 60)
+        half = np.full(len(xs), 0.25 * R)
+        ribbon = np.concatenate(
+            [
+                np.stack([xs, half], axis=-1),
+                np.stack([xs[::-1], -half[::-1]], axis=-1),
+                np.stack([xs[:1], half[:1]], axis=-1),
+            ]
+        )
+        star_poly = Polygon(star).buffer(0)
+        # No ``quad_segs``: this test is about the default.
+        out = union_outline(star, ribbon, 3.6 * R)
+        lost = star_poly.difference(Polygon(out).buffer(0)).area / star_poly.area
+        assert lost < 1e-3
 
 
 class TestSmooth01:
