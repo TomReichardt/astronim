@@ -1,17 +1,51 @@
 """The default look of each kind of subject.
 
 A subject says *what it is*; this module says *how it looks*.  Each entry maps
-an artist *name* to a factory, which is one of:
+an artist *name* to a factory, which is one of three shapes:
 
-* an :class:`~astronim.render.base.Artist` subclass, built as ``cls(subject)``;
+* an :class:`~astronim.render.base.Artist` subclass, built as ``cls(subject)``::
+
+      Star: {"sphere": SphereArtist}
+
 * a ``(cls, kwargs)`` pair, built as ``cls(subject, **kwargs)`` -- a default
-  style without subclassing;
+  style without subclassing::
+
+      Star: {"sphere": (SphereArtist, {"glow": 0.4})}
+
 * a callable ``subject -> Artist``, for artists that need more than the subject
-  (a trail needs its group, a stream needs the event's donor and rate).
+  (a trail needs its group, a stream needs the event's donor and rate)::
+
+      Supernova: {"shockwave": _shockwave}
 
 The name is the key an artist is addressed by, so ``view.find(star, "sphere")``
 finds the sphere.  Lookup walks the subject's MRO, so the most specific entry
 wins.
+
+Which kinds add which artists:
+
+===============  ==========================================
+Kind             Artists
+===============  ==========================================
+``Leaf``         ``label``
+``Body``         ``sphere``, ``label``
+``Star``         ``sphere`` (with a glow), ``label``
+``Ring``         ``ring``
+``Supernova``    ``shockwave``
+``MassTransfer`` ``stream``, ``particles``, ``disk``
+===============  ==========================================
+
+An ``OrbitGroup`` adds ``guide``, ``barycentre``, ``trail_a`` and ``trail_b``
+from :data:`PLACEMENT_KINDS`, keyed on its placement's type rather than its own.
+
+**Merging.**  A ``kinds=`` entry merges with the default entry *by artist name*,
+so it changes only the artists it names::
+
+    kinds={Star: {"label": None}}                  # drop the label, keep the sphere
+    kinds={Star: {"sphere": (SphereArtist, {"glow": 0.9})}}   # restyle the sphere only
+
+``None`` removes an artist; anything else replaces just that one.  A name the
+default does not have is added.  ``placement_kinds=`` merges the same way
+against :data:`PLACEMENT_KINDS`.
 
 The view is a subject too, but a single object rather than a class, so it has no
 entry here; its furniture is added with
@@ -146,6 +180,12 @@ def _roche_donor(event, **style):
 _BODY = {"sphere": SphereArtist, "label": LabelArtist}
 
 #: The default look of each kind of subject, keyed by type.
+#:
+#: Each value is ``{artist name: entry}``, where an entry is an ``Artist``
+#: subclass, a ``(class, style-dict)`` pair, or a factory ``subject -> Artist``.
+#: Lookup walks the subject's MRO, so a ``Planet`` falls back to the ``Body``
+#: entry.  Pass ``kinds=`` to :class:`~astronim.render.view.SystemView` to
+#: replace an entry for one project.
 DEFAULT_KINDS = {
     Leaf: {"label": LabelArtist},
     Body: _BODY,

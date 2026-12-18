@@ -1,3 +1,4 @@
+# Export rule: everything in ``__all__`` is also importable from ``astronim``.
 """Gravitating bodies (no manim dependency).
 
 :class:`Star`, :class:`Planet` and :class:`Moon` are subclasses of

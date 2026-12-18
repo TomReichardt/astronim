@@ -90,6 +90,16 @@ class TestOrbitPlacement:
         assert len(sys.nodes_of(Body)) == 2
         assert len(sys.nodes_of(Group)) == 1
 
+    def test_an_unbound_eccentricity_is_rejected(self):
+        # ``ecc=1.5`` used to build, print ``e=1.50`` and draw the ``ecc=0.99``
+        # ellipse: a wrong picture with no error.  The 0.99 cap stays for
+        # values in range, so only the unbound ones raise.
+        for bad in (-0.1, 1.0, 1.5):
+            with pytest.raises(ValueError, match="unbound orbits are not supported"):
+                OrbitGroup(Body("a"), Body("b"), sep=10.0, ecc=bad)
+        g = OrbitGroup(Body("a"), Body("b"), sep=10.0, ecc=0.995)
+        assert np.isclose(float(g.placement.ecc(0.0)), 0.995)
+
     def test_evaluate(self):
         sys = _binary()
         frame = sys.evaluate(0.5)
@@ -153,6 +163,13 @@ class TestOrbitPlacement:
         mech = g.placement
         assert isinstance(mech.speed, FixedOrbits)
         assert np.isclose(mech.orbits_completed(1.0), 2.0, atol=1e-3)
+
+    def test_a_non_positive_orbit_count_is_rejected(self):
+        # ``FixedOrbits(ref, 0)`` used to build and then freeze the scene: the
+        # speed factor is zero, so nothing moves and nothing says why.
+        for bad in (0, -3):
+            with pytest.raises(ValueError, match="n must be positive"):
+                FixedOrbits("bin", bad)
 
     def test_elements_does_not_need_the_phase_table(self):
         # ``elements`` is shape only, so it is valid before ``k`` exists.

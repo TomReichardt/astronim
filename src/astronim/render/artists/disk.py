@@ -62,10 +62,6 @@ class DiskArtist(Artist):
         if z_index is not None:
             self.set_z_index(z_index)
 
-    def _hide(self):
-        for ring in self.rings:
-            ring.set_fill(opacity=0.0)
-
     def _geometry(self, frame):
         """``(centre, inner, outer, level)`` for this frame.
 

@@ -1,3 +1,4 @@
+# Export rule: everything in ``__all__`` is also importable from ``astronim``.
 """Process events: things that happen *to* a system over an interval.
 
 An event owns one physical process and supplies everything that process

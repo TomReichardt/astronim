@@ -3,7 +3,7 @@
 :class:`Free` is what a group does after its motion law ends: the survivors keep
 the velocity they had at the handover and carry on in a straight line.  It knows
 nothing about the placement before it -- a
-:class:`~astronim.placements.then.Then` measures the state and passes it in.
+:class:`~astronim.placements.base.Then` measures the state and passes it in.
 """
 
 import numpy as np

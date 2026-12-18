@@ -1,3 +1,4 @@
+# Export rule: everything in ``__all__`` is also importable from ``astronim``.
 """The tree itself: nodes, leaves, and the artist protocol (no manim).
 
 Everything in a system is a :class:`Node`.  A node knows its name, its mass, and

@@ -4,7 +4,7 @@ import numpy as np
 from manim import VMobject
 
 from ...quantities import parse_color
-from ..base import Artist, resolve, sample_path, to_manim_color, vec3, within
+from ..base import Artist, resolve, to_manim_color, vec3, within
 
 __all__ = ["TrailArtist"]
 
@@ -144,3 +144,94 @@ class TrailArtist(Artist):
             sg.stroke_rgbas = rgba
             sg.stroke_width = width
             sg.stroke_opacity = 1.0
+
+
+def _vertex_turns(p):
+    """Direction change (rad) at each interior vertex of a polyline.
+
+    Parameters
+    ----------
+    p : ndarray
+        Shape ``(n, 3)`` polyline points.
+
+    Returns
+    -------
+    ndarray
+        Shape ``(n-2,)`` turn angles; 0 where a segment is degenerate.
+    """
+    d = np.diff(p[:, :2], axis=0)
+    length = np.linalg.norm(d, axis=1)
+    ang = np.arctan2(d[:, 1], d[:, 0])
+    turn = np.abs((np.diff(ang) + np.pi) % (2.0 * np.pi) - np.pi)
+    return np.where((length[:-1] > 1e-9) & (length[1:] > 1e-9), turn, 0.0)
+
+
+def sample_path(
+    system,
+    node,
+    s0,
+    s1,
+    *,
+    n_points=120,
+    relative_to=None,
+    turn_tol=0.08,
+    max_points=900,
+    passes=5,
+):
+    """Sample a node's on-screen path so it draws as a smooth curve.
+
+    Starts from ``n_points`` samples uniform in progress and repeatedly halves
+    the segments next to any vertex where the path turns by more than
+    ``turn_tol`` radians.  Circular and gentle orbits cost one evaluation; sharp
+    features, such as the fast periapsis passage of a very eccentric orbit, get
+    dense samples exactly where they are needed.
+
+    The path is sampled in the system's own units (log-compressed when the system
+    was built with ``log=True``).  Callers that need scene units should map the
+    result through the view's scale.
+
+    Parameters
+    ----------
+    system : System
+        The system.
+    node : str or Node
+        The node to sample.
+    s0, s1 : float
+        Progress range to sample.
+    n_points : int, optional
+        Initial number of samples.
+    relative_to : str or Node, optional
+        If given, points are relative to this node's barycentre (with that
+        barycentre at the origin).
+    turn_tol : float, optional
+        Turn threshold (radians) that triggers refinement.
+    max_points : int, optional
+        Maximum number of samples.
+    passes : int, optional
+        Maximum number of refinement passes.
+
+    Returns
+    -------
+    tuple of ndarray
+        ``(progress, points, active)``, all aligned; ``points`` are relative to
+        ``relative_to``'s barycentre if given.
+    """
+    node = system.resolve(node)
+    rel = system.resolve(relative_to) if relative_to is not None else None
+    ss = np.linspace(s0, s1, n_points)
+    for i in range(passes + 1):
+        fr = system.evaluate(ss, with_props=False)
+        p = fr.pos[node] - (fr.pos[rel] if rel is not None else 0.0)
+        if i == passes:
+            break
+        turn = _vertex_turns(p)
+        bad = np.nonzero(turn > turn_tol)[0] + 1  # interior vertex indices
+        if len(bad) == 0:
+            break
+        seg = np.zeros(len(ss) - 1, dtype=bool)
+        seg[bad - 1] = True
+        seg[bad] = True
+        if len(ss) + int(seg.sum()) > max_points:
+            break
+        ss = np.sort(np.concatenate([ss, 0.5 * (ss[:-1] + ss[1:])[seg]]))
+    return ss, p, fr.active[node]

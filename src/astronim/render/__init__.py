@@ -1,7 +1,8 @@
+# Export rule: everything in ``__all__`` is also importable from ``astronim``.
 """manim rendering layer.
 
 Building a visualisation is three steps: build the ``System`` (pure physics),
-assemble the artists (:func:`~astronim.render.assembly.assemble` looks each
+assemble the artists (:func:`~astronim.render.view.assemble` looks each
 subject's type up in :data:`~astronim.render.defaults.DEFAULT_KINDS`), and
 render it (:class:`~astronim.render.view.SystemView`).  In practice the third
 does the second for you::
@@ -52,16 +53,17 @@ from .artists import (
     TrailArtist,
     WavefrontArtist,
 )
-from .assembly import assemble
-from .base import Artist, Wrapped, flat3, on_frame, pin_to_frame, resolve, sample_path, to_manim_color, vec3
+from .artists.trail import sample_path
+from .base import Artist, Wrapped, flat3, on_frame, resolve, to_manim_color, vec3
 from .defaults import DEFAULT_KINDS
-from .view import DEFAULT_FRAME, SystemView, play_progress
+from .view import DEFAULT_FRAME, Selection, SystemView, assemble, pin_to_frame, play_progress
 
 __all__ = [
     # The three steps
     "assemble",
     "DEFAULT_KINDS",
     "SystemView",
+    "Selection",
     "play_progress",
     # Building blocks
     "Artist",

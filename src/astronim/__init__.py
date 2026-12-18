@@ -4,6 +4,9 @@ Tools for animating binary star evolution: orbits, mass transfer, stellar
 evolution, supernovae and compact objects.
 """
 
+# Export rule: ``astronim.__all__`` is the curated set a scene needs; each
+# subpackage's ``__all__`` is its complete public surface.
+
 __version__ = "0.1.0"
 __author__ = "Tom Reichardt"
 
@@ -13,15 +16,12 @@ from .events import Event, MassTransfer, Supernova
 from .nodes import ConcentricGroup, Group, Leaf, Node, OrbitGroup, Switch, orbit_group_from_peri_apo
 from .orbit import (
     G_AU_MSUN_YR,
-    FixedOrbits,
-    FixedPeriod,
-    RawScale,
-)
-from .orbit import (
-    solve_kepler as orbit_solve_kepler,
-)
-from .orbit import (
-    true_anomaly as orbit_true_anomaly,
+    check_layout,
+    check_motion,
+    kepler_position,
+    lose_mass,
+    solve_kepler,
+    true_anomaly,
 )
 from .placements import (
     ConcentricPlacement,
@@ -32,91 +32,136 @@ from .placements import (
     TablePlacement,
     Then,
     mass_loss,
-    orbit_of,
 )
 from .quantities import (
     ColorQuantity,
     Quantity,
-    as_color_quantity,
     as_quantity,
-    blackbody_hex,
-    blackbody_rgb,
     parse_color,
 )
 
 # Render layer (manim)
 from .render import (
+    DEFAULT_FRAME,
+    DEFAULT_KINDS,
+    AccretionDiskArtist,
     Artist,
     BarycentreArtist,
+    CaptionArtist,
     ClockArtist,
     LabelArtist,
     OrbitGuideArtist,
+    RateArtist,
+    RingArtist,
+    Selection,
+    ShockwaveArtist,
     SphereArtist,
+    StarArtist,
+    StarfieldArtist,
+    StreamArtist,
+    StreamParticlesArtist,
     SystemView,
     TrailArtist,
+    WavefrontArtist,
+    Wrapped,
+    assemble,
+    flat3,
+    on_frame,
+    pin_to_frame,
     play_progress,
-    sample_path,
     to_manim_color,
+    vec3,
 )
-from .scale import Scale, linear_scale, log_scale
-from .systems import Frame, System, TimeMap
+from .roche import roche_curve, roche_lobe
+from .scale import Scale, fit_scale, linear_scale, log_scale, system_extent
+from .systems import FixedOrbits, Frame, NodeState, RawScale, System, TimeMap
 from .table import Table
 
 __all__ = [
+    # Bodies and the tree
     "Body",
     "Star",
     "Planet",
     "Moon",
     "Ring",
-    "Quantity",
-    "ColorQuantity",
-    "as_quantity",
-    "as_color_quantity",
-    "parse_color",
-    "blackbody_rgb",
+    "Node",
+    "Leaf",
     "Group",
-    "TablePlacement",
-    "Event",
-    "MassTransfer",
-    "Supernova",
+    "Switch",
     "OrbitGroup",
     "orbit_group_from_peri_apo",
     "ConcentricGroup",
-    "Switch",
-    "Node",
-    "Leaf",
+    # Quantities
+    "Quantity",
+    "ColorQuantity",
+    "as_quantity",
+    "parse_color",
+    # Events
+    "Event",
+    "MassTransfer",
+    "Supernova",
+    # Placements
     "Placement",
     "PlacementContext",
+    "TablePlacement",
+    "ConcentricPlacement",
     "OrbitPlacement",
     "Then",
     "Free",
-    "orbit_of",
     "mass_loss",
-    "ConcentricPlacement",
-    "TimeMap",
-    "FixedOrbits",
-    "FixedPeriod",
-    "RawScale",
+    # Systems
     "System",
     "Frame",
+    "NodeState",
+    "TimeMap",
+    "FixedOrbits",
+    "RawScale",
+    # Orbital physics
+    "solve_kepler",
+    "true_anomaly",
+    "kepler_position",
     "G_AU_MSUN_YR",
-    "orbit_solve_kepler",
-    "orbit_true_anomaly",
+    "lose_mass",
+    "check_layout",
+    "check_motion",
+    # Roche geometry
+    "roche_curve",
+    "roche_lobe",
+    # Tables and scales
     "Table",
     "Scale",
     "log_scale",
     "linear_scale",
+    "system_extent",
+    "fit_scale",
     # Render layer
+    "assemble",
+    "DEFAULT_KINDS",
+    "SystemView",
+    "Selection",
+    "play_progress",
     "Artist",
+    "Wrapped",
+    "on_frame",
+    "DEFAULT_FRAME",
+    "to_manim_color",
+    "vec3",
+    "flat3",
+    "pin_to_frame",
     "SphereArtist",
+    "StarArtist",
     "TrailArtist",
-    "sample_path",
     "OrbitGuideArtist",
     "BarycentreArtist",
+    "RingArtist",
     "LabelArtist",
     "ClockArtist",
-    "SystemView",
-    "play_progress",
-    "to_manim_color",
-    "blackbody_hex",
+    "StreamArtist",
+    "StreamParticlesArtist",
+    "AccretionDiskArtist",
+    "ShockwaveArtist",
+    "StarfieldArtist",
+    "CaptionArtist",
+    "RateArtist",
+    "WavefrontArtist",
 ]

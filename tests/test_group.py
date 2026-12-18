@@ -3,8 +3,9 @@
 import numpy as np
 import pytest
 
-from astronim import Body, ConcentricGroup, Group, OrbitGroup, Ring, Switch, orbit_group_from_peri_apo, orbit_of
-from astronim.placements import ConcentricPlacement, OrbitPlacement
+from astronim import Body, ConcentricGroup, Group, OrbitGroup, Ring, Switch
+from astronim.nodes import orbit_group_from_peri_apo
+from astronim.placements import ConcentricPlacement, OrbitPlacement, orbit_of
 
 
 class TestOrbitGroup:

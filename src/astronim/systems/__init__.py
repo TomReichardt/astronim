@@ -1,3 +1,4 @@
+# Export rule: everything in ``__all__`` is also importable from ``astronim``.
 """Animated systems built on the shared :class:`System` base.
 
 This subpackage turns a tree of bodies into an animation:
@@ -17,7 +18,8 @@ for the worked example.  Mapping physical units to the screen belongs to
 """
 
 from .base import System
-from .frame import EventState, Frame, NodeState
+from .frame import Frame, NodeState
+from .speed import FixedOrbits, RawScale
 from .timemap import TimeMap
 
-__all__ = ["System", "Frame", "NodeState", "EventState", "TimeMap"]
+__all__ = ["System", "Frame", "NodeState", "TimeMap", "FixedOrbits", "RawScale"]

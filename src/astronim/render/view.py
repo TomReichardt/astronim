@@ -39,11 +39,19 @@ import numpy as np
 from manim import ValueTracker, VGroup, linear
 
 from ..scale import fit_scale
-from .assembly import assemble
-from .base import Artist, _style_names, camera_axes, pin_to_frame, unpin_from_frame
-from .defaults import EVENT_OVERRIDES
+from .base import Artist, _style_names
+from .defaults import DEFAULT_KINDS, EVENT_OVERRIDES, PLACEMENT_KINDS
 
-__all__ = ["SystemView", "Selection", "play_progress", "DEFAULT_FRAME"]
+__all__ = [
+    "SystemView",
+    "Selection",
+    "play_progress",
+    "DEFAULT_FRAME",
+    "assemble",
+    "pin_to_frame",
+    "unpin_from_frame",
+    "camera_axes",
+]
 
 #: Default manim frame size in scene units (width, height).
 DEFAULT_FRAME = (14.222, 8.0)
@@ -105,9 +113,9 @@ class SystemView(VGroup):
     system : System
         The system to render.
     kinds : dict, optional
-        Replacement registry entries, keyed by type.  A type named here uses
-        this entry instead of the default one, so a project can restyle a whole
-        class without editing the library.
+        Entries keyed by type, merged with the defaults *by artist name*.  A
+        type named here changes only the artists it names, so
+        ``{Star: {"label": None}}`` drops the label and leaves the sphere.
     progress : float, optional
         Initial progress value.
     unit : float or None, optional
@@ -324,7 +332,7 @@ class SystemView(VGroup):
         subject = self._one(target)
         artist = self.by_key.pop((subject, name))
         self.artists.remove(artist)
-        self._unpin(artist)
+        self._pin(artist, undo=True)
         VGroup.remove(self, artist)
         return artist
 
@@ -359,11 +367,11 @@ class SystemView(VGroup):
         VGroup.add(self, artist)
         self._pin(artist)
 
-    def _pin(self, artist):
-        """Register ``artist`` on the camera if it needs pinning.
+    def _pin(self, artist, *, undo=False):
+        """Register ``artist`` on the camera if it needs pinning, or undo that.
 
-        A no-op until :meth:`add_to` has supplied a camera, and on a
-        plain 2D camera, which ignores ``z`` anyway.
+        A no-op until :meth:`add_to` has supplied a camera, and on a plain 2D
+        camera, which ignores ``z`` anyway.
         """
         if self._scene is None:
             return
@@ -371,21 +379,9 @@ class SystemView(VGroup):
         if camera is None:
             return
         if artist.billboard:
-            pin_to_frame(camera, artist, billboard=True)
+            (unpin_from_frame if undo else pin_to_frame)(camera, artist, billboard=True)
         elif artist.hud:
-            pin_to_frame(camera, artist)
-
-    def _unpin(self, artist):
-        """Undo :meth:`_pin` for an artist that is leaving the view."""
-        if self._scene is None:
-            return
-        camera = getattr(self._scene, "camera", None)
-        if camera is None:
-            return
-        if artist.billboard:
-            unpin_from_frame(camera, artist, billboard=True)
-        elif artist.hud:
-            unpin_from_frame(camera, artist)
+            (unpin_from_frame if undo else pin_to_frame)(camera, artist)
 
     def add_to(self, scene):
         """Add this view to ``scene``, telling its camera how to draw it.
@@ -510,3 +506,331 @@ def play_progress(scene, view, *, to=1.0, run_time=10.0, start=None, rate_func=l
         view.progress.set_value(start)
         view.refresh()
     scene.play(view.progress.animate.set_value(to), run_time=run_time, rate_func=rate_func)
+
+
+def assemble(system, kinds=None, placement_kinds=None, overrides=None):
+    """Build the artists that draw ``system``.
+
+    Parameters
+    ----------
+    system : System
+        The system to draw.
+    kinds : dict, optional
+        Entries keyed by type, merged with :data:`~astronim.render.defaults.DEFAULT_KINDS`
+        *by artist name*.  ``{Star: {"label": None}}`` drops the label and keeps
+        the sphere; any other value replaces just that one artist.
+    placement_kinds : dict, optional
+        The same, merged with :data:`~astronim.render.defaults.PLACEMENT_KINDS`
+        and keyed by placement class.  Separate from ``kinds`` because these
+        factories take ``(group, placement)`` rather than ``(subject,)``.
+    overrides : dict, optional
+        Entries keyed by *event* type that replace one body artist, e.g.
+        ``{MassTransfer: {"sphere": factory}}``.  Applied last, so an event can
+        change how a body it involves is drawn without the body's own type
+        knowing about the event.
+
+    Returns
+    -------
+    dict
+        ``{(subject, name): Artist}``, in draw order.
+    """
+    table = _registry(kinds, "kinds")
+    by_placement = _registry(placement_kinds, "placement_kinds")
+    out = {}
+    for subject in (*system.nodes, *system.events):
+        for name, entry in _merged(DEFAULT_KINDS, table, subject).items():
+            make, kwargs = _split(entry)
+            out[(subject, name)] = make(subject, **kwargs)
+    for node in system.nodes:
+        placement = getattr(node, "placement", None)
+        if placement is None:
+            continue
+        for leaf in placement.leaves():
+            entry = _merged(PLACEMENT_KINDS, by_placement, leaf)
+            for name, spec in entry.items():
+                if (node, name) in out:
+                    raise ValueError(
+                        f"{node.name!r} has a default artist {name!r} from both its type and its placement"
+                    )
+                make, kwargs = _split(spec)
+                out[(node, name)] = make(node, leaf, **kwargs)
+    _apply_overrides(out, system, overrides or {})
+    return out
+
+
+def pin_to_frame(camera, mobject, *, billboard=False):
+    """Keep ``mobject``'s whole family registered on ``camera``.
+
+    manim's ``add_fixed_in_frame_mobjects`` and
+    ``add_fixed_orientation_mobjects`` register every submobject that exists *at
+    the moment you call them*.  A ``Text`` later rebuilt with ``become`` gets
+    brand new glyph submobjects, and those are not in the registry -- so they are
+    projected like ordinary geometry and drift while the rest of the text stays
+    put.
+
+    This installs an updater that re-registers whenever the family changes.  It
+    must run *after* whatever rebuilds the mobject; a ``SystemView`` refreshes
+    its artists from its own updater, and manim runs a parent's updaters before
+    its children's, so an updater on the artist is already late enough.
+
+    Parameters
+    ----------
+    camera : Camera
+        The scene's camera.  A camera without the fixed-mobject API (the plain
+        2D one) is ignored.
+    mobject : Mobject
+        The mobject to keep registered.
+    billboard : bool, optional
+        Register for fixed *orientation* (face the viewer) instead of fixed
+        *position* (stay put on screen).
+
+    Returns
+    -------
+    Mobject
+        ``mobject``, for chaining.
+    """
+    if billboard:
+        add = getattr(camera, "add_fixed_orientation_mobjects", None)
+        remove = getattr(camera, "remove_fixed_orientation_mobjects", None)
+    else:
+        add = getattr(camera, "add_fixed_in_frame_mobjects", None)
+        remove = getattr(camera, "remove_fixed_in_frame_mobjects", None)
+    if add is None:
+        return mobject
+
+    # A billboard is oriented about its ``anchor``, not about its bounding-box
+    # centre.  The two differ for an asymmetric shape under tilt: the lobe's
+    # centre is not the donor, so orienting about it would slide the star off
+    # its own position.  The anchor is a live attribute, so the camera reads it
+    # fresh on every projection.  Only the billboard registry takes a centre.
+    anchor = getattr(mobject, "anchor", None)
+    extra = {"center_func": lambda: mobject.anchor} if billboard and anchor is not None else {}
+
+    known = set()
+
+    def sync(m, _dt=0):
+        nonlocal known
+        family = set(m.get_family())
+        if family == known:
+            return
+        if family - known:
+            add(*(family - known), **extra)
+        if remove is not None and known - family:
+            remove(*(known - family))
+        known = family
+
+    mobject.add_updater(sync)
+    # Remembered so ``unpin_from_frame`` can take it off again.
+    mobject._pin_updater = sync
+    sync(mobject)
+    return mobject
+
+
+def unpin_from_frame(camera, mobject, *, billboard=False):
+    """Undo :func:`pin_to_frame`.
+
+    Removing an artist from a view has to take its pinning with it, or the camera
+    keeps a reference to a mobject that is no longer drawn.
+
+    Parameters
+    ----------
+    camera : Camera
+        The scene's camera.  A camera without the fixed-mobject API is ignored.
+    mobject : Mobject
+        The mobject to unpin.
+    billboard : bool, optional
+        Which registry to leave, matching the ``billboard`` argument that pinned
+        it.
+
+    Returns
+    -------
+    Mobject
+        ``mobject``, for chaining.
+    """
+    if billboard:
+        remove = getattr(camera, "remove_fixed_orientation_mobjects", None)
+    else:
+        remove = getattr(camera, "remove_fixed_in_frame_mobjects", None)
+    if remove is None:
+        return mobject
+    # The updater ``pin_to_frame`` installed is what keeps re-registering the
+    # family, so it has to go too.
+    updater = getattr(mobject, "_pin_updater", None)
+    if updater is not None:
+        mobject.remove_updater(updater)
+        mobject._pin_updater = None
+    remove(*mobject.get_family())
+    return mobject
+
+
+def camera_axes(camera):
+    """The camera's screen axes as ``(right, up)`` unit 3-vectors.
+
+    A billboard artist draws a flat shape in the plane the viewer sees, so it
+    needs to know which way that plane is.  manim's camera already knows: the
+    first two rows of its rotation matrix are the screen's ``x`` and ``y``.
+
+    ``generate_rotation_matrix`` rather than ``get_rotation_matrix``: the latter
+    is a cached value that can lag a frame behind a camera move.
+
+    Parameters
+    ----------
+    camera : Camera or None
+        The scene's camera.  ``None``, or a camera without a rotation matrix
+        (the plain 2D one), gives the face-on axes.
+
+    Returns
+    -------
+    tuple of ndarray
+        ``(right, up)``, each a unit 3-vector.
+    """
+    make = getattr(camera, "generate_rotation_matrix", None)
+    if make is None:
+        return np.array([1.0, 0.0, 0.0]), np.array([0.0, 1.0, 0.0])
+    rotation = np.asarray(make(), dtype=float)
+    return rotation[0], rotation[1]
+
+
+def _registry(table, argument):
+    """Check that a registry argument is a ``{type: {name: entry}}`` dict.
+
+    Parameters
+    ----------
+    table : dict or None
+        The argument as the caller passed it.
+    argument : str
+        Its name, for the error message.
+
+    Returns
+    -------
+    dict
+        ``table``, or an empty dict when it is ``None``.
+
+    Raises
+    ------
+    TypeError
+        If it is not a dict of dicts.
+    """
+    if table is None:
+        return {}
+    if not isinstance(table, dict):
+        raise TypeError(f"{argument} must be a dict of {{type: {{name: entry}}}}, got {type(table).__name__}")
+    for key, entry in table.items():
+        if not isinstance(entry, dict):
+            raise TypeError(f"{argument}[{key!r}] must be a dict of {{name: entry}}, got {type(entry).__name__}")
+    return table
+
+
+def _split(factory):
+    """Normalise a registry entry to a ``(factory, kwargs)`` pair.
+
+    Parameters
+    ----------
+    factory : type, callable, or tuple
+        The registry entry.
+
+    Returns
+    -------
+    tuple
+        ``(factory, kwargs)``.
+
+    Raises
+    ------
+    TypeError
+        If ``factory`` is not one of the three accepted shapes.
+    """
+    if isinstance(factory, tuple) and len(factory) == 2:
+        make, kwargs = factory
+    else:
+        make, kwargs = factory, {}
+    if not callable(make) or not isinstance(kwargs, dict):
+        raise TypeError(
+            "a registry entry must be an Artist subclass, a (class, style-dict) pair, "
+            f"or a factory subject -> Artist; got {factory!r}"
+        )
+    return make, kwargs
+
+
+def _nearest(table, subject):
+    """The most specific entry in ``table`` for ``subject``'s type.
+
+    Walks the subject's MRO, so a ``Star`` gets the ``Star`` entry and a
+    ``Planet`` falls back to ``Body``.  A type with no entry gets an empty table.
+
+    Parameters
+    ----------
+    table : dict
+        A registry keyed by type.
+    subject : Node or Event
+        The subject to look up.
+
+    Returns
+    -------
+    dict
+        The matching ``{name: factory}`` table.
+    """
+    return next((table[c] for c in type(subject).__mro__ if c in table), {})
+
+
+def _merged(default, kinds, subject):
+    """The default entry for ``subject``, with the user's entry merged on top.
+
+    Merging is by artist name, so ``{Star: {"label": None}}`` drops the label
+    and leaves the sphere.  A name the default does not have is added.
+
+    Parameters
+    ----------
+    default : dict
+        The library registry, keyed by type.
+    kinds : dict
+        The user's entries, keyed by type.
+    subject : Node or Event
+        The subject to look up.
+
+    Returns
+    -------
+    dict
+        ``{name: entry}`` for this subject.
+    """
+    merged = dict(_nearest(default, subject))
+    for name, entry in _nearest(kinds, subject).items():
+        if entry is None:
+            merged.pop(name, None)
+        else:
+            merged[name] = entry
+    return merged
+
+
+def _apply_overrides(out, system, overrides):
+    """Let each event replace one body artist, in place.
+
+    An override names a ``(subject, name)`` entry that must already exist.  Two
+    events on the *same* subject may both claim it only if they agree on the
+    companion: then they want the same artist, and building it twice would
+    leave the second one dead.  Two events naming *different* companions want
+    different shapes for one star, which no single artist can be, so that
+    raises rather than letting the first event win in silence.
+    """
+    claimed = {}
+    for event in system.events:
+        # Exact type, not the MRO: an override names one event class, and
+        # walking the MRO would let ``MassTransfer`` claim every ``Event``.
+        for name, entry in overrides.get(type(event), {}).items():
+            subject = getattr(event, "donor", None)
+            if subject is None or (subject, name) not in out:
+                raise ValueError(f"{type(event).__name__} overrides {name!r}, but no such artist exists")
+            companion = getattr(event, "accretor", None)
+            if (subject, name) in claimed:
+                first = claimed[(subject, name)]
+                if first.accretor is not companion:
+                    raise ValueError(
+                        f"{subject.name!r} is drawn as {name!r} by both "
+                        f"{first.name!r} and {event.name!r}, which name different companions "
+                        f"({first.accretor.name!r} and {companion.name!r}); one star cannot be two lobes"
+                    )
+                continue
+            claimed[(subject, name)] = event
+            make, kwargs = _split(entry)
+            # The factory takes the event: it needs the companion to build the
+            # lobe, and the subject alone does not know about it.
+            out[(subject, name)] = make(event, **kwargs)

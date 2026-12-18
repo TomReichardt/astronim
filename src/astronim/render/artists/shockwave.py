@@ -51,7 +51,7 @@ class ShockwaveArtist(Artist):
     n_rings = 3
     flash_radius = 0.55
     max_radius = 3.4
-    dynamic = ("duration", "opacity", "max_radius", "stroke_color")
+    dynamic = ("opacity", "max_radius", "stroke_color")
     #: The blast is centred on the star but is not the star: it has to outlive
     #: the node it is anchored to, or it would vanish at the instant it fires.
     follows = False
@@ -80,7 +80,7 @@ class ShockwaveArtist(Artist):
             The evaluated frame.
         """
         style = self.now(frame)
-        duration = float(style["duration"])
+        duration = float(self.duration)
         opacity = float(style["opacity"])
         max_radius = float(style["max_radius"])
         col = to_manim_color(parse_color(style["stroke_color"]))

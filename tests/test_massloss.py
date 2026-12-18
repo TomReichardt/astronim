@@ -61,7 +61,7 @@ class TestDrawnOrbit:
     """The elements the elliptic solver can actually draw."""
 
     def test_a_bound_orbit_is_drawn_as_itself(self):
-        from astronim.orbit.massloss import drawn_orbit
+        from astronim.placements.orbit import drawn_orbit
 
         new = drawn_orbit(1.0, 0.0, 0.0, 0.0, 25.0, 5.0)
         el = lose_mass(1.0, 0.0, 0.0, 0.0, 25.0, 5.0)
@@ -69,7 +69,7 @@ class TestDrawnOrbit:
         assert new.e == pytest.approx(el["e"], rel=1e-12)
 
     def test_an_unbound_orbit_keeps_its_periapsis(self):
-        from astronim.orbit.massloss import drawn_orbit
+        from astronim.placements.orbit import drawn_orbit
 
         # Circular start, loss at periapsis: the true orbit is unbound with q = 1.0.
         new = drawn_orbit(1.0, 0.0, 0.0, 0.0, 25.0, 13.6)
@@ -77,7 +77,7 @@ class TestDrawnOrbit:
         assert new.a * (1.0 - new.e) == pytest.approx(1.0, rel=1e-12)
 
     def test_the_event_position_is_preserved(self):
-        from astronim.orbit.massloss import drawn_orbit
+        from astronim.placements.orbit import drawn_orbit
 
         # Whatever the fallback does to ``a`` and ``e``, the body must be at the
         # same radius and angle at the event.

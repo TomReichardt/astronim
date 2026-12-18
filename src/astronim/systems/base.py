@@ -254,28 +254,6 @@ class System:
         """
         return self.time_map.inverse(t)
 
-    def placement_for(self, placement_type):
-        """Return the placement instance of a given type.
-
-        A placement owns its own physics, so this is the way to reach it:
-        ``system.placement_for(OrbitPlacement)`` returns the orbit placement of
-        the first orbit group in the tree.
-
-        Parameters
-        ----------
-        placement_type : type
-            A ``Placement`` subclass.
-
-        Returns
-        -------
-        Placement or None
-            The first placement of that type, or None if there is none.
-        """
-        for p in self.placements:
-            if isinstance(p, placement_type):
-                return p
-        return None
-
     # -- evaluation -------------------------------------------------------
     def _place(self, node, ctx):
         """Fill positions for ``node`` and its subtree.

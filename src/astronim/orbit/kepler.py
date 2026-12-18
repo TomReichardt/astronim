@@ -7,9 +7,7 @@ orbits.
 
 import numpy as np
 
-from ..constants import G_AU_MSUN_YR
-
-TWO_PI = 2.0 * np.pi
+from ..constants import G_AU_MSUN_YR, TWO_PI
 
 __all__ = ["solve_kepler", "true_anomaly", "kepler_position", "TWO_PI", "G_AU_MSUN_YR"]
 

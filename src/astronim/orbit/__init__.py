@@ -1,4 +1,5 @@
-"""Orbital physics: Kepler geometry, speed policy, mass loss (no manim).
+# Export rule: everything in ``__all__`` is also importable from ``astronim``.
+"""Orbital physics: Kepler geometry and mass loss (no manim).
 
 This subpackage is the *physics* of orbits and nothing else.  It has no tree
 nodes and no placements -- those live in :mod:`astronim.nodes` and
@@ -10,9 +11,6 @@ Modules
 kepler
     :func:`solve_kepler`, :func:`true_anomaly`, :func:`kepler_position`, and the
     gravitational constant :data:`G_AU_MSUN_YR`.
-speed
-    :class:`FixedOrbits`, :class:`FixedPeriod`, :class:`RawScale` -- how many
-    orbits to fit into an animation.
 massloss
     :func:`lose_mass` -- the mass history of a star shedding material.
 diagnostics
@@ -21,6 +19,9 @@ diagnostics
 
 See Also
 --------
+astronim.systems.speed
+    :class:`~astronim.systems.speed.FixedOrbits`, :class:`~astronim.systems.speed.RawScale`
+    -- how many orbits to fit into an animation.
 astronim.placements.orbit
     :class:`~astronim.placements.orbit.OrbitPlacement`, which turns this
     geometry into positions.
@@ -32,7 +33,6 @@ astronim.nodes.orbit
 from .diagnostics import check_layout, check_motion
 from .kepler import G_AU_MSUN_YR, TWO_PI, kepler_position, solve_kepler, true_anomaly
 from .massloss import lose_mass
-from .speed import FixedOrbits, FixedPeriod, RawScale
 
 __all__ = [
     "solve_kepler",
@@ -40,9 +40,6 @@ __all__ = [
     "kepler_position",
     "TWO_PI",
     "G_AU_MSUN_YR",
-    "FixedOrbits",
-    "FixedPeriod",
-    "RawScale",
     "lose_mass",
     "check_layout",
     "check_motion",

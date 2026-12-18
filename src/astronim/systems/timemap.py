@@ -93,31 +93,6 @@ class TimeMap:
         return cls(lambda s: np.interp(s, s_knots, t_knots), t_knots[0], t_knots[-1])
 
     @classmethod
-    def phases(cls, breaks, weights=None):
-        """Give each evolutionary phase a share of the animation.
-
-        Parameters
-        ----------
-        breaks : array_like
-            Phase boundaries in simulation time ``[t0, t1, ..., tn]``.
-        weights : array_like, optional
-            Relative screen time of each of the ``n`` phases (default equal).
-            Within a phase time runs linearly.
-
-        Returns
-        -------
-        TimeMap
-            The phase-weighted map.
-        """
-        breaks = np.asarray(breaks, dtype=float)
-        n = len(breaks) - 1
-        w = np.ones(n) if weights is None else np.asarray(weights, dtype=float)
-        if len(w) != n or np.any(w <= 0):
-            raise ValueError("need one positive weight per phase")
-        s_knots = np.concatenate([[0.0], np.cumsum(w) / w.sum()])
-        return cls.keyframes(s_knots, breaks)
-
-    @classmethod
     def adaptive(cls, t0, t1, quantities, floor: float = 0.25, n: int = 20001, smooth: float = 0.005):
         """Spend screen time where the given quantities change fastest.
 

@@ -8,15 +8,17 @@ The orbit's shape lives on the placement and is read on every evaluation, so an
 event can change it mid-animation without a rebuild.
 """
 
+from types import SimpleNamespace
+
 import numpy as np
 
 from ..orbit.kepler import G_AU_MSUN_YR, TWO_PI, kepler_position, solve_kepler, true_anomaly
-from ..orbit.massloss import drawn_orbit
-from ..orbit.speed import RawScale
+from ..orbit.massloss import lose_mass
 from ..quantities import Quantity, as_quantity
+from ..systems.speed import RawScale
 from .base import Placement
 
-__all__ = ["OrbitPlacement", "mass_loss", "orbit_of"]
+__all__ = ["OrbitPlacement", "mass_loss", "orbit_of", "drawn_orbit"]
 
 
 def orbit_of(group):
@@ -75,7 +77,7 @@ class OrbitPlacement(Placement):
         simulation time (``"simulation"``).
     speed : speed policy, optional
         How many orbits to fit into the animation.  Defaults to
-        :class:`~astronim.orbit.speed.RawScale`, i.e. the physical rate.
+        :class:`~astronim.systems.speed.RawScale`, i.e. the physical rate.
     """
 
     def __init__(
@@ -94,6 +96,8 @@ class OrbitPlacement(Placement):
             raise ValueError("direction must be +1 or -1")
         if clock not in ("screen", "simulation"):
             raise ValueError("clock must be 'screen' or 'simulation'")
+        if isinstance(ecc, (int, float, np.number)) and not 0.0 <= float(ecc) < 1.0:
+            raise ValueError(f"ecc must satisfy 0 <= ecc < 1, got {float(ecc):g}; unbound orbits are not supported")
         self.sep = as_quantity(sep)
         self.ecc = as_quantity(ecc)
         self.phase0 = float(phase)
@@ -515,3 +519,58 @@ def mass_loss(placement, group, ev):
     f0, f1 = m_comp / m_total, m_comp / (ev.mass + m_comp)
     rel0 = np.asarray(kepler_position(el["a"], el["e"], el["w"], M0, placement.direction), dtype=float)
     placement.reshape(group, t, a=new.a, e=new.e, w=new.w, M=new.M, shift=(f0 - f1) * rel0)
+
+
+def drawn_orbit(a0, e0, w0, M0, m_total, dm):
+    """The elements an elliptic solver can draw after an instantaneous loss.
+
+    :func:`~astronim.orbit.massloss.lose_mass` gives the true post-event orbit,
+    which may be unbound.  The animation solves Kepler's equation on an ellipse,
+    so an unbound orbit cannot be represented: it is approximated by a very
+    eccentric ellipse that keeps the periapsis distance exact.
+
+    The mean anomaly is then re-solved for the *drawn* ellipse, and the
+    periapsis direction shifted to compensate, so both the radius and the angle
+    are preserved and the position is continuous.
+
+    Parameters
+    ----------
+    a0, e0, w0 : float
+        Semi-major axis, eccentricity and argument of periapsis before the
+        event.
+    M0 : float
+        Mean anomaly before the event (radians).
+    m_total : float
+        Total mass of the pair before the event.
+    dm : float
+        Mass lost, positive.
+
+    Returns
+    -------
+    SimpleNamespace
+        With ``a``, ``e``, ``w`` and ``M`` -- the elements to draw and the mean
+        anomaly at the event.
+    """
+    E0 = float(solve_kepler(M0, e0))
+    nu0 = float(true_anomaly(E0, e0))
+    new = lose_mass(a0, e0, w0, nu0, m_total, dm)
+
+    if new["bound"]:
+        a_draw, e_draw = new["a"], new["e"]
+    else:
+        e_draw = 0.99
+        a_draw = new["q"] / (1.0 - e_draw)
+
+    # Re-solve the true anomaly for the drawn ellipse: changing ``e``
+    # changes the radius at a given angle.
+    r_event = new["p"] / (1.0 + new["e"] * np.cos(new["nu"]))
+    cos_nu = (a_draw * (1.0 - e_draw**2) / r_event - 1.0) / e_draw
+    nu_draw = np.sign(new["nu"]) * np.arccos(np.clip(cos_nu, -1.0, 1.0))
+    w_draw = new["w"] + new["nu"] - nu_draw
+    E1 = 2.0 * np.arctan2(
+        np.sqrt(1.0 - e_draw) * np.sin(nu_draw / 2.0),
+        np.sqrt(1.0 + e_draw) * np.cos(nu_draw / 2.0),
+    )
+    M1 = E1 - e_draw * np.sin(E1)
+
+    return SimpleNamespace(a=a_draw, e=e_draw, w=w_draw, M=M1)

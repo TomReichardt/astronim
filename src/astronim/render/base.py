@@ -25,123 +25,14 @@ __all__ = [
     "Artist",
     "Wrapped",
     "on_frame",
-    "pin_to_frame",
-    "unpin_from_frame",
     "to_manim_color",
     "vec3",
     "flat3",
     "binary_frame",
-    "camera_axes",
-    "sample_path",
     "resolve",
     "drawn_radius",
     "within",
 ]
-
-
-def pin_to_frame(camera, mobject, *, billboard=False):
-    """Keep ``mobject``'s whole family registered on ``camera``.
-
-    manim's ``add_fixed_in_frame_mobjects`` and
-    ``add_fixed_orientation_mobjects`` register every submobject that exists *at
-    the moment you call them*.  A ``Text`` later rebuilt with ``become`` gets
-    brand new glyph submobjects, and those are not in the registry -- so they are
-    projected like ordinary geometry and drift while the rest of the text stays
-    put.
-
-    This installs an updater that re-registers whenever the family changes.  It
-    must run *after* whatever rebuilds the mobject; a ``SystemView`` refreshes
-    its artists from its own updater, and manim runs a parent's updaters before
-    its children's, so an updater on the artist is already late enough.
-
-    Parameters
-    ----------
-    camera : Camera
-        The scene's camera.  A camera without the fixed-mobject API (the plain
-        2D one) is ignored.
-    mobject : Mobject
-        The mobject to keep registered.
-    billboard : bool, optional
-        Register for fixed *orientation* (face the viewer) instead of fixed
-        *position* (stay put on screen).
-
-    Returns
-    -------
-    Mobject
-        ``mobject``, for chaining.
-    """
-    if billboard:
-        add = getattr(camera, "add_fixed_orientation_mobjects", None)
-        remove = getattr(camera, "remove_fixed_orientation_mobjects", None)
-    else:
-        add = getattr(camera, "add_fixed_in_frame_mobjects", None)
-        remove = getattr(camera, "remove_fixed_in_frame_mobjects", None)
-    if add is None:
-        return mobject
-
-    # A billboard is oriented about its ``anchor``, not about its bounding-box
-    # centre.  The two differ for an asymmetric shape under tilt: the lobe's
-    # centre is not the donor, so orienting about it would slide the star off
-    # its own position.  The anchor is a live attribute, so the camera reads it
-    # fresh on every projection.  Only the billboard registry takes a centre.
-    anchor = getattr(mobject, "anchor", None)
-    extra = {"center_func": lambda: mobject.anchor} if billboard and anchor is not None else {}
-
-    known = set()
-
-    def sync(m, _dt=0):
-        nonlocal known
-        family = set(m.get_family())
-        if family == known:
-            return
-        if family - known:
-            add(*(family - known), **extra)
-        if remove is not None and known - family:
-            remove(*(known - family))
-        known = family
-
-    mobject.add_updater(sync)
-    # Remembered so ``unpin_from_frame`` can take it off again.
-    mobject._pin_updater = sync
-    sync(mobject)
-    return mobject
-
-
-def unpin_from_frame(camera, mobject, *, billboard=False):
-    """Undo :func:`pin_to_frame`.
-
-    Removing an artist from a view has to take its pinning with it, or the camera
-    keeps a reference to a mobject that is no longer drawn.
-
-    Parameters
-    ----------
-    camera : Camera
-        The scene's camera.  A camera without the fixed-mobject API is ignored.
-    mobject : Mobject
-        The mobject to unpin.
-    billboard : bool, optional
-        Which registry to leave, matching the ``billboard`` argument that pinned
-        it.
-
-    Returns
-    -------
-    Mobject
-        ``mobject``, for chaining.
-    """
-    if billboard:
-        remove = getattr(camera, "remove_fixed_orientation_mobjects", None)
-    else:
-        remove = getattr(camera, "remove_fixed_in_frame_mobjects", None)
-    if remove is None:
-        return mobject
-    # The updater ``pin_to_frame`` installed is what keeps re-registering the
-    # family, so it has to go too.
-    updater = getattr(mobject, "_pin_updater", None)
-    if updater is not None:
-        mobject.remove_updater(updater)
-        mobject._pin_updater = None
-    remove(*mobject.get_family())
-    return mobject
 
 
 def resolve(value, frame):
@@ -315,34 +206,6 @@ def flat3(points2d):
     return np.column_stack([p, np.zeros(len(p))])
 
 
-def camera_axes(camera):
-    """The camera's screen axes as ``(right, up)`` unit 3-vectors.
-
-    A billboard artist draws a flat shape in the plane the viewer sees, so it
-    needs to know which way that plane is.  manim's camera already knows: the
-    first two rows of its rotation matrix are the screen's ``x`` and ``y``.
-
-    ``generate_rotation_matrix`` rather than ``get_rotation_matrix``: the latter
-    is a cached value that can lag a frame behind a camera move.
-
-    Parameters
-    ----------
-    camera : Camera or None
-        The scene's camera.  ``None``, or a camera without a rotation matrix
-        (the plain 2D one), gives the face-on axes.
-
-    Returns
-    -------
-    tuple of ndarray
-        ``(right, up)``, each a unit 3-vector.
-    """
-    make = getattr(camera, "generate_rotation_matrix", None)
-    if make is None:
-        return np.array([1.0, 0.0, 0.0]), np.array([0.0, 1.0, 0.0])
-    rotation = np.asarray(make(), dtype=float)
-    return rotation[0], rotation[1]
-
-
 def _style_names(cls):
     """The style attributes ``cls`` declares as class attributes.
 
@@ -417,8 +280,8 @@ class Artist(VGroup):
         ``__init__``, and is static thereafter.
 
         This is what makes ``view.find(...).set(glow=...)`` honest: a name in
-        ``dynamic`` takes effect on the next frame, and a name outside it is a
-        structural attribute (``n_particles``, ``layers``) that sizes the
+        ``dynamic`` takes effect on the next frame, and a name outside it is
+        a structural attribute (``n_particles``, ``layers``) that sizes the
         mobject's children and so cannot be changed after construction.
     subject : Node, Event or None
         What this artist draws, set from the first positional argument.
@@ -545,6 +408,17 @@ class Artist(VGroup):
         """
         return {name: resolve(getattr(self, name), frame) for name in self.dynamic}
 
+    def _hide(self):
+        """Make every submobject invisible.
+
+        The default for an artist whose submobjects are all filled shapes: a
+        frame it cannot draw is a frame it draws nothing on.  An artist whose
+        children are not all filled overrides this.
+        """
+        for part in self.get_family():
+            if part is not self and hasattr(part, "set_fill"):
+                part.set_fill(opacity=0.0)
+
     def update_from_frame(self, frame):
         """Redraw this artist from a frame.
 
@@ -631,94 +505,3 @@ def on_frame(make, update=None, *, space="world", visible=True, **fixed):
         return Wrapped(subject, mobject, update, space=space, visible=visible)
 
     return factory
-
-
-def _vertex_turns(p):
-    """Direction change (rad) at each interior vertex of a polyline.
-
-    Parameters
-    ----------
-    p : ndarray
-        Shape ``(n, 3)`` polyline points.
-
-    Returns
-    -------
-    ndarray
-        Shape ``(n-2,)`` turn angles; 0 where a segment is degenerate.
-    """
-    d = np.diff(p[:, :2], axis=0)
-    length = np.linalg.norm(d, axis=1)
-    ang = np.arctan2(d[:, 1], d[:, 0])
-    turn = np.abs((np.diff(ang) + np.pi) % (2.0 * np.pi) - np.pi)
-    return np.where((length[:-1] > 1e-9) & (length[1:] > 1e-9), turn, 0.0)
-
-
-def sample_path(
-    system,
-    node,
-    s0,
-    s1,
-    *,
-    n_points=120,
-    relative_to=None,
-    turn_tol=0.08,
-    max_points=900,
-    passes=5,
-):
-    """Sample a node's on-screen path so it draws as a smooth curve.
-
-    Starts from ``n_points`` samples uniform in progress and repeatedly halves
-    the segments next to any vertex where the path turns by more than
-    ``turn_tol`` radians.  Circular and gentle orbits cost one evaluation; sharp
-    features, such as the fast periapsis passage of a very eccentric orbit, get
-    dense samples exactly where they are needed.
-
-    The path is sampled in the system's own units (log-compressed when the system
-    was built with ``log=True``).  Callers that need scene units should map the
-    result through the view's scale.
-
-    Parameters
-    ----------
-    system : System
-        The system.
-    node : str or Node
-        The node to sample.
-    s0, s1 : float
-        Progress range to sample.
-    n_points : int, optional
-        Initial number of samples.
-    relative_to : str or Node, optional
-        If given, points are relative to this node's barycentre (with that
-        barycentre at the origin).
-    turn_tol : float, optional
-        Turn threshold (radians) that triggers refinement.
-    max_points : int, optional
-        Maximum number of samples.
-    passes : int, optional
-        Maximum number of refinement passes.
-
-    Returns
-    -------
-    tuple of ndarray
-        ``(progress, points, active)``, all aligned; ``points`` are relative to
-        ``relative_to``'s barycentre if given.
-    """
-    node = system.resolve(node)
-    rel = system.resolve(relative_to) if relative_to is not None else None
-    ss = np.linspace(s0, s1, n_points)
-    for i in range(passes + 1):
-        fr = system.evaluate(ss, with_props=False)
-        p = fr.pos[node] - (fr.pos[rel] if rel is not None else 0.0)
-        if i == passes:
-            break
-        turn = _vertex_turns(p)
-        bad = np.nonzero(turn > turn_tol)[0] + 1  # interior vertex indices
-        if len(bad) == 0:
-            break
-        seg = np.zeros(len(ss) - 1, dtype=bool)
-        seg[bad - 1] = True
-        seg[bad] = True
-        if len(ss) + int(seg.sum()) > max_points:
-            break
-        ss = np.sort(np.concatenate([ss, 0.5 * (ss[:-1] + ss[1:])[seg]]))
-    return ss, p, fr.active[node]

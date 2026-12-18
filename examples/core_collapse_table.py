@@ -26,7 +26,8 @@ This is ordinary manim: the view is a plain mobject, so panning it is
 ``view.move_to(...)``.  Nothing in ``SystemView`` knows about it.
 
 The table is built in memory here so the example is self-contained; a real run
-would use ``Table.from_csv("history.csv", time="star_age")``.
+would read the columns with ``numpy.genfromtxt`` and pass them to
+``Table.from_dict``.
 
 Run with:  uv run python examples/core_collapse_table.py --disable_caching
 """

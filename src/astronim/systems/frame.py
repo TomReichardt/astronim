@@ -3,8 +3,8 @@
 A :class:`Frame` is what :meth:`~astronim.systems.base.System.evaluate` returns
 and the only thing an artist ever reads.  It is a plain data object -- no
 physics, no manim -- holding the parallel dicts that evaluation fills in, plus
-the two lookups an artist wants: :meth:`Frame.get_node_state` and
-:meth:`Frame.get_event_state`.  Both accept a node (or event) *or* its name.
+the lookup an artist wants: :meth:`Frame.get_node_state`, which accepts a node
+*or* its name.
 
 Keeping the lookups here rather than on ``System`` means an artist never needs
 the tree: it is handed a frame and nothing else.
@@ -20,26 +20,7 @@ from ..bodies import Body
 if TYPE_CHECKING:
     from .base import System
 
-__all__ = ["EventState", "NodeState", "Frame"]
-
-
-@dataclass(frozen=True)
-class EventState:
-    """Everything a frame knows about one event.
-
-    Attributes
-    ----------
-    name : str
-        The event's unique name.
-    active : bool
-        Whether the event is happening at this frame's time.
-    props : dict or None
-        Extra properties the event exposes, if any.
-    """
-
-    name: str
-    active: bool
-    props: dict | None = None
+__all__ = ["NodeState", "Frame"]
 
 
 @dataclass(frozen=True)
@@ -151,26 +132,6 @@ class Frame:
             active=self.active[node],
             radius=None if radius is None else np.asarray(radius, dtype=float) * self.scale,
             props=self.props.get(node),
-        )
-
-    def get_event_state(self, ref) -> EventState:
-        """Everything this frame knows about one event.
-
-        Parameters
-        ----------
-        ref : str or Event
-            The event to look up.
-
-        Returns
-        -------
-        EventState
-            Its active status and properties.
-        """
-        event = self.system.resolve(ref)
-        return EventState(
-            name=event.name,
-            active=bool(event.active_at(self.now)),
-            props=self.props.get(event),
         )
 
     @property

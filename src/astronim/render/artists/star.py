@@ -4,7 +4,7 @@ import numpy as np
 from manim import VMobject
 
 from ..base import Artist, drawn_radius, flat3, to_manim_color, vec3
-from ..shapes import ANCHORS, bezier_points, unit_circle
+from ..shapes import ANCHORS, bezier_points
 
 __all__ = ["StarArtist", "disc"]
 
@@ -81,3 +81,9 @@ class StarArtist(Artist):
             pts = bezier_points(outline * (1.0 + (size - 1.0) * glow / 0.2))
             poly.set_points(self.anchor + flat3(pts))
             poly.set_fill(colour, opacity=alpha * opacity if glow > 0.0 else 0.0)
+
+
+def unit_circle(n=ANCHORS):
+    """``n`` points evenly spaced around the unit circle, counter-clockwise."""
+    t = np.linspace(0.0, 2.0 * np.pi, int(n), endpoint=False)
+    return np.stack([np.cos(t), np.sin(t)], axis=-1)

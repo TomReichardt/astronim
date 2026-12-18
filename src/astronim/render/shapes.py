@@ -8,22 +8,14 @@ once, so any mobject can be a star's shape.
 """
 
 import numpy as np
-from scipy.spatial import ConvexHull
-from shapely import Polygon, unary_union
-from shapely.geometry.polygon import orient
 
 __all__ = [
     "ANCHORS",
-    "HULL_POINTS",
-    "RIBBON_POINTS",
     "project",
     "resample_n",
-    "silhouette",
-    "unit_circle",
     "bezier_points",
     "from_mobject",
     "ribbon_edges",
-    "union_outline",
     "smooth01",
 ]
 
@@ -47,14 +39,6 @@ __all__ = [
 #: and a whole frame of ``mass_transfer`` is 48 ms at both.
 ANCHORS = 120
 
-#: Points per input to :func:`union_outline`.  The union is resampled to
-#: ``ANCHORS`` afterwards, so its inputs only need enough points to place the
-#: neck: the star's outline is smooth and 100 points resolve it, and each ribbon
-#: edge is a gentle curve that 60 samples follow.  Coarse inputs are what make
-#: the union cheap -- shapely's cost is in the vertex count, not the area.
-HULL_POINTS = 100
-RIBBON_POINTS = 60
-
 
 def project(points3d, right, up):
     """Project 3D points onto the screen axes ``right`` and ``up``.
@@ -77,18 +61,6 @@ def resample_n(poly, n):
     s = np.concatenate([[0.0], np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))])
     t = np.linspace(0.0, s[-1], int(n), endpoint=False)
     return np.stack([np.interp(t, s, p[:, 0]), np.interp(t, s, p[:, 1])], axis=-1)
-
-
-def silhouette(points2d, n=ANCHORS):
-    """The convex hull of ``points2d``, resampled to ``n`` points counter-clockwise."""
-    pts = np.asarray(points2d, dtype=float)
-    return resample_n(pts[ConvexHull(pts).vertices], n)
-
-
-def unit_circle(n=ANCHORS):
-    """``n`` points evenly spaced around the unit circle, counter-clockwise."""
-    t = np.linspace(0.0, 2.0 * np.pi, int(n), endpoint=False)
-    return np.stack([np.cos(t), np.sin(t)], axis=-1)
 
 
 def from_mobject(mobject, n=ANCHORS):
@@ -132,43 +104,6 @@ def ribbon_edges(centre, half_width):
     tg /= np.linalg.norm(tg, axis=1, keepdims=True) + 1e-12
     n = np.stack([-tg[:, 1], tg[:, 0]], axis=-1)
     return c + n * half_width[:, None], c - n * half_width[:, None]
-
-
-def union_outline(hull, ribbon, round_r, quad_segs=64):
-    """One closed outline for the star and the ribbon, with the neck filleted.
-
-    A closing (dilate, then erode) fills the concave notch where the ribbon meets
-    the star, so the join reads as a neck rather than a paste.  ``round_r`` is in
-    the polygon's own units.  A ribbon that self-intersects on a tight bend is
-    repaired by ``buffer(0)``.
-
-    Both inputs are resampled to :data:`HULL_POINTS` and :data:`RIBBON_POINTS`
-    first.  The result is resampled to ``ANCHORS`` by the caller, so finer inputs
-    would only cost time.
-
-    ``quad_segs`` is how many chords shapely uses per quarter circle.  It does
-    not set a sagitta: shapely's ``buffer`` re-approximates the whole boundary
-    and caps the output at about 500 vertices, so ``quad_segs`` decides how many
-    of those the star's arc gets.  The star is most of the boundary here, so a
-    coarse value leaves its arc too few vertices and the erode step cuts inside
-    it.  Measured on a star of radius 0.15 with a closing radius of 3.6 times
-    that: 2.24e-3 of the star's area lost at 16, 5.32e-4 at 64.  The floor is
-    not the closing but :data:`HULL_POINTS`, which loses 6.6e-4 on its own.
-
-    Raises
-    ------
-    ValueError
-        If the ribbon does not touch the hull, so there is no neck to round.
-        The two would otherwise come back as a ``MultiPolygon`` and the ribbon
-        would be silently dropped.
-    """
-    hull = resample_n(hull, HULL_POINTS)
-    ribbon = resample_n(ribbon, RIBBON_POINTS)
-    shape = unary_union([Polygon(hull), Polygon(ribbon).buffer(0)])
-    if shape.geom_type != "Polygon":
-        raise ValueError("the ribbon does not touch the hull, so there is no neck to round")
-    shape = shape.buffer(round_r, quad_segs=quad_segs).buffer(-round_r, quad_segs=quad_segs)
-    return np.asarray(orient(shape, 1.0).exterior.coords)[:-1]
 
 
 def smooth01(x):

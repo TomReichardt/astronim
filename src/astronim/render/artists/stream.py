@@ -17,12 +17,13 @@ the same picture and scrubbing is exact.
 
 import numpy as np
 from manim import Circle, VMobject
-from shapely import Polygon
+from shapely import Polygon, unary_union
+from shapely.geometry.polygon import orient
 
 from ...quantities import as_quantity, parse_color
 from ...roche import roche_curve
 from ..base import Artist, binary_frame, flat3, to_manim_color, vec3
-from ..shapes import ANCHORS, bezier_points, resample_n, union_outline
+from ..shapes import ANCHORS, bezier_points, resample_n
 from .disk import DiskArtist
 
 __all__ = ["StreamArtist", "StreamParticlesArtist", "AccretionDiskArtist"]
@@ -241,10 +242,6 @@ class StreamArtist(Artist):
             self.set_z_index(z_index)
         self._profile = None
 
-    def _hide(self):
-        for poly in (*self.shells_polys, self.core_poly):
-            poly.set_fill(opacity=0.0)
-
     def _widths(self, frame, length):
         """``(mouth, tip)`` half-widths in scene units for this frame.
 
@@ -442,10 +439,6 @@ class StreamParticlesArtist(Artist):
             self.set_z_index(z_index)
         self._profile = None
 
-    def _hide(self):
-        for dot in self.dots:
-            dot.set_fill(opacity=0.0)
-
     def update_from_frame(self, frame):
         if self._profile is None:
             self._profile = _rate_profile(frame.system, self.rate)
@@ -555,9 +548,50 @@ class AccretionDiskArtist(DiskArtist):
         outer = max(self.circularisation, inner * 1.3)
         return vec3(frame.get_node_state(tgt).pos), inner, outer, level
 
-    def update_from_frame(self, frame):
-        geometry = self._geometry(frame)
-        if geometry is None:
-            self._hide()
-            return
-        self._draw(frame, *geometry)
+
+#: Points per input to :func:`union_outline`.  The union is resampled to
+#: ``ANCHORS`` afterwards, so its inputs only need enough points to place the
+#: neck: the star's outline is smooth and 100 points resolve it, and each ribbon
+#: edge is a gentle curve that 60 samples follow.  Coarse inputs are what make
+#: the union cheap -- shapely's cost is in the vertex count, not the area.
+HULL_POINTS = 100
+
+
+RIBBON_POINTS = 60
+
+
+def union_outline(hull, ribbon, round_r, quad_segs=64):
+    """One closed outline for the star and the ribbon, with the neck filleted.
+
+    A closing (dilate, then erode) fills the concave notch where the ribbon meets
+    the star, so the join reads as a neck rather than a paste.  ``round_r`` is in
+    the polygon's own units.  A ribbon that self-intersects on a tight bend is
+    repaired by ``buffer(0)``.
+
+    Both inputs are resampled to :data:`HULL_POINTS` and :data:`RIBBON_POINTS`
+    first.  The result is resampled to ``ANCHORS`` by the caller, so finer inputs
+    would only cost time.
+
+    ``quad_segs`` is how many chords shapely uses per quarter circle.  It does
+    not set a sagitta: shapely's ``buffer`` re-approximates the whole boundary
+    and caps the output at about 500 vertices, so ``quad_segs`` decides how many
+    of those the star's arc gets.  The star is most of the boundary here, so a
+    coarse value leaves its arc too few vertices and the erode step cuts inside
+    it.  Measured on a star of radius 0.15 with a closing radius of 3.6 times
+    that: 2.24e-3 of the star's area lost at 16, 5.32e-4 at 64.  The floor is
+    not the closing but :data:`HULL_POINTS`, which loses 6.6e-4 on its own.
+
+    Raises
+    ------
+    ValueError
+        If the ribbon does not touch the hull, so there is no neck to round.
+        The two would otherwise come back as a ``MultiPolygon`` and the ribbon
+        would be silently dropped.
+    """
+    hull = resample_n(hull, HULL_POINTS)
+    ribbon = resample_n(ribbon, RIBBON_POINTS)
+    shape = unary_union([Polygon(hull), Polygon(ribbon).buffer(0)])
+    if shape.geom_type != "Polygon":
+        raise ValueError("the ribbon does not touch the hull, so there is no neck to round")
+    shape = shape.buffer(round_r, quad_segs=quad_segs).buffer(-round_r, quad_segs=quad_segs)
+    return np.asarray(orient(shape, 1.0).exterior.coords)[:-1]

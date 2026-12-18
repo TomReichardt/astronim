@@ -56,66 +56,6 @@ class Table:
         """
         return cls(columns, time, time_scale)
 
-    @classmethod
-    def from_csv(
-        cls,
-        path,
-        time: str,
-        time_scale: float = 1.0,
-        delimiter=None,
-        comments: str = "#",
-        skip_header: int = 0,
-        names=None,
-    ):
-        """Read a whitespace- or delimiter-separated text file.
-
-        Delegates to :func:`numpy.genfromtxt`.  Column names come from the header
-        line (or pass ``names=[...]`` explicitly); use ``skip_header`` to jump
-        over preamble lines.
-
-        Parameters
-        ----------
-        path : str or path-like
-            Path to the file.
-        time : str
-            Name of the time column.
-        time_scale : float, optional
-            Multiplier applied to the time column.
-        delimiter : str, optional
-            Column delimiter (default: whitespace).
-        comments : str, optional
-            Comment marker.
-        skip_header : int, optional
-            Number of header lines to skip.
-        names : list of str, optional
-            Explicit column names (default: from the header line).
-
-        Returns
-        -------
-        Table
-            The new table.
-
-        Raises
-        ------
-        ValueError
-            If no data rows could be read, or no column names could be found.
-        """
-        data = np.genfromtxt(
-            path,
-            delimiter=delimiter,
-            comments=comments,
-            skip_header=skip_header,
-            names=(names if names is not None else True),
-            dtype=float,
-        )
-        if data.ndim == 0 or data.size == 0:
-            raise ValueError("could not read any data rows; check the file / skip_header")
-        col_names = names if names is not None else data.dtype.names
-        if col_names is None:
-            raise ValueError("could not find column names; pass names=[...]")
-        columns = {name: data[name] for name in col_names}
-        return cls(columns, time, time_scale)
-
     def __getitem__(self, name: str):
         return self.columns[name]
 
@@ -137,22 +77,3 @@ class Table:
             The column as a quantity.
         """
         return Quantity.table(self.t, self.columns[name] * scale, interp=interp, name=name)
-
-    def timeline(self, name: str, scale: float = 1.0, interp: str = "linear") -> Quantity:
-        """Alias for :meth:`quantity` (backward compatibility).
-
-        Parameters
-        ----------
-        name : str
-            Column name.
-        scale : float, optional
-            Multiplier applied to the column values.
-        interp : str, optional
-            Interpolation kind.
-
-        Returns
-        -------
-        Quantity
-            The column as a quantity.
-        """
-        return self.quantity(name, scale=scale, interp=interp)

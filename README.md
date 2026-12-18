@@ -319,9 +319,12 @@ stellar-evolution history file, you do not need a new node type: a
 reading the offsets out of a table is enough.
 
 ```python
+import numpy as np
+
 from astronim import Group, Table
 
-tab = Table.from_csv("history.csv", time="star_age")
+history = np.genfromtxt("history.csv", names=True, delimiter=",")
+tab = Table.from_dict({name: history[name] for name in history.dtype.names}, time="star_age")
 binary = Group.from_table(
     tab,
     {"star": ("star_x", "star_y"), "planet": ("planet_x", "planet_y")},
@@ -434,23 +437,22 @@ astronim/
 │   │   ├── orbit.py         #   OrbitGroup (two sub-trees, Kepler)
 │   │   └── concentric.py    #   ConcentricGroup (body + rings)
 │   ├── placements/          # The strategies: how children *move*
-│   │   ├── base.py          #   Placement, PlacementContext
+│   │   ├── base.py          #   Placement, PlacementContext, Then
 │   │   ├── table.py         #   TablePlacement (drive a group from a table)
-│   │   ├── orbit.py         #   OrbitPlacement (Kepler motion)
-│   │   ├── then.py          #   Then (one placement, then another)
+│   │   ├── orbit.py         #   OrbitPlacement (Kepler motion, drawn_orbit)
 │   │   ├── free.py          #   Free (straight-line drift after a release)
 │   │   └── concentric.py    #   ConcentricPlacement (all at one centre)
 │   ├── bodies/              # Body, Star, Planet, Moon, Ring (leaf nodes)
 │   ├── quantities/          # Quantity, ColorQuantity (scipy interpolation)
 │   ├── systems/             # THE GENERIC FRAMEWORK (no phenomenon here)
 │   │   ├── base.py          #   System (the tree + its time mapping)
-│   │   ├── frame.py         #   Frame, NodeState, EventState (what artists read)
+│   │   ├── frame.py         #   Frame, NodeState (what artists read)
 │   │   ├── timemap.py       #   TimeMap (screen time -> sim time)
+│   │   ├── speed.py         #   FixedOrbits, RawScale (how many orbits to fit)
 │   │   └── diagnostics.py   #   tree_str (generic hierarchy outline)
 │   ├── orbit/               # Orbital PHYSICS only (no nodes, no placements)
 │   │   ├── kepler.py        #   solve_kepler, true_anomaly, kepler_position
-│   │   ├── speed.py         #   FixedOrbits, FixedPeriod, RawScale
-│   │   ├── massloss.py      #   lose_mass, drawn_orbit (element update after a mass step)
+│   │   ├── massloss.py      #   lose_mass (element update after a mass step)
 │   │   └── diagnostics.py   #   check_layout, check_motion
 │   ├── events/              # Process events
 │   │   ├── base.py          #   Event (interval, progress curve)
@@ -459,10 +461,9 @@ astronim/
 │   ├── table.py             # Table (CSV/dict -> Quantity timelines)
 │   ├── scale.py             # Scale, log_scale, linear_scale, fit_scale
 │   ├── render/              # manim rendering layer
-│   │   ├── assembly.py      #   assemble(): System -> {(subject, name): artist}
 │   │   ├── defaults.py      #   DEFAULT_KINDS: node class -> its artists
-│   │   ├── view.py          #   SystemView, play_progress
-│   │   ├── base.py          #   Artist base, to_manim_color, sample_path
+│   │   ├── view.py          #   SystemView, assemble, play_progress
+│   │   ├── base.py          #   Artist base, to_manim_color
 │   │   └── artists/         #   Sphere, Trail, OrbitGuide, Barycentre,
 │   │                         #   Ring, Label, Clock, Stream, Hotspot artists
 ├── examples/                 # Example animation scripts
@@ -478,10 +479,12 @@ The three-way split is deliberate, and each edge points one way:
   it only calls `group.children()`, which is duck-typed.  That one-way edge
   is what removed the old `nodes` ↔ `placements` import cycle.
 * `systems/` is the *generic* framework (trees, time mapping, the
-  evaluation loop).  It knows nothing about orbits.
-* `orbit/` is orbital **physics** only — Kepler geometry, speed policy,
-  mass loss.  It has no nodes and no placements, so anything can import
-  it without dragging the tree along.
+  evaluation loop).  It knows nothing about orbits, but it does own the
+  speed policy: how many orbits to fit into an animation is a property of
+  the animation, not of the orbital physics.
+* `orbit/` is orbital **physics** only — Kepler geometry, mass loss.  It
+  has no nodes and no placements, so anything can import it without
+  dragging the tree along.
 
 Adding another phenomenon means adding a placement (and, if the tree
 shape is new, a group) — see
@@ -848,7 +851,7 @@ The render half is three steps, one module each:
 | Step | Module | What it does |
 | --- | --- | --- |
 | 1. Build | `systems`, `nodes`, `placements`, `orbit`, `bodies` | A `System`: pure physics, no manim. |
-| 2. Assemble | `render/assembly.py` | `assemble()` looks each node up in `DEFAULT_KINDS`. |
+| 2. Assemble | `render/view.py` | `assemble()` looks each node up in `DEFAULT_KINDS`. |
 | 3. Render | `render/view.py` | `SystemView` draws it. |
 
 Step 2 is a plain function, so you can call it on its own to inspect the
@@ -876,16 +879,14 @@ camera.
   `TablePlacement`, `OrbitPlacement` and `ConcentricPlacement` are the
   implementations, and `Then` / `Free` compose them in time.  This package
   never imports `nodes`: it only calls
-  `group.children()`.  `mass_loss` lives here too,
+  `group.children()`.  `mass_loss` and `drawn_orbit` live here too,
   because reshaping an orbit is the placement's business.
 - **`systems`** — the generic framework.  `System` owns the tree and the
   `TimeMap`, and prepares every `Placement` in the tree.  `tree_str`
-  prints the hierarchy.
-- **`orbit`** — orbital physics only: `kepler` (the geometry), `speed`
-  (visual rate policies), `massloss` (the element update after a mass
-  step, and the ellipse the solver can actually draw) and `diagnostics`
-  (layout and motion checks).  No nodes, no placements, so anything can
-  import it.
+  prints the hierarchy, and `speed` holds the visual rate policies.
+- **`orbit`** — orbital physics only: `kepler` (the geometry), `massloss`
+  (the element update after a mass step) and `diagnostics` (layout and
+  motion checks).  No nodes, no placements, so anything can import it.
 - **`events`** — process episodes.  `Event` is the shared shape;
   `MassTransfer` and `Supernova` are the two implementations.  An event
   edits nodes and nothing else; what an orbit does about it is a response

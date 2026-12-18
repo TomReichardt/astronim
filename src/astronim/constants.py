@@ -11,4 +11,8 @@ import numpy as np
 #: law is ``n^2 a^3 = 4 pi^2 M``, so the constant is exactly ``4 pi^2``.
 G_AU_MSUN_YR = 4.0 * np.pi**2
 
-__all__ = ["G_AU_MSUN_YR"]
+#: One full turn in radians.  Here rather than in :mod:`astronim.orbit` so the
+#: speed policy can count orbits without importing the orbital physics.
+TWO_PI = 2.0 * np.pi
+
+__all__ = ["G_AU_MSUN_YR", "TWO_PI"]

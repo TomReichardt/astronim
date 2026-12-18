@@ -1,9 +1,10 @@
 import numpy as np
 from scipy.interpolate import CubicHermiteSpline
+from scipy.spatial import ConvexHull
 
 from ...roche import roche_curve, roche_lobe
 from ..base import binary_frame, resolve, vec3
-from ..shapes import ANCHORS, silhouette
+from ..shapes import ANCHORS, resample_n
 from .star import disc
 
 __all__ = ["roche_path", "roche_shape", "roche_widths"]
@@ -238,3 +239,9 @@ def roche_widths(donor, companion):
         return min(H0 * sep + K_OVERFILL * overfill, 0.6 * radius)
 
     return mouth, lambda frame: TIP_RATIO * mouth(frame)
+
+
+def silhouette(points2d, n=ANCHORS):
+    """The convex hull of ``points2d``, resampled to ``n`` points counter-clockwise."""
+    pts = np.asarray(points2d, dtype=float)
+    return resample_n(pts[ConvexHull(pts).vertices], n)

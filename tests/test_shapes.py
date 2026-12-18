@@ -8,6 +8,8 @@ import numpy as np
 import pytest
 from shapely import Polygon
 
+from astronim.render.artists.roche import silhouette
+from astronim.render.artists.stream import union_outline
 from astronim.render.shapes import (
     ANCHORS,
     bezier_points,
@@ -15,9 +17,7 @@ from astronim.render.shapes import (
     project,
     resample_n,
     ribbon_edges,
-    silhouette,
     smooth01,
-    union_outline,
 )
 
 

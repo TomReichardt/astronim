@@ -1,3 +1,4 @@
+# Export rule: everything in ``__all__`` is also importable from ``astronim``.
 """Time-dependent quantities (no manim dependency).
 
 A :class:`Quantity` is a scalar function of simulation time; a
@@ -9,7 +10,6 @@ radius, separation, colour, ...).
 from .color import (
     ColorQuantity,
     as_color_quantity,
-    blackbody_hex,
     blackbody_rgb,
     parse_color,
 )
@@ -22,5 +22,4 @@ __all__ = [
     "as_color_quantity",
     "parse_color",
     "blackbody_rgb",
-    "blackbody_hex",
 ]

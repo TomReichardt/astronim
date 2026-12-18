@@ -4,11 +4,10 @@ A :class:`ColorQuantity` returns RGB triples in ``[0, 1]`` as a vectorised
 function of simulation time.
 
 This module also provides the colour helpers used across the package:
-:func:`parse_color`, :func:`blackbody_rgb` and :func:`blackbody_hex`.
+:func:`parse_color` and :func:`blackbody_rgb`.
 """
 
 import numpy as np
-from matplotlib.colors import to_rgb as _mpl_to_rgb
 
 from .quantity import Quantity, as_quantity
 
@@ -17,7 +16,6 @@ __all__ = [
     "as_color_quantity",
     "parse_color",
     "blackbody_rgb",
-    "blackbody_hex",
 ]
 
 
@@ -64,7 +62,12 @@ def parse_color(c) -> np.ndarray:
         s = c.strip().lower()
         if s in _NAMED:
             return np.array(_NAMED[s], dtype=float)
-        return np.asarray(_mpl_to_rgb(s), dtype=float)
+        # Only a name outside ``_NAMED`` needs matplotlib, so it is imported
+        # here rather than at module level: nothing in the library reaches this
+        # branch, and a user who never names an exotic colour never pays for it.
+        from matplotlib.colors import to_rgb
+
+        return np.asarray(to_rgb(s), dtype=float)
     a = np.asarray(c, dtype=float)
     if a.shape != (3,):
         raise ValueError(f"cannot parse colour {c!r}")
@@ -103,25 +106,6 @@ def blackbody_rgb(teff):
     return np.clip(np.stack([r, g, b], axis=-1), 0.0, 255.0) / 255.0
 
 
-def blackbody_hex(temperature: float) -> str:
-    """Return an approximate hex colour for a given temperature (Kelvin).
-
-    The hex-string form of :func:`blackbody_rgb`.
-
-    Parameters
-    ----------
-    temperature : float
-        Stellar effective temperature in Kelvin.
-
-    Returns
-    -------
-    str
-        A hex colour string (e.g. ``"#9999FF"``).
-    """
-    r, g, b = blackbody_rgb(temperature)
-    return f"#{int(round(r * 255)):02X}{int(round(g * 255)):02X}{int(round(b * 255)):02X}"
-
-
 class ColorQuantity:
     """RGB colour as a function of simulation time.
 
@@ -131,6 +115,10 @@ class ColorQuantity:
         Function mapping an array of times to an array of shape ``(..., 3)`` RGB
         values in ``[0, 1]``.
     """
+
+    #: Marks a colour for :func:`~astronim.quantities.quantity.as_quantity`,
+    #: which must reject one without importing this module.
+    _is_color = True
 
     def __init__(self, fn):
         self._fn = fn

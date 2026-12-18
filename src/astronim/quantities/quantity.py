@@ -440,9 +440,7 @@ def as_quantity(x) -> Quantity:
     """
     if isinstance(x, Quantity):
         return x
-    from .color import ColorQuantity
-
-    if isinstance(x, ColorQuantity):
+    if getattr(x, "_is_color", False):
         raise TypeError("expected a scalar quantity, got a ColorQuantity")
     if callable(x):
         return Quantity(x)

@@ -12,11 +12,9 @@ the stars evolve, so the visual speed has to be chosen.  A policy sets
   meets a target.
 """
 
-import numpy as np
+from ..constants import TWO_PI
 
-TWO_PI = 2.0 * np.pi
-
-__all__ = ["FixedOrbits", "FixedPeriod", "RawScale"]
+__all__ = ["FixedOrbits", "RawScale"]
 
 
 class RawScale:
@@ -60,9 +58,16 @@ class FixedOrbits:
         Number of orbits to complete.
     gamma : float, optional
         Compression of the ratios between orbital rates.
+
+    Raises
+    ------
+    ValueError
+        If ``n`` is not positive.
     """
 
     def __init__(self, ref, n: float, gamma: float = 1.0):
+        if float(n) <= 0:
+            raise ValueError(f"n must be positive, got {n:g}; it counts orbits over the whole animation")
         self.ref, self.n, self.gamma = ref, float(n), float(gamma)
 
     def factor(self, system):
@@ -83,67 +88,13 @@ class FixedOrbits:
         ValueError
             If the reference group has no orbital motion.
         """
-        from ..placements import orbit_of
-
-        mech = orbit_of(system.resolve(self.ref))
-        if mech is None:
-            raise ValueError("reference group has no orbital motion")
-        total = mech.phase[-1]
-        if total <= 0:
+        # Asked of the placement rather than of ``placements.orbit``: a policy
+        # must not import the package that imports it.  ``phase`` is the orbit's
+        # accumulated phase table, and only an orbit has one.
+        group = system.resolve(self.ref)
+        placement = getattr(group, "placement", None)
+        leaves = placement.leaves() if placement is not None else ()
+        total = next((float(leaf.phase[-1]) for leaf in leaves if getattr(leaf, "phase", None) is not None), None)
+        if not total or total <= 0:
             raise ValueError("reference group has no orbital motion")
         return TWO_PI * self.n / total
-
-
-class FixedPeriod:
-    """The reference group's visual orbital period is ``seconds`` of animation time.
-
-    Assumes progress runs uniformly over ``run_time`` seconds.  ``at`` is the
-    progress at which the period is measured (default: the start).
-
-    Parameters
-    ----------
-    ref : str or Group
-        The reference group.
-    seconds : float
-        Desired visual orbital period in seconds.
-    run_time : float
-        Total animation run time in seconds.
-    at : float, optional
-        Progress at which the period is measured.
-    gamma : float, optional
-        Compression of the ratios between orbital rates.
-    """
-
-    def __init__(self, ref, seconds: float, run_time: float, at: float = 0.0, gamma: float = 1.0):
-        self.ref, self.seconds, self.run_time, self.at = ref, float(seconds), float(run_time), float(at)
-        self.gamma = float(gamma)
-
-    def factor(self, system):
-        """Compute the speed factor so the reference group has the given period.
-
-        Parameters
-        ----------
-        system : System
-            The system.
-
-        Returns
-        -------
-        float
-            The speed factor ``k``.
-
-        Raises
-        ------
-        ValueError
-            If the reference group has no orbital motion at ``at``.
-        """
-        from ..placements import orbit_of
-
-        mech = orbit_of(system.resolve(self.ref))
-        if mech is None:
-            raise ValueError("reference group has no orbital motion at that point")
-        phi, s = mech.phase, system.s_grid
-        i = int(np.clip(np.searchsorted(s, self.at), 1, len(s) - 1))
-        dphi_ds = (phi[i] - phi[i - 1]) / (s[i] - s[i - 1])
-        if dphi_ds <= 0:
-            raise ValueError("reference group has no orbital motion at that point")
-        return TWO_PI * self.run_time / (self.seconds * dphi_ds)

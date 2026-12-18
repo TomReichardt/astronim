@@ -179,7 +179,8 @@ class TestAssembly:
         assert wave.rings[0].get_stroke_opacity() > 0.0
 
     def test_a_subclass_can_be_restyled_through_kinds(self):
-        # A ``kinds`` entry replaces the inherited one outright.
+        # A ``kinds`` entry merges by artist name, so dropping the inherited
+        # ones takes an explicit ``None``.
         class Quiet(Body):
             pass
 
@@ -187,7 +188,7 @@ class TestAssembly:
         b = Body("b", mass=1.0)
         g = OrbitGroup(a, b, sep=10.0, name="bin")
         sys = System(g, TimeMap.linear(0.0, 100.0))
-        view = SystemView(sys, kinds={Quiet: {"stub": _StubArtist}})
+        view = SystemView(sys, kinds={Quiet: {"sphere": None, "label": None, "stub": _StubArtist}})
         stub = [x for x in view.artists if isinstance(x, _StubArtist)]
         assert len(stub) == 1
         assert stub[0].subject is a
@@ -544,9 +545,29 @@ class TestRegistry:
         a = Quiet("a", mass=2.0)
         g = OrbitGroup(a, Body("b", mass=1.0), sep=10.0, name="bin")
         sys = System(g, TimeMap.linear(0.0, 100.0))
-        view = SystemView(sys, kinds={Quiet: {"sphere": SphereArtist}})
+        view = SystemView(sys, kinds={Quiet: {"sphere": SphereArtist, "label": None}})
         assert not any(isinstance(x, LabelArtist) and x.subject is a for x in view.artists)
         assert any(isinstance(x, SphereArtist) and x.subject is a for x in view.artists)
+
+    def test_a_malformed_kinds_entry_names_the_accepted_shapes(self):
+        # A wrong value used to fail deep in manim with "'str' object has no
+        # attribute 'items'".  The message must say what a valid entry is.
+        sys = _binary()
+        for bad in ("sphere", 42, (SphereArtist, {"glow": 0.5}, "extra")):
+            with pytest.raises(TypeError, match="registry entry must be"):
+                SystemView(sys, kinds={Body: {"sphere": bad}})
+        with pytest.raises(TypeError, match="must be a dict of"):
+            SystemView(sys, kinds={Body: "sphere"})
+
+    def test_a_kinds_entry_merges_by_artist_name(self):
+        # ``{Star: {"label": None}}`` drops the label and leaves the sphere:
+        # the entry merges with the default instead of replacing it.
+        star = Star("s", mass=2.0)
+        g = OrbitGroup(star, Body("b", mass=1.0), sep=10.0, name="bin")
+        view = SystemView(System(g, TimeMap.linear(0.0, 100.0)), kinds={Star: {"label": None}})
+        assert isinstance(view.find(star, "sphere")[0], SphereArtist)
+        with pytest.raises(KeyError, match="has no artist 'label'"):
+            view.find(star, "label")
 
     def test_a_subclass_inherits_the_nearest_entry(self):
         # A Planet has no entry of its own, so it falls back to Body.
@@ -1776,7 +1797,7 @@ class TestTheCameraAxes:
         return cam
 
     def test_a_face_on_camera_gives_the_face_on_axes(self):
-        from astronim.render.base import camera_axes
+        from astronim.render.view import camera_axes
 
         right, up = camera_axes(self._tilted(0.0))
         assert np.allclose(right, [1.0, 0.0, 0.0])
@@ -1786,7 +1807,7 @@ class TestTheCameraAxes:
         # The screen's ``up`` is what a billboard projects onto, so it must
         # follow the camera.  Leaving it at ``+y`` drew every flat shape
         # face-on however the camera was tilted.
-        from astronim.render.base import camera_axes
+        from astronim.render.view import camera_axes
 
         _, up = camera_axes(self._tilted(90.0))
         assert np.allclose(up, [0.0, 0.0, 1.0], atol=1e-6)
@@ -1794,7 +1815,7 @@ class TestTheCameraAxes:
     def test_a_camera_without_a_rotation_matrix_gives_the_face_on_axes(self):
         # The plain 2D camera has no rotation to read, and neither has ``None``
         # before the view joins a scene.
-        from astronim.render.base import camera_axes
+        from astronim.render.view import camera_axes
 
         for camera in (None, object()):
             right, up = camera_axes(camera)
@@ -1837,7 +1858,7 @@ class TestTheCameraAxes:
         # the camera must change its outline.  With the axes stuck face-on it
         # was identical at every angle.
         from astronim.render.artists.roche import roche_shape
-        from astronim.render.base import camera_axes
+        from astronim.render.view import camera_axes
 
         donor, acc = Body("donor", 1.5, radius=0.28), Body("acc", 1.0, radius=0.02)
         sys = System(OrbitGroup(donor, acc, sep=1.0, name="b"), TimeMap.linear(0, 1))
